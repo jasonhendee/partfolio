@@ -1,0 +1,255 @@
+{
+  "name": "Front end refresh",
+  "vendors": [
+    "rockauto",
+    "amazon",
+    "valley-toyota",
+    "amayama"
+  ],
+  "sections": [
+    {
+      "name": "Brakes",
+      "parts": [
+        {
+          "id": "k3f9",
+          "name": "Disc, front",
+          "partNumber": "43512-35290",
+          "qty": 2,
+          "prices": {
+            "rockauto": {
+              "price": 72.79,
+              "url": "https://www.rockauto.com/"
+            },
+            "valley-toyota": {
+              "price": 118.4
+            },
+            "amayama": {
+              "price": 64.1,
+              "fees": 6.5,
+              "url": "https://www.amayama.com/"
+            }
+          }
+        },
+        {
+          "id": "p7a2",
+          "name": "Pad kit, front disc brake",
+          "partNumber": "04465-35290",
+          "qty": 1,
+          "prices": {
+            "rockauto": {
+              "price": 54.79
+            },
+            "amazon": {
+              "price": 49.99,
+              "url": "https://www.amazon.com/"
+            },
+            "valley-toyota": {
+              "price": 79.95
+            },
+            "amayama": {
+              "price": 41.2,
+              "fees": 4
+            }
+          }
+        },
+        {
+          "id": "s4n8",
+          "name": "Shim kit, anti squeal",
+          "partNumber": "04945-35110",
+          "qty": 1,
+          "prices": {
+            "valley-toyota": {
+              "price": 28.5
+            },
+            "amayama": {
+              "price": 17.8,
+              "fees": 1.8
+            }
+          }
+        },
+        {
+          "id": "b2k6",
+          "name": "Front brake kit, rotors and pads",
+          "partNumber": "BK-35290",
+          "qty": 1,
+          "parked": true,
+          "notes": "Alternative to the separate discs and pads above.",
+          "prices": {
+            "rockauto": {
+              "price": 162.4
+            },
+            "amazon": {
+              "price": 179.99
+            }
+          }
+        },
+        {
+          "id": "f9d1",
+          "name": "Brake fluid, DOT 3",
+          "partNumber": "08823-80114",
+          "qty": 2,
+          "prices": {
+            "amazon": {
+              "price": 9.49
+            },
+            "valley-toyota": {
+              "price": 12.99
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Suspension & Steering",
+      "parts": [
+        {
+          "id": "t5r3",
+          "name": "Tie rod end, outer",
+          "partNumber": "45046-39535",
+          "qty": 2,
+          "prices": {
+            "rockauto": {
+              "price": 24.79
+            },
+            "valley-toyota": {
+              "price": 58.2
+            },
+            "amayama": {
+              "price": 31.4,
+              "fees": 3.1
+            }
+          }
+        },
+        {
+          "id": "l8m4",
+          "name": "Stabilizer link, front",
+          "partNumber": "48820-35070",
+          "qty": 2,
+          "prices": {
+            "rockauto": {
+              "price": 18.4
+            },
+            "amazon": {
+              "price": 21.99
+            },
+            "amayama": {
+              "price": 22.3,
+              "fees": 2.2
+            }
+          }
+        },
+        {
+          "id": "c1p7",
+          "name": "Cotter pin",
+          "partNumber": "90249-02036",
+          "qty": 2,
+          "prices": {
+            "valley-toyota": {
+              "price": 1.1
+            },
+            "amayama": {
+              "price": 0.7,
+              "fees": 0.1
+            }
+          }
+        },
+        {
+          "id": "u6b2",
+          "name": "Bushing, stabilizer",
+          "partNumber": "48815-35090",
+          "qty": 2,
+          "prices": {
+            "rockauto": {
+              "price": 9.89
+            },
+            "valley-toyota": {
+              "price": 14.6
+            },
+            "amayama": {
+              "price": 8.2,
+              "fees": 0.8
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Engine",
+      "parts": [
+        {
+          "id": "v3e5",
+          "name": "V-ribbed belt",
+          "partNumber": "90916-02510",
+          "qty": 1,
+          "pin": "valley-toyota",
+          "notes": "Dealer part for the warranty.",
+          "prices": {
+            "rockauto": {
+              "price": 31.2
+            },
+            "valley-toyota": {
+              "price": 44.6
+            }
+          }
+        },
+        {
+          "id": "o2f4",
+          "name": "Oil filter",
+          "partNumber": "90915-YZZD5",
+          "qty": 1,
+          "prices": {
+            "rockauto": {
+              "price": 6.2
+            },
+            "amazon": {
+              "price": 7.49
+            },
+            "valley-toyota": {
+              "price": 9.8
+            }
+          }
+        },
+        {
+          "id": "g7w1",
+          "name": "Gasket, water outlet",
+          "partNumber": "16325-62030",
+          "qty": 1
+        }
+      ]
+    }
+  ],
+  "carts": {
+    "amayama": {
+      "items": {
+        "k3f9": 2,
+        "p7a2": 1,
+        "s4n8": 1,
+        "c1p7": 2,
+        "u6b2": 2
+      },
+      "shipping": 38.5,
+      "tax": 0,
+      "fees": 22.4,
+      "asOf": "2026-12-09"
+    }
+  },
+  "orders": [
+    {
+      "id": "r8q2",
+      "vendor": "rockauto",
+      "date": "2026-12-08",
+      "order": "W-1001",
+      "items": [
+        {
+          "part": "o2f4",
+          "qty": 1,
+          "price": 6.2
+        }
+      ],
+      "shipping": 12.5,
+      "tax": 0.56,
+      "fees": 0,
+      "total": 19.26
+    }
+  ]
+}

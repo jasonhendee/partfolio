@@ -1,0 +1,3 @@
+#!/bin/sh
+# Keeps personal data out of this repo. Never bypass.
+exec node "$(git rev-parse --show-toplevel)/tools/privacy-check.mjs" --staged

@@ -1,0 +1,10 @@
+{
+  "name": "garage",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Parts by vendors, like a spreadsheet, with a buy plan that finds the cheapest split.",
+  "bin": { "garage": "bin/garage.mjs" },
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node bin/garage.mjs ui", "test": "node --test test/*.test.mjs", "test:ui": "node test/ui-smoke.mjs" }
+}

@@ -1,0 +1,67 @@
+{
+  "name": "Hotend rebuild",
+  "vendors": [
+    "maker-supply",
+    "amazon"
+  ],
+  "sections": [
+    {
+      "name": "Hotend",
+      "parts": [
+        {
+          "id": "n4z1",
+          "name": "Nozzle, 0.4 mm brass",
+          "partNumber": "NZ-04-B",
+          "qty": 3,
+          "prices": {
+            "maker-supply": {
+              "price": 2.5
+            },
+            "amazon": {
+              "price": 3.99
+            }
+          }
+        },
+        {
+          "id": "h8b3",
+          "name": "Heater block",
+          "partNumber": "HB-V6",
+          "qty": 1,
+          "prices": {
+            "maker-supply": {
+              "price": 12
+            },
+            "amazon": {
+              "price": 10.99
+            }
+          }
+        },
+        {
+          "id": "t2m6",
+          "name": "Thermistor, 100K",
+          "partNumber": "TH-100K",
+          "qty": 1,
+          "prices": {
+            "maker-supply": {
+              "price": 6.5
+            },
+            "amazon": {
+              "price": 8.49
+            }
+          }
+        },
+        {
+          "id": "p5t9",
+          "name": "PTFE tube, 1 m",
+          "partNumber": "PTFE-1M",
+          "qty": 1,
+          "prices": {
+            "amazon": {
+              "price": 7.99
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
