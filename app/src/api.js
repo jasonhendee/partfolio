@@ -5,6 +5,15 @@
 
 const records = new Map();
 
+// Deletes a record read earlier. Refused if it changed on disk since.
+export async function remove(path) {
+  const record = records.get(path) ?? (await load(path), records.get(path));
+  const { status, json } = await call('DELETE', path, { version: record.version });
+  if (status !== 200) throw status === 409 ? new Error('It changed on disk since you opened it. Look again, then delete.') : problem(json);
+  records.delete(path);
+  saved();
+}
+
 // Tells the page a file changed, so the Back up button can look again.
 const saved = () => window.dispatchEvent(new Event('garage:saved'));
 

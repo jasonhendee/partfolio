@@ -61,6 +61,7 @@ body { background: var(--mantine-color-gray-0); }
 .col-best { min-width: 170px; width: 1%; }
 .col-spent { min-width: 80px; width: 1%; }
 .col-date { min-width: 104px; width: 1%; }
+.col-when { min-width: 170px; width: 1%; }
 .col-switch { width: 1%; }
 .col-menu { width: 36px; text-align: center; }
 .list .col-name { min-width: 260px; }

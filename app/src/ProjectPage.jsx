@@ -6,7 +6,7 @@ import { Fragment, useState } from 'react';
 import { allParts, newId, orderedParts, plan, round } from '../../lib/garage.mjs';
 import * as api from './api.js';
 import { PriceForm } from './PriceForm.jsx';
-import { money, num, parseMoney, plural, taxLabel, today } from './format.js';
+import { money, parseMoney, plural, taxLabel, today } from './format.js';
 import { createShop, shopFields } from './records.js';
 import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, usePage } from './ui.jsx';
 
@@ -48,6 +48,7 @@ export function ProjectPage({ groupId, projectId }) {
     spent: spentByPart(project),
     columns: project.shops.filter((v) => shops[v]),
     edit: (change) => act(() => api.edit(path, change)),
+    $: (n) => money(n, garage.currency),
   };
   const { columns } = g;
 
@@ -221,6 +222,7 @@ function ShopHead({ g, shop }) {
     g.edit((p) => {
       p.shops = p.shops.filter((x) => x !== shop);
       for (const part of allParts(p)) if (part.prices) delete part.prices[shop];
+      if (p.shipping) delete p.shipping[shop];
     });
   };
   return (
@@ -315,7 +317,7 @@ function Totals({ g }) {
   const spent = spentPieces(g.project);
   const cell = (value, props = {}) => (
     <Table.Td className="num pad" {...props}>
-      {value ? num(value) : ''}
+      {value ? g.$(value) : ''}
     </Table.Td>
   );
   return (
@@ -331,7 +333,7 @@ function Totals({ g }) {
         {columns.map((v) => (
           <Table.Td key={v} className="num pad">
             {result.shops[v] ? (
-              <span data-foot={v}>{num(result.shops[v].total)}</span>
+              <span data-foot={v}>{g.$(result.shops[v].total)}</span>
             ) : (
               <Text span c="dimmed">
                 ·
@@ -340,10 +342,10 @@ function Totals({ g }) {
           </Table.Td>
         ))}
         <Table.Td className="num pad all-total">
-          <span data-foot="best">{num(result.remaining)}</span>
+          <span data-foot="best">{g.$(result.remaining)}</span>
         </Table.Td>
         <Table.Td className="num pad">
-          <span data-foot="spent">{num(result.spent)}</span>
+          <span data-foot="spent">{g.$(result.spent)}</span>
         </Table.Td>
         <Table.Td colSpan={2} className="blank" />
       </Table.Tr>
@@ -352,13 +354,38 @@ function Totals({ g }) {
           <Table.Tr key={key} className={i === PIECES.length - 1 ? 'breakdown block-end' : 'breakdown'} data-piece={key}>
             <Table.Th className="col-name label">{label}</Table.Th>
             <Table.Th colSpan={3} className="blank" />
-            {columns.map((v) => cell(result.shops[v]?.[key], { key: v, 'data-shop': v }))}
+            {columns.map((v) => (key === 'shipping' ? <ShippingCell key={v} g={g} shop={v} /> : cell(result.shops[v]?.[key], { key: v, 'data-shop': v })))}
             {cell(best[key])}
             {cell(round(spent[key]))}
             <Table.Td colSpan={2} className="blank" />
           </Table.Tr>
         ))}
     </>
+  );
+}
+
+// The shipping you expect to pay this shop for this project's order, typed into the totals breakdown.
+function ShippingCell({ g, shop }) {
+  const value = g.project.shipping?.[shop];
+  return (
+    <Table.Td data-shop={shop}>
+      <EditCell
+        value={value == null ? '' : g.$(value)}
+        inputClass="num"
+        placeholder="add"
+        aria-label={`Shipping from ${g.shops[shop].name}`}
+        data-key={`shipping:${shop}`}
+        onCommit={(typed) =>
+          g.edit((p) => {
+            const amount = parseMoney(typed);
+            p.shipping ??= {};
+            if (amount === undefined) delete p.shipping[shop];
+            else p.shipping[shop] = amount;
+            if (!Object.keys(p.shipping).length) delete p.shipping;
+          })
+        }
+      />
+    </Table.Td>
   );
 }
 
@@ -408,7 +435,7 @@ function PartRow({ g, part }) {
         <PriceCell key={v} g={g} part={part} shop={v} />
       ))}
       <BestCell g={g} part={part} />
-      <Table.Td className="num pad spent">{g.spent[part.id] != null ? num(g.spent[part.id]) : ''}</Table.Td>
+      <Table.Td className="num pad spent">{g.spent[part.id] != null ? g.$(g.spent[part.id]) : ''}</Table.Td>
       <Table.Td>{field('expected', 'Expected date', 'date')}</Table.Td>
       <Table.Td className="col-menu">
         <Menu position="bottom-end" width={200} withinPortal>
@@ -456,9 +483,8 @@ function PriceCell({ g, part, shop }) {
             aria-label={`${g.shops[shop].name} price of ${part.name}`}
             onClick={() => g.setEditing(open ? null : { part: part.id, shop })}
           >
-            {price ? num(price.price) : ''}
-            {extra ? <small className="extra">+{num(extra)}</small> : null}
-            {price?.taxFree && !intl ? <small className="extra">no tax</small> : null}
+            {price ? g.$(price.price) : ''}
+            {extra ? <small className="extra">+{g.$(extra)}</small> : null}
           </UnstyledButton>
         </Popover.Target>
         <Popover.Dropdown>
@@ -486,7 +512,7 @@ function BestCell({ g, part }) {
         <Text span size="xs" c="dimmed">
           {g.shops[best.shop].name}
         </Text>
-        <span className="tabular">{num(best.amount)}</span>
+        <span className="tabular">{g.$(best.amount)}</span>
       </Group>
     );
   return <Table.Td className="best pad">{content}</Table.Td>;

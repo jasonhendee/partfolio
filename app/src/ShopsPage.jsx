@@ -1,7 +1,7 @@
 import { ActionIcon, Button, Switch, Table, Text } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import * as api from './api.js';
-import { num, parseMoney, parseTax, pct, taxText } from './format.js';
+import { parseTax, pct, taxText } from './format.js';
 import { createShop, loadAll, shopFields } from './records.js';
 import { EditCell, Page, Problem, Stat, askConfirm, askForm, notify, usePage } from './ui.jsx';
 
@@ -10,7 +10,6 @@ const COLUMNS = [
   ['url', 'Website', 'col-url'],
   ['international', 'International', 'col-switch'],
   ['tax', 'Sales tax', 'num'],
-  ['shipping', 'Shipping', 'num'],
   ['used', 'Projects', 'num'],
   ['notes', 'Notes', 'col-notes'],
 ];
@@ -121,7 +120,6 @@ export function ShopsPage() {
                 ) : (
                   cell(id, 'tax', taxText(v.tax), parseTax, 'num')
                 )}
-                {cell(id, 'shipping', v.shipping == null ? '' : num(v.shipping), parseMoney, 'num')}
                 <Table.Td className="num pad" data-used>
                   {usedIn(id)}
                 </Table.Td>

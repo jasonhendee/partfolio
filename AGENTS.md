@@ -31,7 +31,7 @@ The garage lives in `data/`. It is its own private git repo, ignored by this one
 ```
 data/
   garage.json                      { "currency": "USD", "homeTaxRate": 0.091 }
-  shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "shipping"?, "notes"? } }
+  shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "notes"? } }
   <group>/group.json               { "name": "Workshop 3D printer", "notes"? }
   <group>/<project>/project.json   the grid (below)
   <group>/<project>/journal.md     dated notes (append only)
@@ -43,18 +43,19 @@ A shop is domestic unless `international` is `true`.
 
 - Domestic: `tax` is a number from 0 to 1 (that shop's rate; use the combined rate at the shop for local pickup; 0 means no tax), or `"home"` (the garage's `homeTaxRate`, for online shops that collect the buyer's state tax). Missing means unknown: estimated at the home rate with a warning.
 - International: no sales tax, so no `tax`. Each price carries its own `duties` and `taxes` instead.
-- `shipping`: one flat estimate for an order from that shop. It is added to the shop's total when the shop has any best pick.
 
 ```json
 {
   "name": "Front brakes",
+  "added": "2026-11-28",
   "shops": ["rockauto", "valley-toyota", "overseas-parts"],
+  "shipping": { "overseas-parts": 35 },
   "sections": [
     { "name": "Brakes", "parts": [
       { "id": "k3f9", "name": "Disc, front", "nameCode": "43512", "partNumber": "43512-60151", "qty": 2,
         "expected": "2026-12-18", "notes": "",
         "prices": { "rockauto": { "price": 87.32, "url": "https://..." },
-                    "valley-toyota": { "price": 99.5, "taxFree": true },
+                    "valley-toyota": { "price": 99.5 },
                     "overseas-parts": { "price": 61.0, "duties": 3.2, "taxes": 3.3 } } }
     ]}
   ],
@@ -64,16 +65,18 @@ A shop is domestic unless `international` is `true`.
 }
 ```
 
+- `added`: the day the project was created. The app sets it; set it too when you create a project. The Projects page shows when the file last changed from the file itself.
 - `shops` lists the project's shop columns, in order. Each must exist in `shops.json`.
+- `shipping[shop]`: the shipping the owner expects to pay that shop for this project's order. It is typed into the Shipping row of the totals breakdown.
 - Part `id`: a short random base36 id, unique in the project. `name` is the Description column and `nameCode` the Part Name Code column, free text such as `48510(RH)/48520(LH)`. `expected` is an optional date the part should arrive or be available.
 - `qty` is a whole number. 0 means not buying: the row stays visible as an alternative, such as a kit versus separate parts, and gets no best price.
-- `prices[shop]`: the current unit price before tax, with no history, and `url` for the listing. At a domestic shop, `taxFree: true` marks an item that shop does not tax. At an international shop, `duties` and `taxes` are per unit. The app takes them as the shop's checkout shows them for the row's quantity and divides.
+- `prices[shop]`: the current unit price before tax, with no history, and `url` for the listing. At an international shop, `duties` and `taxes` are per unit. The app takes them as the shop's checkout shows them for the row's quantity and divides.
 
 The plan is simple on purpose:
 
-- Landed unit cost: domestic is `price * (1 + rate)`, or `price` when tax free. International is `price + duties + taxes`.
+- Landed unit cost: domestic is `price * (1 + rate)`. International is `price + duties + taxes`.
 - Best for a row: the shop with the lowest landed unit cost, times `qty`. A tie goes to the first shop in `shops`. Rows with `qty` 0, no price, or already ordered get no best.
-- A shop's total: its best amounts plus its `shipping` when it has any. Sales tax never applies to shipping. Remaining is the sum of shop totals.
+- A shop's total: its best amounts plus the project's `shipping` for that shop when it has any. Sales tax never applies to shipping. Remaining is the sum of shop totals.
 - `orders`: placed orders. A part in any order counts as ordered and leaves remaining. Spent is the sum of order totals.
 
 ## Journal

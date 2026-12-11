@@ -3,31 +3,26 @@
     "name": "RockAuto",
     "url": "https://www.rockauto.com",
     "tax": "home",
-    "shipping": 12.5,
-    "notes": "Ships from several warehouses. Shipping here is a typical single-warehouse charge."
+    "notes": "Ships from several warehouses."
   },
   "amazon": {
     "name": "Amazon",
     "url": "https://www.amazon.com",
-    "tax": "home",
-    "shipping": 0
+    "tax": "home"
   },
   "valley-toyota": {
     "name": "Valley Toyota",
     "tax": 0.08,
-    "shipping": 0,
     "notes": "Fictional local dealer. Pickup at the parts counter, so the local rate applies."
   },
   "overseas-parts": {
     "name": "Overseas Parts",
     "international": true,
-    "shipping": 35,
     "notes": "Fictional shop that ships genuine parts from Japan. Duties and taxes are entered per item."
   },
   "maker-supply": {
     "name": "Maker Supply Co",
     "tax": "home",
-    "shipping": 7.95,
     "notes": "Fictional online shop for printer parts."
   }
 }

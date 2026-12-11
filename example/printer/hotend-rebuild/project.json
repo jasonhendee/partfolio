@@ -1,9 +1,13 @@
 {
   "name": "Hotend rebuild",
+  "added": "2026-12-02",
   "shops": [
     "maker-supply",
     "amazon"
   ],
+  "shipping": {
+    "maker-supply": 7.95
+  },
   "sections": [
     {
       "name": "Hotend",

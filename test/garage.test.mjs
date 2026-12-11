@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { check, plan } from '../lib/garage.mjs';
@@ -16,33 +16,33 @@ const totals = (result) => Object.entries(result.shops).map(([id, t]) => `${id} 
 
 test('each row goes to the shop with the lowest landed unit cost, and shipping joins a shop with any pick', () => {
   const shops = {
-    home: { name: 'Home', tax: 'home', shipping: 5 },
+    home: { name: 'Home', tax: 'home' },
     local: { name: 'Local', tax: 0.08 },
-    japan: { name: 'Japan', international: true, shipping: 35 },
+    japan: { name: 'Japan', international: true },
   };
   const parts = [
     part('a', { home: { price: 100 }, local: { price: 103 }, japan: { price: 95, duties: 3, taxes: 4.5 } }, { qty: 2 }),
     part('b', { home: { price: 20 }, local: { price: 21 } }, { qty: 3 }),
     part('c', { home: { price: 10 }, japan: { price: 12 } }),
   ];
-  const result = plan(garage, shops, project(['home', 'local', 'japan'], parts));
+  const result = plan(garage, shops, project(['home', 'local', 'japan'], parts, { shipping: { home: 5, local: 9, japan: 35 } }));
   assert.deepEqual(picks(result), ['a japan 205', 'b home 66', 'c home 11']);
   assert.deepEqual(totals(result), ['home 70+7+0+5=82', 'japan 190+9+6+35=240']);
   assert.equal(result.remaining, 322);
 });
 
-test('a tax free price skips sales tax, and ties go to the first shop in the project', () => {
+test('sales tax counts toward the landed cost, and ties go to the first shop in the project', () => {
   const shops = { a: { name: 'A', tax: 0.1 }, b: { name: 'B', tax: 0 } };
-  const parts = [part('x', { a: { price: 10.5, taxFree: true }, b: { price: 11 } }), part('y', { a: { price: 10 }, b: { price: 11 } })];
-  assert.deepEqual(picks(plan(garage, shops, project(['a', 'b'], parts))), ['x a 10.5', 'y a 11']);
-  assert.deepEqual(picks(plan(garage, shops, project(['b', 'a'], parts))), ['x a 10.5', 'y b 11']);
+  const parts = [part('x', { a: { price: 10.5 }, b: { price: 11.5 } }), part('y', { a: { price: 10 }, b: { price: 11 } })];
+  assert.deepEqual(picks(plan(garage, shops, project(['a', 'b'], parts))), ['x b 11.5', 'y a 11']);
+  assert.deepEqual(picks(plan(garage, shops, project(['b', 'a'], parts))), ['x b 11.5', 'y b 11']);
 });
 
 test('qty 0 and ordered rows get no best, and orders count as spent', () => {
-  const shops = { a: { name: 'A', tax: 0, shipping: 5 } };
+  const shops = { a: { name: 'A', tax: 0 } };
   const parts = [part('x', { a: { price: 10 } }), part('kit', { a: { price: 99 } }, { qty: 0 }), part('done', { a: { price: 7 } })];
   const orders = [{ id: 'o1', shop: 'a', date: '2026-12-01', items: [{ part: 'done', qty: 1, price: 7 }], shipping: 5, tax: 0, fees: 0, total: 12 }];
-  const result = plan(garage, shops, project(['a'], parts, { orders }));
+  const result = plan(garage, shops, project(['a'], parts, { orders, shipping: { a: 5 } }));
   assert.deepEqual(picks(result), ['x a 10']);
   assert.deepEqual([result.remaining, result.spent, result.unpriced], [15, 12, []]);
 });
@@ -57,8 +57,8 @@ test('rows with no price, and shops with no tax rate, are reported', () => {
 
 test('the CLI plan of the example garage', () => {
   const out = JSON.parse(execFileSync('node', ['bin/garage.mjs', 'plan', 'tacoma/front-end-refresh', '--data', 'example', '--json'], { encoding: 'utf8' }));
-  assert.deepEqual(Object.entries(out.shops).map(([id, t]) => [id, t.total]), [['amazon', 47.94], ['valley-toyota', 68.67], ['overseas-parts', 329.6]]);
-  assert.deepEqual([out.remaining, out.spent, out.unpriced], [446.21, 19.26, ['g7w1']]);
+  assert.deepEqual(Object.entries(out.shops).map(([id, t]) => [id, t.total]), [['amazon', 68.63], ['valley-toyota', 48.17], ['overseas-parts', 329.6]]);
+  assert.deepEqual([out.remaining, out.spent, out.unpriced], [446.4, 19.26, ['g7w1']]);
 });
 
 test('validation reports bad files by field', () => {
@@ -66,9 +66,10 @@ test('validation reports bad files by field', () => {
   const bad = {
     name: '',
     shops: ['a', 'j', 'zz'],
+    shipping: { a: 5, zz: 1, j: 'lots' },
     sections: [{ name: 'S', parts: [
       { id: 'x', name: 'X', qty: 1.5, expected: 'soon', prices: { a: { price: -1 } } },
-      { id: 'x', name: 'Y', qty: -1, prices: { a: { price: 5, duties: 1 }, j: { price: 4, taxFree: true, taxes: 'some' } } },
+      { id: 'x', name: 'Y', qty: -1, prices: { a: { price: 5, duties: 1 }, j: { price: 4, taxes: 'some' } } },
     ] }],
     orders: [{ id: 'o', shop: 'a', date: 'today', items: [{ part: 'gone', qty: 1, price: 2 }] }],
   };
@@ -77,6 +78,7 @@ test('validation reports bad files by field', () => {
     [
       'error name: is required',
       'error shops[2]: "zz" is not in shops.json',
+      'error shipping.j: must be a number of 0 or more',
       'error sections[0].parts[0].qty: must be a whole number of 0 or more',
       'error sections[0].parts[0].expected: must be a date like 2026-12-10',
       'error sections[0].parts[0].prices.a.price: must be a number of 0 or more',
@@ -84,7 +86,6 @@ test('validation reports bad files by field', () => {
       'error sections[0].parts[1].qty: must be a whole number of 0 or more',
       'warning sections[0].parts[1].prices.a.duties: A is domestic, so duties are ignored',
       'error sections[0].parts[1].prices.j.taxes: must be a number of 0 or more',
-      'warning sections[0].parts[1].prices.j.taxFree: J is international, so tax free is ignored',
       'error orders[0].date: must be a date like 2026-12-10',
       'warning orders[0].items[0].part: "gone" is not a part in this project',
     ],
@@ -108,8 +109,16 @@ test('the store refuses stale writes, invalid records and names outside the gara
   assert.throws(() => store.read('group', '..'), RangeError);
   store.write('group', ['kart'], { name: 'Go-kart' }, null);
   store.write('project', ['kart', 'brakes'], { name: 'Brakes', shops: ['a'], sections: [] }, null);
-  assert.deepEqual(store.list(), [{ id: 'kart', name: 'Go-kart', projects: [{ id: 'brakes', name: 'Brakes' }] }]);
+  utimesSync(join(dir, 'kart/brakes/project.json'), new Date('2026-12-09T15:30:00Z'), new Date('2026-12-09T15:30:00Z'));
+  assert.deepEqual(store.list(), [{ id: 'kart', name: 'Go-kart', projects: [{ id: 'brakes', name: 'Brakes', modified: '2026-12-09T15:30:00.000Z' }] }]);
   assert.equal(readFileSync(join(dir, 'kart/group.json'), 'utf8'), '{\n  "name": "Go-kart"\n}\n');
+  writeFileSync(join(dir, 'kart/brakes/journal.md'), '## 2026-12-09: note\n');
+  const brakes = store.read('project', 'kart', 'brakes');
+  assert.throws(() => store.remove('project', ['kart', 'brakes'], 'stale'), Conflict);
+  assert.throws(() => store.remove('group', ['kart'], null), RangeError);
+  store.remove('project', ['kart', 'brakes'], brakes.version);
+  assert.equal(existsSync(join(dir, 'kart/brakes')), false, 'deleting a project removes its folder and journal');
+  assert.deepEqual(store.list(), [{ id: 'kart', name: 'Go-kart', projects: [] }]);
   rmSync(dir, { recursive: true });
 });
 

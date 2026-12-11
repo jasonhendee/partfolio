@@ -3,7 +3,7 @@
 // (npm run test:ui does).
 // Run: node test/ui-smoke.mjs [workDir]   (the copy and screenshots go in workDir; default a temp folder)
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { get as httpGet } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -26,7 +26,7 @@ const cli = (...args) => execFileSync('node', [join(appRoot, 'bin/garage.mjs'), 
 const planJson = () => JSON.parse(cli('plan', P, '--json'));
 const project = () => JSON.parse(readFileSync(join(copy, P, 'project.json'), 'utf8'));
 const part = (id) => project().sections.flatMap((s) => s.parts).find((p) => p.id === id);
-const num = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = (n) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shopsFile = () => JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'));
 
@@ -103,8 +103,8 @@ async function footerMatchesPlan(what) {
     Object.entries(plan.best).map(([p, b]) => `${p}:v:${b.shop}`).sort(),
     `${what}: the highlighted cell of each row is its best price`,
   );
-  assert.equal(await js(`document.querySelector('[data-remaining]').textContent`), `$${num(plan.remaining)}`, `${what}: remaining`);
-  assert.equal(await js(`document.querySelector('[data-spent]').textContent`), `$${num(plan.spent)}`, `${what}: spent`);
+  assert.equal(await js(`document.querySelector('[data-remaining]').textContent`), num(plan.remaining), `${what}: remaining`);
+  assert.equal(await js(`document.querySelector('[data-spent]').textContent`), num(plan.spent), `${what}: spent`);
   return plan;
 }
 
@@ -149,11 +149,11 @@ try {
   await send('Emulation.clearDeviceMetricsOverride');
   await idle();
   assert.equal(await textOf('tr[data-part=o2f4] .best'), 'ordered', 'ordered row is marked');
-  assert.equal(await textOf('tr[data-part=o2f4] .spent'), '6.20', 'ordered row shows what it cost');
+  assert.equal(await textOf('tr[data-part=o2f4] .spent'), '$6.20', 'ordered row shows what it cost');
   assert.equal(await textOf('tr[data-part=g7w1] .best'), 'no price', 'unpriced row flagged');
   assert.equal(await js(`document.querySelector('tr[data-part=b2k6]').classList.contains('zero')`), true, 'a qty 0 alternative is dimmed');
   assert.equal(await textOf('tr[data-part=b2k6] .best'), '', 'a qty 0 alternative has no best');
-  assert.equal(await textOf('[data-key="k3f9:v:overseas-parts"]'), '64.10+6.50', 'an international price shows its duties and taxes');
+  assert.equal(await textOf('[data-key="k3f9:v:overseas-parts"]'), '$64.10+$6.50', 'an international price shows its duties and taxes');
 
   const scrolled = await js(`(() => { const el = document.querySelector('.table-wrap'); el.scrollTop = 60; return el.scrollTop; })()`);
   assert.ok(scrolled > 0, 'the grid scrolls inside itself');
@@ -166,14 +166,7 @@ try {
   await footerMatchesPlan('after a price edit');
   assert.equal(await js(`document.querySelector('.table-wrap').scrollTop`), scrolled, 'the grid keeps its scroll position across an edit');
 
-  await openPrice('f9d1:v:amazon');
-  await click('.mantine-Popover-dropdown input[name=taxFree]');
-  await submit();
-  await until(() => part('f9d1').prices.amazon?.taxFree === true, 'tax free saved');
-  assert.deepEqual(part('f9d1').prices.amazon, { price: 9.49, taxFree: true }, 'tax free is stored on the price');
-  assert.equal(planJson().best.f9d1.shop, 'amazon', 'tax free makes Amazon the best for brake fluid');
-  await idle();
-  await footerMatchesPlan('after tax free');
+  assert.equal(await textOf('[data-key="t5r3:v:amazon"]'), '$20.00', 'prices show the currency symbol');
 
   await openPrice('l8m4:v:overseas-parts');
   assert.deepEqual(await js(`[...document.querySelectorAll('.mantine-Popover-dropdown label')].map((l) => l.textContent)`), ['Unit price', 'Duties for all 2', 'Taxes for all 2', 'Link'], 'international price form asks for duties and taxes for the row');
@@ -190,9 +183,15 @@ try {
   await until(() => js(`document.querySelectorAll('tr.breakdown').length === 4`), 'totals open into a breakdown');
   {
     const t = planJson().shops['overseas-parts'];
-    const shown = await js(`Object.fromEntries([...document.querySelectorAll('tr.breakdown')].map((tr) => [tr.dataset.piece, tr.querySelector('[data-shop=overseas-parts]').textContent]))`);
+    const shown = await js(`Object.fromEntries([...document.querySelectorAll('tr.breakdown')].map((tr) => { const td = tr.querySelector('[data-shop=overseas-parts]'); return [tr.dataset.piece, td.querySelector('input')?.value ?? td.textContent]; }))`);
     assert.deepEqual(shown, { subtotal: num(t.subtotal), tax: num(t.tax), fees: num(t.fees), shipping: num(t.shipping) }, 'the breakdown shows parts, tax, duties and shipping per shop');
   }
+  await type('[data-key="shipping:amazon"]', '6.5');
+  await press('Enter');
+  await until(() => project().shipping?.amazon === 6.5, 'shipping typed into the breakdown is saved on the project');
+  assert.equal(planJson().shops.amazon.shipping, 6.5, 'the plan adds the project shipping to that shop');
+  await idle();
+  await footerMatchesPlan('after shipping');
   await click('[data-action=toggle-totals]');
   await until(() => js(`document.querySelectorAll('tr.breakdown').length === 0`), 'the breakdown closes');
 
@@ -256,11 +255,11 @@ try {
   await idle();
 
   await click('[data-action=add-shop]');
-  await fill({ pick: '', name: 'Parts Barn', kind: 'international', shipping: '5' });
+  await fill({ pick: '', name: 'Parts Barn', kind: 'international' });
   assert.equal(await js(`!!document.querySelector(${JSON.stringify(OPEN)}).elements.tax`), false, 'an international shop has no sales tax field');
   await submit();
   await until(() => project().shops.includes('parts-barn'), 'shop column added');
-  assert.deepEqual(JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))['parts-barn'], { name: 'Parts Barn', international: true, shipping: 5 }, 'new shop saved');
+  assert.deepEqual(JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))['parts-barn'], { name: 'Parts Barn', international: true }, 'new shop saved');
   await idle();
   assert.equal(await js(`document.querySelectorAll('th.col-shop').length`), 4, 'grid shows the new shop column');
   assert.equal(await js(`document.querySelector('th[data-shop=parts-barn]').title`), 'international', 'the column says it is international');
@@ -293,7 +292,7 @@ try {
   assert.equal(await textOf('tr[data-shop=rockauto] [data-used]'), '1', 'a shop in an order counts as used');
   await click('[data-key="shop:maker-supply:international"]');
   await until(() => shopsFile()['maker-supply'].international === true, 'shop switched to international');
-  assert.deepEqual(shopsFile()['maker-supply'], { name: 'Maker Supply Co', shipping: 7.95, notes: 'Fictional online shop for printer parts.', international: true }, 'an international shop drops its sales tax');
+  assert.deepEqual(shopsFile()['maker-supply'], { name: 'Maker Supply Co', notes: 'Fictional online shop for printer parts.', international: true }, 'an international shop drops its sales tax');
   await idle();
   assert.equal(await js(`!!document.querySelector('[aria-label="Maker Supply Co tax"]')`), false, 'no tax input for an international shop');
   await shot('shops.png');
@@ -308,7 +307,7 @@ try {
   await send('Page.navigate', { url: `http://localhost:${PORT}/#/` });
   await until(() => js(`document.querySelectorAll('tr[data-project]').length === 2`), 'projects page lists every project');
   const remainingAll = ['tacoma/front-end-refresh', 'printer/hotend-rebuild'].reduce((s, ref) => s + JSON.parse(cli('plan', ref, '--json')).remaining, 0);
-  assert.equal(await js(`document.querySelector('[data-remaining]').textContent`), `$${num(remainingAll)}`, 'projects page totals what is left to buy');
+  assert.equal(await js(`document.querySelector('[data-remaining]').textContent`), num(remainingAll), 'projects page totals what is left to buy');
   assert.deepEqual(await js(`[...document.querySelectorAll('tr[data-group] input')].map((i) => i.value)`), ['2004 Toyota Tacoma', 'Workshop 3D printer'], 'projects are grouped under their names');
   await shot('projects.png');
   await click('[data-action=add-project]');
@@ -316,6 +315,17 @@ try {
   await submit();
   await until(() => js(`location.hash === '#/p/garden-mower/spring-tune-up' && !!document.querySelector('table.grid')`), 'project created under a new name and opened');
   assert.deepEqual(JSON.parse(readFileSync(join(copy, 'garden-mower', 'group.json'), 'utf8')), { name: 'Garden mower' }, 'the new heading is saved');
+  assert.equal(JSON.parse(readFileSync(join(copy, 'garden-mower', 'spring-tune-up', 'project.json'), 'utf8')).added, new Date().toLocaleDateString('en-CA'), 'a new project records the day it was added');
+
+  await send('Page.navigate', { url: `http://localhost:${PORT}/#/` });
+  await until(() => js(`document.querySelectorAll('tr[data-project]').length === 3`), 'projects page lists the new project');
+  assert.equal(await textOf('tr[data-project="tacoma/front-end-refresh"] td:nth-child(7)'), 'Nov 28, 2026', 'projects show the day they were added');
+  assert.match(await textOf('tr[data-project="tacoma/front-end-refresh"] td:nth-child(8)'), /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/, 'projects show when they last changed');
+  await menuItem('tr[data-project="garden-mower/spring-tune-up"] .row-menu', 'Delete project');
+  await until(() => js(`!!document.querySelector('.mantine-Modal-content [data-submit]')`), 'delete asks first');
+  await click('.mantine-Modal-content [data-submit]');
+  await until(() => !existsSync(join(copy, 'garden-mower', 'spring-tune-up')), 'the project folder is deleted');
+  await until(() => js(`document.querySelectorAll('tr[data-project]').length === 2`), 'the deleted project leaves the list');
 
   assert.match(cli('validate'), /OK\n$/, 'every file the app wrote is valid');
   assert.deepEqual(problems, [], 'no errors in the browser console');

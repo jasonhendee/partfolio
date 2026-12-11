@@ -16,11 +16,13 @@ The first start downloads what Garage needs, which takes a minute. Garage then o
 
 1. On **Shops**, set your home sales tax rate and add the shops you buy from. Switch on **International** for a shop that ships from abroad.
 2. On **Projects**, click **+ Project**, name it, such as "Front brakes", and say what it is for, such as your truck. Projects for the same truck are listed together.
-3. In the project, add shop columns and sections. Type parts into the last row of a section. Click a price cell to enter a price and a link. Tick **Tax free** for an item a shop does not tax. For an international shop, copy the duties and taxes its checkout shows for that line.
-4. The cheapest shop for each part is highlighted green, and the **Best** column shows what that part costs there. The totals at the top of each shop column are what that shop's order should cost, shipping included.
+3. In the project, add shop columns and sections. Type parts into the last row of a section. Click a price cell to enter a price and a link. For an international shop, copy the duties and taxes its checkout shows for that line.
+4. The cheapest shop for each part is highlighted green, and the **Best** column shows what that part costs there. The totals at the top of each shop column are what that shop's order should cost. Click **Totals** to see the parts, tax, duties and shipping in each, and type the shipping you expect from each shop into its Shipping row.
 5. When you buy, open the **...** menu on that shop's column and choose **Record order**.
 
 Set a part's quantity to 0 to keep it in the list without buying it, such as a kit you might buy instead.
+
+The Projects page shows when each project was added and last changed. To delete a project, open the **...** menu at the end of its row.
 
 Every change saves to the `data` folder the moment you make it. Press **Cmd+Z** (Ctrl+Z on Windows) to undo the last change, and **Cmd+Shift+Z** to redo it.
 

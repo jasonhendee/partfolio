@@ -1,10 +1,14 @@
 {
   "name": "Front end refresh",
+  "added": "2026-11-28",
   "shops": [
     "amazon",
     "valley-toyota",
     "overseas-parts"
   ],
+  "shipping": {
+    "overseas-parts": 35
+  },
   "sections": [
     {
       "name": "Brakes",
@@ -80,14 +84,12 @@
           "nameCode": "08823",
           "partNumber": "08823-80114",
           "qty": 2,
-          "notes": "The dealer sells fluid without sales tax.",
           "prices": {
             "amazon": {
               "price": 9.49
             },
             "valley-toyota": {
-              "price": 10.25,
-              "taxFree": true
+              "price": 10.25
             }
           }
         }

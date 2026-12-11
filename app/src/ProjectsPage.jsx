@@ -1,11 +1,11 @@
-import { Anchor, Button, Group, Table, Text } from '@mantine/core';
-import { IconPlus } from '@tabler/icons-react';
+import { ActionIcon, Anchor, Button, Group, Menu, Table, Text } from '@mantine/core';
+import { IconDots, IconPlus, IconTrash } from '@tabler/icons-react';
 import { Fragment } from 'react';
 import { allParts, plan, round, slug } from '../../lib/garage.mjs';
 import * as api from './api.js';
-import { money, plural } from './format.js';
+import { money, plural, today } from './format.js';
 import { loadAll } from './records.js';
-import { EditCell, Page, Problem, Stat, askForm, usePage } from './ui.jsx';
+import { EditCell, Page, Problem, Stat, askConfirm, askForm, usePage } from './ui.jsx';
 
 const COLUMNS = [
   ['name', 'Project', 'col-name'],
@@ -14,7 +14,12 @@ const COLUMNS = [
   ['toBuy', 'To buy', 'num'],
   ['parts', 'Parts', 'num'],
   ['shops', 'Shops', 'num'],
+  ['added', 'Added', 'col-date'],
+  ['modified', 'Modified', 'col-when'],
+  ['menu', '', 'col-menu'],
 ];
+const day = (iso) => (iso ? new Date(`${iso}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+const when = (iso) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
 export function ProjectsPage() {
@@ -25,7 +30,8 @@ export function ProjectsPage() {
   const rows = projects.map(({ group, id, project }) => {
     const result = plan(garage, shops, project);
     const parts = allParts(project).filter((p) => p.qty > 0);
-    return { group, id, name: project.name, parts: parts.length, toBuy: Object.keys(result.best).length + result.unpriced.length, shops: project.shops.length, remaining: result.remaining, spent: result.spent };
+    const modified = group.projects.find((p) => p.id === id)?.modified;
+    return { group, id, name: project.name, added: project.added, modified, parts: parts.length, toBuy: Object.keys(result.best).length + result.unpriced.length, shops: project.shops.length, remaining: result.remaining, spent: result.spent };
   });
   const total = (key) => round(rows.reduce((s, r) => s + r[key], 0));
 
@@ -49,9 +55,14 @@ export function ProjectsPage() {
       }
       const id = slug(v.name);
       if (!id || groups.find((g) => g.id === gid)?.projects.some((p) => p.id === id)) throw new Error(`Pick another name; "${v.name}" is taken or empty.`);
-      await api.edit(`projects/${gid}/${id}`, () => ({ name: v.name.trim(), shops: [], sections: [{ name: 'Parts', parts: [] }] }));
+      await api.edit(`projects/${gid}/${id}`, () => ({ name: v.name.trim(), added: today(), shops: [], sections: [{ name: 'Parts', parts: [] }] }));
       location.hash = `#/p/${gid}/${id}`;
     });
+
+  const remove = async (r) => {
+    if (!(await askConfirm('Delete project', `Delete "${r.name}" with all its parts, prices and orders? This can't be undone here, but a backed up copy stays in GitHub's history.`, 'Delete'))) return;
+    act(() => api.remove(`projects/${r.group.id}/${r.id}`));
+  };
 
   const groupRows = (group) => {
     const mine = rows.filter((r) => r.group.id === group.id);
@@ -89,6 +100,24 @@ export function ProjectsPage() {
             <Table.Td className="num pad">{r.toBuy}</Table.Td>
             <Table.Td className="num pad">{r.parts}</Table.Td>
             <Table.Td className="num pad">{r.shops}</Table.Td>
+            <Table.Td className="pad nowrap">{day(r.added)}</Table.Td>
+            <Table.Td className="pad nowrap" title={r.modified}>
+              {r.modified ? when(r.modified) : ''}
+            </Table.Td>
+            <Table.Td className="col-menu">
+              <Menu position="bottom-end" width={200} withinPortal>
+                <Menu.Target>
+                  <ActionIcon variant="subtle" color="gray" className="row-menu" aria-label={`Menu for ${r.name}`}>
+                    <IconDots size={16} />
+                  </ActionIcon>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => remove(r)} data-action="delete-project">
+                    Delete project
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
+            </Table.Td>
           </Table.Tr>
         ))}
       </Fragment>
