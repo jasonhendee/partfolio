@@ -10,157 +10,115 @@ import { Conflict, Invalid, createStore } from '../lib/store.mjs';
 const garage = { currency: 'USD', homeTaxRate: 0.1 };
 
 const part = (id, prices, extra = {}) => ({ id, name: `Part ${id}`, qty: 1, prices, ...extra });
-const project = (vendors, parts, extra = {}) => ({ name: 'Test', vendors, sections: [{ name: 'Parts', parts }], ...extra });
-const summary = (result) => ({
-  carts: result.carts.map((c) => [c.vendor, c.items.map((i) => i.part).join(','), c.subtotal, c.tax, c.fees, c.shipping, c.total]),
-  remaining: result.remaining,
+const project = (shops, parts, extra = {}) => ({ name: 'Test', shops, sections: [{ name: 'Parts', parts }], ...extra });
+const picks = (result) => Object.entries(result.best).map(([id, b]) => `${id} ${b.shop} ${b.amount}`);
+const totals = (result) => Object.entries(result.shops).map(([id, t]) => `${id} ${t.subtotal}+${t.tax}+${t.fees}+${t.shipping}=${t.total}`);
+
+test('each row goes to the shop with the lowest landed unit cost, and shipping joins a shop with any pick', () => {
+  const shops = {
+    home: { name: 'Home', tax: 'home', shipping: 5 },
+    local: { name: 'Local', tax: 0.08 },
+    japan: { name: 'Japan', international: true, shipping: 35 },
+  };
+  const parts = [
+    part('a', { home: { price: 100 }, local: { price: 103 }, japan: { price: 95, duties: 3, taxes: 4.5 } }, { qty: 2 }),
+    part('b', { home: { price: 20 }, local: { price: 21 } }, { qty: 3 }),
+    part('c', { home: { price: 10 }, japan: { price: 12 } }),
+  ];
+  const result = plan(garage, shops, project(['home', 'local', 'japan'], parts));
+  assert.deepEqual(picks(result), ['a japan 205', 'b home 66', 'c home 11']);
+  assert.deepEqual(totals(result), ['home 70+7+0+5=82', 'japan 190+9+6+35=240']);
+  assert.equal(result.remaining, 322);
 });
 
-test('tax follows the vendor a part is assigned to, and per-item fees count per unit', () => {
-  const vendors = { rock: { name: 'Rock', tax: 'home' }, japan: { name: 'Japan', tax: 0 } };
-  const parts = [part('a', { rock: { price: 100 }, japan: { price: 95, fees: 3 } }, { qty: 2 })];
-  assert.deepEqual(summary(plan(garage, vendors, project(['rock', 'japan'], parts))), {
-    carts: [['japan', 'a', 190, 0, 6, 0, 196]],
-    remaining: 196,
-  });
-  parts[0].pin = 'rock';
-  assert.deepEqual(summary(plan(garage, vendors, project(['rock', 'japan'], parts))), {
-    carts: [['rock', 'a', 200, 20, 0, 0, 220]],
-    remaining: 220,
-  });
+test('a tax free price skips sales tax, and ties go to the first shop in the project', () => {
+  const shops = { a: { name: 'A', tax: 0.1 }, b: { name: 'B', tax: 0 } };
+  const parts = [part('x', { a: { price: 10.5, taxFree: true }, b: { price: 11 } }), part('y', { a: { price: 10 }, b: { price: 11 } })];
+  assert.deepEqual(picks(plan(garage, shops, project(['a', 'b'], parts))), ['x a 10.5', 'y a 11']);
+  assert.deepEqual(picks(plan(garage, shops, project(['b', 'a'], parts))), ['x a 10.5', 'y b 11']);
 });
 
-test('a free shipping threshold changes the chosen split', () => {
-  const vendors = (over) => ({ amazon: { name: 'Amazon', tax: 0, shipping: 6, freeShippingOver: over }, local: { name: 'Local', tax: 0, shipping: 0 } });
-  const parts = [part('a', { amazon: { price: 20 }, local: { price: 21 } }), part('b', { amazon: { price: 10 }, local: { price: 10.5 } })];
-  assert.deepEqual(summary(plan(garage, vendors(25), project(['amazon', 'local'], parts))), {
-    carts: [['amazon', 'a,b', 30, 0, 0, 0, 30]],
-    remaining: 30,
-  });
-  assert.deepEqual(summary(plan(garage, vendors(50), project(['amazon', 'local'], parts))), {
-    carts: [['local', 'a,b', 31.5, 0, 0, 0, 31.5]],
-    remaining: 31.5,
-  });
+test('qty 0 and ordered rows get no best, and orders count as spent', () => {
+  const shops = { a: { name: 'A', tax: 0, shipping: 5 } };
+  const parts = [part('x', { a: { price: 10 } }), part('kit', { a: { price: 99 } }, { qty: 0 }), part('done', { a: { price: 7 } })];
+  const orders = [{ id: 'o1', shop: 'a', date: '2026-12-01', items: [{ part: 'done', qty: 1, price: 7 }], shipping: 5, tax: 0, fees: 0, total: 12 }];
+  const result = plan(garage, shops, project(['a'], parts, { orders }));
+  assert.deepEqual(picks(result), ['x a 10']);
+  assert.deepEqual([result.remaining, result.spent, result.unpriced], [15, 12, []]);
 });
 
-test('a pin forces a part to its vendor even when another is cheaper', () => {
-  const vendors = { a: { name: 'A', tax: 0 }, b: { name: 'B', tax: 0.08 } };
-  const result = plan(garage, vendors, project(['a', 'b'], [part('x', { a: { price: 10 }, b: { price: 40 } }, { pin: 'b' }), part('y', { a: { price: 5 }, b: { price: 6 } })]));
-  assert.deepEqual(result.assignments, { y: 'a', x: 'b' });
-  assert.equal(result.remaining, 48.2);
-});
-
-test('parked and ordered parts leave the plan, and orders count as spent', () => {
-  const vendors = { a: { name: 'A', tax: 0, shipping: 5 } };
-  const parts = [part('x', { a: { price: 10 } }), part('kit', { a: { price: 99 } }, { parked: true }), part('done', { a: { price: 7 } })];
-  const orders = [{ id: 'o1', vendor: 'a', date: '2026-12-01', items: [{ part: 'done', qty: 1, price: 7 }], shipping: 5, tax: 0, fees: 0, total: 12 }];
-  const result = plan(garage, vendors, project(['a'], parts, { orders }));
-  assert.deepEqual(summary(result), { carts: [['a', 'x', 10, 0, 0, 5, 15]], remaining: 15 });
-  assert.equal(result.spent, 12);
-});
-
-test('parts with no price, or pinned to a vendor without one, are reported and left out', () => {
-  const vendors = { a: { name: 'A', tax: 0 }, b: { name: 'B', tax: 0 } };
-  const parts = [part('x', { a: { price: 10 } }), part('none', {}), part('pinned', { a: { price: 3 } }, { pin: 'b', name: 'Pinned part' })];
-  const result = plan(garage, vendors, project(['a', 'b'], parts));
-  assert.deepEqual(result.unpriced, ['none', 'pinned']);
-  assert.equal(result.remaining, 10);
-  assert.deepEqual(result.warnings, ['"Pinned part" is pinned to B, which has no price for it.', 'No price yet for Part none, Pinned part. Not counted in the total.']);
-});
-
-test('real cart totals replace estimates only while the cart is unchanged', () => {
-  const vendors = { japan: { name: 'Japan', tax: 0, shipping: 35 } };
-  const parts = [part('d', { japan: { price: 64.1, fees: 6.5 } }, { qty: 2 })];
-  const carts = { japan: { items: { d: 2 }, shipping: 38.5, tax: 0, fees: 14.1, asOf: '2026-12-10' } };
-  const used = plan(garage, vendors, project(['japan'], parts, { carts }));
-  assert.deepEqual(summary(used), { carts: [['japan', 'd', 128.2, 0, 14.1, 38.5, 180.8]], remaining: 180.8 });
-  assert.equal(used.carts[0].cartOverride, 'used');
-
-  parts[0].qty = 3;
-  const stale = plan(garage, vendors, project(['japan'], parts, { carts }));
-  assert.deepEqual(summary(stale), { carts: [['japan', 'd', 192.3, 0, 19.5, 35, 246.8]], remaining: 246.8 });
-  assert.equal(stale.carts[0].cartOverride, 'stale');
-  assert.deepEqual(stale.warnings, ['Japan: cart totals from 2026-12-10 are stale because the cart changed. Using estimates.']);
-});
-
-test('a tie goes to the plan with fewer vendors', () => {
-  const vendors = { a: { name: 'A', tax: 0 }, b: { name: 'B', tax: 0 }, c: { name: 'C', tax: 0 } };
-  const parts = [part('x', { a: { price: 10 }, b: { price: 99 }, c: { price: 10 } }), part('y', { a: { price: 99 }, b: { price: 10 }, c: { price: 10 } })];
-  assert.deepEqual(summary(plan(garage, vendors, project(['a', 'b', 'c'], parts))), { carts: [['c', 'x,y', 20, 0, 0, 0, 20]], remaining: 20 });
-});
-
-test('a vendor with no tax rate is estimated at the home rate with a warning', () => {
-  const vendors = { a: { name: 'A' } };
-  const result = plan(garage, vendors, project(['a'], [part('x', { a: { price: 50 } })]));
-  assert.equal(result.carts[0].tax, 5);
-  assert.deepEqual(result.warnings, ['A: tax rate unknown, estimated at the home rate.']);
+test('rows with no price, and shops with no tax rate, are reported', () => {
+  const shops = { a: { name: 'A' } };
+  const result = plan(garage, shops, project(['a'], [part('x', { a: { price: 50 } }), part('none', {})]));
+  assert.deepEqual(totals(result), ['a 50+5+0+0=55']);
+  assert.deepEqual(result.unpriced, ['none']);
+  assert.deepEqual(result.warnings, ['No price yet for Part none. Not counted in the total.', 'A: tax rate unknown, estimated at the home rate.']);
 });
 
 test('the CLI plan of the example garage', () => {
   const out = JSON.parse(execFileSync('node', ['bin/garage.mjs', 'plan', 'tacoma/front-end-refresh', '--data', 'example', '--json'], { encoding: 'utf8' }));
-  assert.deepEqual(
-    out.carts.map((c) => [c.vendor, c.total, c.cartOverride]),
-    [['rockauto', 106.65, null], ['amazon', 20.69, null], ['valley-toyota', 48.17, null], ['amayama', 265.9, 'used']],
-  );
-  assert.deepEqual([out.remaining, out.spent, out.unpriced], [441.41, 19.26, ['g7w1']]);
+  assert.deepEqual(Object.entries(out.shops).map(([id, t]) => [id, t.total]), [['amazon', 47.94], ['valley-toyota', 68.67], ['overseas-parts', 329.6]]);
+  assert.deepEqual([out.remaining, out.spent, out.unpriced], [446.21, 19.26, ['g7w1']]);
 });
 
 test('validation reports bad files by field', () => {
-  const vendors = { a: { name: 'A', tax: 0 } };
+  const shops = { a: { name: 'A', tax: 0 }, j: { name: 'J', international: true } };
   const bad = {
     name: '',
-    vendors: ['a', 'zz'],
+    shops: ['a', 'j', 'zz'],
     sections: [{ name: 'S', parts: [
-      { id: 'x', name: 'X', qty: 1.5, pin: 'q', prices: { a: { price: -1 } } },
-      { id: 'x', name: 'Y', qty: 1 },
+      { id: 'x', name: 'X', qty: 1.5, expected: 'soon', prices: { a: { price: -1 } } },
+      { id: 'x', name: 'Y', qty: -1, prices: { a: { price: 5, duties: 1 }, j: { price: 4, taxFree: true, taxes: 'some' } } },
     ] }],
-    carts: { a: { items: { x: 0 } } },
-    orders: [{ id: 'o', vendor: 'a', date: 'today', items: [{ part: 'gone', qty: 1, price: 2 }] }],
+    orders: [{ id: 'o', shop: 'a', date: 'today', items: [{ part: 'gone', qty: 1, price: 2 }] }],
   };
   assert.deepEqual(
-    check('project', bad, { file: 's/p/project.json', vendors }).map((i) => `${i.level} ${i.field}: ${i.message}`),
+    check('project', bad, { file: 's/p/project.json', shops }).map((i) => `${i.level} ${i.field}: ${i.message}`),
     [
       'error name: is required',
-      'error vendors[1]: "zz" is not in vendors.json',
+      'error shops[2]: "zz" is not in shops.json',
       'error sections[0].parts[0].qty: must be a whole number of 0 or more',
-      'error sections[0].parts[0].pin: "q" is not one of this project\'s vendors',
+      'error sections[0].parts[0].expected: must be a date like 2026-12-10',
       'error sections[0].parts[0].prices.a.price: must be a number of 0 or more',
       'error sections[0].parts[1].id: "x" is used by another part',
-      'error carts.a.items.x: must be a whole number of 1 or more',
+      'error sections[0].parts[1].qty: must be a whole number of 0 or more',
+      'warning sections[0].parts[1].prices.a.duties: A is domestic, so duties are ignored',
+      'error sections[0].parts[1].prices.j.taxes: must be a number of 0 or more',
+      'warning sections[0].parts[1].prices.j.taxFree: J is international, so tax free is ignored',
       'error orders[0].date: must be a date like 2026-12-10',
       'warning orders[0].items[0].part: "gone" is not a part in this project',
     ],
   );
   assert.deepEqual(
-    check('vendors', { 'Bad Id': { name: 'X', tax: 2 }, ok: { name: 'Ok' } }).map((i) => `${i.level} ${i.field}`),
-    ['error Bad Id', 'error Bad Id.tax', 'warning ok.tax'],
+    check('shops', { 'Bad Id': { name: 'X', tax: 2 }, ok: { name: 'Ok' }, far: { name: 'Far', international: true, tax: 0 }, odd: { name: 'Odd', international: 'yes', tax: 0 } }).map((i) => `${i.level} ${i.field}`),
+    ['error Bad Id', 'error Bad Id.tax', 'warning ok.tax', 'error far.tax', 'error odd.international'],
   );
   assert.deepEqual(check('garage', { currency: 'usd', homeTaxRate: 9 }).map((i) => i.field), ['currency', 'homeTaxRate']);
-  assert.deepEqual(check('subject', { name: 'Kart', notes: 5 }).map((i) => i.field), ['notes']);
+  assert.deepEqual(check('group', { name: 'Kart', notes: 5 }).map((i) => i.field), ['notes']);
 });
 
 test('the store refuses stale writes, invalid records and names outside the garage', () => {
   const dir = mkdtempSync(join(tmpdir(), 'garage-test-'));
   const store = createStore(dir);
-  assert.deepEqual(store.init({ tax: 0.05 }).slice(0, 2), ['garage.json', 'vendors.json']);
-  const { version } = store.read('vendors');
-  store.write('vendors', [], { a: { name: 'A', tax: 0 } }, version);
-  assert.throws(() => store.write('vendors', [], {}, version), (e) => e instanceof Conflict && e.current.data.a.name === 'A');
-  assert.throws(() => store.write('thing', ['kart'], { name: '' }, null), (e) => e instanceof Invalid && e.errors[0].field === 'name');
-  assert.throws(() => store.read('thing', '..'), RangeError);
-  store.write('thing', ['kart'], { name: 'Go-kart' }, null);
-  store.write('project', ['kart', 'brakes'], { name: 'Brakes', vendors: ['a'], sections: [] }, null);
+  assert.deepEqual(store.init({ tax: 0.05 }).slice(0, 2), ['garage.json', 'shops.json']);
+  const { version } = store.read('shops');
+  store.write('shops', [], { a: { name: 'A', tax: 0 } }, version);
+  assert.throws(() => store.write('shops', [], {}, version), (e) => e instanceof Conflict && e.current.data.a.name === 'A');
+  assert.throws(() => store.write('group', ['kart'], { name: '' }, null), (e) => e instanceof Invalid && e.errors[0].field === 'name');
+  assert.throws(() => store.read('group', '..'), RangeError);
+  store.write('group', ['kart'], { name: 'Go-kart' }, null);
+  store.write('project', ['kart', 'brakes'], { name: 'Brakes', shops: ['a'], sections: [] }, null);
   assert.deepEqual(store.list(), [{ id: 'kart', name: 'Go-kart', projects: [{ id: 'brakes', name: 'Brakes' }] }]);
-  assert.equal(readFileSync(join(dir, 'kart/subject.json'), 'utf8'), '{\n  "name": "Go-kart"\n}\n');
+  assert.equal(readFileSync(join(dir, 'kart/group.json'), 'utf8'), '{\n  "name": "Go-kart"\n}\n');
   rmSync(dir, { recursive: true });
 });
 
 test('validate prints each problem and exits 1 on errors', () => {
   const dir = mkdtempSync(join(tmpdir(), 'garage-test-'));
   writeFileSync(join(dir, 'garage.json'), '{"currency":"USD","homeTaxRate":0.1}');
-  writeFileSync(join(dir, 'vendors.json'), '{"a":{"name":"A","tax":"lots"}}');
+  writeFileSync(join(dir, 'shops.json'), '{"a":{"name":"A","tax":"lots"}}');
   const r = spawnSync('node', ['bin/garage.mjs', 'validate', '--data', dir], { encoding: 'utf8' });
   rmSync(dir, { recursive: true });
   assert.equal(r.status, 1);
-  assert.equal(r.stdout, 'Error: vendors.json a.tax: must be "home" or a number from 0 to 1\n1 error(s).\n');
+  assert.equal(r.stdout, 'Error: shops.json a.tax: must be "home" or a number from 0 to 1\n1 error(s).\n');
 });

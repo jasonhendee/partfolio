@@ -38,14 +38,14 @@ test('the agent guard refuses commands that skip the hooks', () => {
 test('names from the garage folder are blocked wherever they appear', () => {
   const data = mkdtempSync(join(tmpdir(), 'garage-privacy-'));
   writeFileSync(join(data, 'garage.json'), '{"currency":"USD","homeTaxRate":0.09}');
-  writeFileSync(join(data, 'vendors.json'), '{"valley-toyota":{"name":"Valley Toyota","tax":0.08}}');
+  writeFileSync(join(data, 'shops.json'), '{"valley-toyota":{"name":"Valley Toyota","tax":0.08}}');
   mkdirSync(join(data, 'tacoma', 'front-end-refresh'), { recursive: true });
-  writeFileSync(join(data, 'tacoma', 'subject.json'), '{"name":"2004 Toyota Tacoma"}');
+  writeFileSync(join(data, 'tacoma', 'group.json'), '{"name":"2004 Toyota Tacoma"}');
   writeFileSync(join(data, 'tacoma', 'front-end-refresh', 'project.json'), '{"name":"Front end refresh"}');
   const r = run('node', ['tools/privacy-check.mjs', '--all'], undefined, { GARAGE_PRIVACY_DATA: data });
   rmSync(data, { recursive: true });
   assert.equal(r.code, 1);
-  assert.match(r.out, /example\/tacoma\/subject\.json: one of your thing names \("2004 Toyota Tacoma"\)/);
-  assert.match(r.out, /example\/vendors\.json: a local store you use \("Valley Toyota"\)/);
+  assert.match(r.out, /example\/tacoma\/group\.json: one of your group names \("2004 Toyota Tacoma"\)/);
+  assert.match(r.out, /example\/shops\.json: a local store you use \("Valley Toyota"\)/);
   assert.match(r.out, /example\/tacoma\/front-end-refresh\/project\.json: one of your project names \("Front end refresh"\)/);
 });

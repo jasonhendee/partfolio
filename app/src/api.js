@@ -5,6 +5,11 @@
 
 const records = new Map();
 
+// Every edit the owner made in this window, for Cmd+Z and Cmd+Shift+Z. Each step holds the whole
+// record before and after, so undo puts the file back exactly.
+const undone = [];
+const done = [];
+
 async function call(method, path, body) {
   const res = await fetch(`/api/${path}`, {
     method,
@@ -32,6 +37,11 @@ export async function edit(path, change) {
     const { status, json } = await call('PUT', path, { data: next, version: record.version });
     if (status === 200) {
       records.set(path, { data: next, version: json.version });
+      if (record.data != null) {
+        done.push({ path, before: record.data, after: next });
+        if (done.length > 100) done.shift();
+        undone.length = 0;
+      }
       return next;
     }
     if (status !== 409) throw problem(json);
@@ -39,6 +49,35 @@ export async function edit(path, change) {
     records.set(path, record);
   }
   throw new Error('The file keeps changing on disk. Try again.');
+}
+
+// Puts a record back to `to`, but only while it still holds `from`: never over a change made elsewhere.
+async function swap(path, from, to) {
+  const record = records.get(path);
+  if (JSON.stringify(record?.data) === JSON.stringify(from)) {
+    const { status, json } = await call('PUT', path, { data: to, version: record.version });
+    if (status === 200) return void records.set(path, { data: to, version: json.version });
+    if (status !== 409) throw problem(json);
+  }
+  await refresh();
+  throw new Error('That file changed since, so this step can no longer be undone.');
+}
+
+// Undoes or redoes the latest step. False when there is nothing to do.
+export async function undo() {
+  const step = done.pop();
+  if (!step) return false;
+  await swap(step.path, step.after, step.before);
+  undone.push(step);
+  return true;
+}
+
+export async function redo() {
+  const step = undone.pop();
+  if (!step) return false;
+  await swap(step.path, step.before, step.after);
+  done.push(step);
+  return true;
 }
 
 // Re-reads every cached record. True when any changed on disk.

@@ -18,18 +18,16 @@
     "shipping": 0,
     "notes": "Fictional local dealer. Pickup at the parts counter, so the local rate applies."
   },
-  "amayama": {
-    "name": "Amayama",
-    "url": "https://www.amayama.com",
-    "tax": 0,
+  "overseas-parts": {
+    "name": "Overseas Parts",
+    "international": true,
     "shipping": 35,
-    "notes": "Ships genuine parts from Japan. Duties and import fees are entered per item."
+    "notes": "Fictional shop that ships genuine parts from Japan. Duties and taxes are entered per item."
   },
   "maker-supply": {
     "name": "Maker Supply Co",
     "tax": "home",
     "shipping": 7.95,
-    "freeShippingOver": 50,
     "notes": "Fictional online shop for printer parts."
   }
 }

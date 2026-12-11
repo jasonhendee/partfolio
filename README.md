@@ -2,7 +2,7 @@
 
 # Garage
 
-Garage is a parts list that works like a spreadsheet. Each project has parts down the side and one column per store with that store's price. Garage picks the cheapest way to buy everything, counting sales tax, import fees and shipping, and keeps track of what you have ordered. It works for anything with parts: a truck, a mower, a 3D printer.
+Garage is a parts list that works like a spreadsheet. Each project has parts down the side and one column per shop with that shop's price. A shop is anywhere you pay for parts or services: a dealer, a website, a machine shop. For each part, Garage highlights the cheapest shop once sales tax, or an overseas shop's duties and taxes, are counted. It totals each shop's column with its shipping and keeps track of what you have ordered. It works for anything with parts: a truck, a mower, a 3D printer.
 
 ## Run it
 
@@ -10,31 +10,32 @@ Garage is a parts list that works like a spreadsheet. Each project has parts dow
 2. Download this repo: green **Code** button, then **Download ZIP**, and unzip it.
 3. Double-click **Start Garage.command** (Mac) or **Start Garage.bat** (Windows). On a Mac, if it says it can't verify the developer, right-click the file and choose **Open**.
 
-Garage opens in your browser and saves to the `data` folder. Keep the small window open while you use it. To look around with made-up data first, run `node bin/garage.mjs ui --data example`.
+The first start downloads what Garage needs, which takes a minute. Garage then opens in your browser and saves to the `data` folder. Keep the small window open while you use it. To look around with made-up data first, run `npm install`, then `node bin/garage.mjs ui --data example`.
 
 ## Use it
 
-1. On **Vendors**, set your home sales tax rate and add the stores you buy from.
-2. Add a thing, such as your truck, then a project, such as "Front brakes".
-3. In the project, add vendor columns and sections. Type parts into the last row of a section. Click a price cell to enter a price, an import fee or a link.
-4. The cheapest store for each part is highlighted green. The totals under each column are what that store's order should cost.
-5. When a store's checkout shows real shipping and tax, click **Cart totals** and enter them. When you buy, click **Mark ordered**.
+1. On **Shops**, set your home sales tax rate and add the shops you buy from. Switch on **International** for a shop that ships from abroad.
+2. On **Projects**, click **+ Project**, name it, such as "Front brakes", and say what it is for, such as your truck. Projects for the same truck are listed together.
+3. In the project, add shop columns and sections. Type parts into the last row of a section. Click a price cell to enter a price and a link. Tick **Tax free** for an item a shop does not tax. For an international shop, copy the duties and taxes its checkout shows for that line.
+4. The cheapest shop for each part is highlighted green, and the **Best** column shows what that part costs there. The totals at the top of each shop column are what that shop's order should cost, shipping included.
+5. When you buy, open the **...** menu on that shop's column and choose **Record order**.
 
-Use the **...** menu on a row to park it (keep it, but leave it out, such as a kit you might buy instead) or pin it to one store.
+Set a part's quantity to 0 to keep it in the list without buying it, such as a kit you might buy instead.
 
 ## With an AI assistant
 
 Open this folder in an assistant such as Claude Code. It reads [AGENTS.md](AGENTS.md), so it can answer questions about your projects and run the plan. It only changes your files when you ask it to. For example:
 
-- "Which store gets most of my front brakes order, and why?"
-- "Add Amayama's price of $61 plus $12 fees for the front discs."
+- "Which shop gets most of my front brakes order, and why?"
+- "Add Overseas Parts' price of $61 with $3.20 duties and $3.30 taxes for the front discs."
 
 ## For developers
 
 ```sh
+npm install
 node bin/garage.mjs --help
 npm test
 npm run test:ui
 ```
 
-See [AGENTS.md](AGENTS.md) for the file formats and how the code is laid out. The buy plan tries every combination of stores and picks the cheapest total.
+The browser app is React with the Mantine component library, built by Vite. See [AGENTS.md](AGENTS.md) for the file formats and how the code is laid out. Each row's best shop is simply the lowest landed unit cost; there is no search across shop combinations.

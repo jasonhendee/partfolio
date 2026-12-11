@@ -1,0 +1,532 @@
+// The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
+import { ActionIcon, Alert, Anchor, Badge, Button, Collapse, Drawer, Group, List, Menu, Popover, Table, Text, UnstyledButton } from '@mantine/core';
+import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
+import { IconAlertTriangle, IconChevronDown, IconChevronRight, IconDots, IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
+import { Fragment, useState } from 'react';
+import { allParts, newId, orderedParts, plan, round } from '../../lib/garage.mjs';
+import * as api from './api.js';
+import { PriceForm } from './PriceForm.jsx';
+import { money, num, parseMoney, plural, taxLabel, today } from './format.js';
+import { createShop, shopFields } from './records.js';
+import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, usePage } from './ui.jsx';
+
+const findPart = (project, id) => allParts(project).find((x) => x.id === id);
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function loadProject(groupId, projectId) {
+  const path = `projects/${groupId}/${projectId}`;
+  const [garage, shops, project, group] = await Promise.all([api.load('garage'), api.load('shops'), api.load(path), api.load(`groups/${groupId}`)]);
+  if (!project) throw new Error('This project does not exist.');
+  return { garage, shops, project, group };
+}
+
+// What each part has cost so far, from every order it is in.
+function spentByPart(project) {
+  const spent = {};
+  for (const order of project.orders ?? []) for (const item of order.items) spent[item.part] = round((spent[item.part] ?? 0) + item.qty * item.price);
+  return spent;
+}
+
+export function ProjectPage({ groupId, projectId }) {
+  const path = `projects/${groupId}/${projectId}`;
+  const { data, error, act } = usePage(() => loadProject(groupId, projectId));
+  const [editing, setEditing] = useState(null);
+  const phone = useMediaQuery('(max-width: 720px)');
+  if (!data) return <Problem error={error} />;
+
+  const { garage, shops, project, group } = data;
+  const result = plan(garage, shops, project);
+  const g = {
+    garage,
+    shops,
+    project,
+    result,
+    phone,
+    editing,
+    setEditing,
+    ordered: orderedParts(project),
+    spent: spentByPart(project),
+    columns: project.shops.filter((v) => shops[v]),
+    edit: (change) => act(() => api.edit(path, change)),
+  };
+  const { columns } = g;
+
+  const addShop = async () => {
+    const others = Object.entries(shops).filter(([id]) => !project.shops.includes(id));
+    const values = await askForm({
+      title: 'Add a shop column',
+      submit: 'Add',
+      fields: [
+        { name: 'pick', label: 'Shop', type: 'select', value: others[0]?.[0] ?? '', options: [...others.map(([id, v]) => [id, v.name]), ['', 'New shop']] },
+        ...shopFields().map((f) => ({ ...f, required: false, showIf: (v) => v.pick === '' && (!f.showIf || f.showIf(v)) })),
+      ],
+    });
+    if (!values) return;
+    await act(async () => {
+      if (values.pick === '' && !values.name.trim()) throw new Error('A new shop needs a name.');
+      const id = values.pick || (await createShop(values));
+      await api.edit(path, (p) => void p.shops.push(id));
+    });
+  };
+
+  const addSection = () =>
+    act(async () => {
+      const v = await askForm({ title: 'New section', submit: 'Add', fields: [{ name: 'name', label: 'Name, such as Brakes or Engine', required: true }] });
+      if (v?.name.trim()) await api.edit(path, (p) => void p.sections.push({ name: v.name.trim(), parts: [] }));
+    });
+
+  const editingPart = editing && findPart(project, editing.part);
+  const $ = (n) => money(n, garage.currency);
+  return (
+    <Page
+      crumb={
+        <Anchor href="#/" size="sm" c="dimmed">
+          Projects / {group?.name ?? groupId}
+        </Anchor>
+      }
+      title={project.name}
+      stats={[<Stat key="r" label="Remaining" value={$(result.remaining)} main data-remaining />, <Stat key="s" label="Spent" value={$(result.spent)} data-spent />]}
+      tools={[
+        <Button key="shop" variant="default" leftSection={<IconPlus size={16} />} onClick={addShop} data-action="add-shop">
+          Shop
+        </Button>,
+        <Button key="section" variant="default" leftSection={<IconPlus size={16} />} onClick={addSection} data-action="add-section">
+          Section
+        </Button>,
+        <Legend key="legend" />,
+      ]}
+      after={
+        <>
+          <Warnings warnings={result.warnings} />
+          {columns.length ? null : <Text c="dimmed">Add a shop to start entering prices.</Text>}
+        </>
+      }
+    >
+      <Table className="grid" stickyHeader verticalSpacing={0} horizontalSpacing={0} fz="sm" onKeyDown={onGridKey}>
+        <Table.Thead>
+          <Totals g={g} />
+          <Table.Tr className="heads">
+            <Table.Th className="col-name">Description</Table.Th>
+            <Table.Th className="col-code">Part Name Code</Table.Th>
+            <Table.Th className="col-pn">Part Number</Table.Th>
+            <Table.Th className="col-qty num">Qty</Table.Th>
+            {columns.map((v) => (
+              <ShopHead key={v} g={g} shop={v} />
+            ))}
+            <Table.Th className="col-best num">Best</Table.Th>
+            <Table.Th className="col-spent num">Spent</Table.Th>
+            <Table.Th className="col-date">Expected</Table.Th>
+            <Table.Th className="col-menu" />
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {project.sections.map((section, si) => (
+            <Fragment key={si}>
+              <Table.Tr className="section">
+                <Table.Th colSpan={columns.length + 8}>
+                  <Group gap="sm" wrap="nowrap" className="section-head">
+                    <EditCell
+                      value={section.name}
+                      inputClass="section-name"
+                      aria-label="Section name"
+                      onCommit={(text) => text.trim() && g.edit((p) => void (p.sections[si].name = text.trim()))}
+                    />
+                    <Text size="xs" c="dimmed" className="nowrap">
+                      {plural(section.parts.length, 'part')}
+                    </Text>
+                    {section.parts.length ? null : (
+                      <Button size="compact-sm" variant="subtle" color="gray" onClick={() => g.edit((p) => void p.sections.splice(si, 1))}>
+                        Remove section
+                      </Button>
+                    )}
+                  </Group>
+                </Table.Th>
+              </Table.Tr>
+              {section.parts.map((part) => (
+                <PartRow key={part.id} g={g} part={part} />
+              ))}
+              <AddRow g={g} section={section} si={si} />
+            </Fragment>
+          ))}
+        </Table.Tbody>
+      </Table>
+      <Drawer
+        opened={Boolean(editingPart) && phone}
+        onClose={() => setEditing(null)}
+        position="bottom"
+        styles={{ content: { height: 'auto' } }}
+        title={editingPart && <PriceTitle part={editingPart} shop={shops[editing.shop]} />}
+      >
+        {editingPart && <PriceForm g={g} part={editingPart} shop={editing.shop} />}
+      </Drawer>
+    </Page>
+  );
+}
+
+// Spreadsheet keys: arrows move between rows in the same column, Enter moves down after the cell saves.
+function onGridKey(e) {
+  const el = e.target;
+  const col = el.dataset?.col;
+  if (!col) return;
+  const move = (dir) => {
+    const same = [...e.currentTarget.querySelectorAll(`[data-col="${col}"]`)];
+    same[same.indexOf(el) + dir]?.focus();
+  };
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    move(e.key === 'ArrowDown' ? 1 : -1);
+  } else if (e.key === 'Enter' && el.tagName === 'INPUT') {
+    e.preventDefault();
+    move(1);
+  } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && el.tagName === 'BUTTON') {
+    const cells = [...el.closest('tr').querySelectorAll('[data-col]')];
+    cells[cells.indexOf(el) + (e.key === 'ArrowRight' ? 1 : -1)]?.focus();
+  }
+}
+
+const Legend = () => (
+  <Group gap={6} ml="auto" visibleFrom="sm" className="legend">
+    <span className="swatch chosen" />
+    Best price
+    <span className="swatch bought" />
+    Ordered
+  </Group>
+);
+
+function Warnings({ warnings }) {
+  const [open, setOpen] = useState(false);
+  if (!warnings.length) return null;
+  return (
+    <Alert color="orange" variant="light" p="xs" icon={<IconAlertTriangle size={18} />} className="warnings">
+      <UnstyledButton onClick={() => setOpen(!open)} aria-expanded={open} fw={600} c="orange.9" fz="sm">
+        {plural(warnings.length, 'warning')}
+      </UnstyledButton>
+      <Collapse expanded={open}>
+        <List size="sm" mt={4} c="orange.9">
+          {warnings.map((w) => (
+            <List.Item key={w}>{w}</List.Item>
+          ))}
+        </List>
+      </Collapse>
+    </Alert>
+  );
+}
+
+function ShopHead({ g, shop }) {
+  const { shops, result, project } = g;
+  const v = shops[shop];
+  const removeShop = async () => {
+    const priced = allParts(project).filter((p) => p.prices?.[shop]).length;
+    if (!(await askConfirm('Remove shop', `Remove ${v.name} from this project${priced ? ` and its ${priced} price(s)` : ''}?`, 'Remove'))) return;
+    g.edit((p) => {
+      p.shops = p.shops.filter((x) => x !== shop);
+      for (const part of allParts(p)) if (part.prices) delete part.prices[shop];
+    });
+  };
+  return (
+    <Table.Th className="col-shop num" data-shop={shop} title={taxLabel(v, g.garage)}>
+      {v.name}
+      <Menu position="bottom-end" width={220} withinPortal>
+        <Menu.Target>
+          <ActionIcon variant="subtle" color="gray" size="sm" className="shop-menu" aria-label={`${v.name} options`} title={`${v.name} options`}>
+            <IconDots size={16} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Label>{taxLabel(v, g.garage)}</Menu.Label>
+          {result.shops[shop] && <Menu.Item onClick={() => recordOrder(g, shop)}>Record order…</Menu.Item>}
+          {v.url && (
+            <Menu.Item component="a" href={v.url} target="_blank" rel="noreferrer" rightSection={<IconExternalLink size={14} />}>
+              Open website
+            </Menu.Item>
+          )}
+          {(result.shops[shop] || v.url) && <Menu.Divider />}
+          <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={removeShop}>
+            Remove from project
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+    </Table.Th>
+  );
+}
+
+// Records the rows whose best price is at this shop as one order, with the plan's amounts as a
+// starting point for what the checkout really charged.
+async function recordOrder(g, shop) {
+  const t = g.result.shops[shop];
+  const values = await askForm({
+    title: `Record an order at ${g.shops[shop].name}`,
+    submit: 'Record order',
+    fields: [
+      { name: 'order', label: 'Order number' },
+      { name: 'date', label: 'Date', type: 'date', value: today(), required: true },
+      { name: 'shipping', label: 'Shipping', value: t.shipping, money: true },
+      { name: 'tax', label: 'Tax', value: t.tax, money: true },
+      { name: 'fees', label: 'Fees and duties', value: t.fees, money: true },
+      { name: 'total', label: 'Total charged', value: t.total, money: true },
+    ],
+    derive: (name, v) => (name === 'total' ? v : { ...v, total: String(round(['shipping', 'tax', 'fees'].reduce((s, k) => s + (Number(v[k]) || 0), t.subtotal))) }),
+  });
+  if (!values) return;
+  await g.edit((p) => {
+    p.orders ??= [];
+    const order = {
+      id: newId(p.orders.map((o) => o.id)),
+      shop,
+      date: values.date,
+      order: values.order.trim() || undefined,
+      items: t.parts.map((id) => {
+        const part = findPart(p, id);
+        return { part: id, qty: part.qty, price: part.prices[shop].price };
+      }),
+      shipping: parseMoney(values.shipping) ?? 0,
+      tax: parseMoney(values.tax) ?? 0,
+      fees: parseMoney(values.fees) ?? 0,
+      total: parseMoney(values.total) ?? 0,
+    };
+    p.orders.push(JSON.parse(JSON.stringify(order)));
+  });
+}
+
+// What each column's total is made of. Duties only come from international shops.
+const PIECES = [
+  ['subtotal', 'Parts'],
+  ['tax', 'Tax'],
+  ['fees', 'Duties'],
+  ['shipping', 'Shipping'],
+];
+
+// The same pieces for what was spent, from the orders placed.
+function spentPieces(project) {
+  const sum = { subtotal: 0, tax: 0, fees: 0, shipping: 0 };
+  for (const o of project.orders ?? []) {
+    for (const item of o.items) sum.subtotal += item.qty * item.price;
+    for (const key of ['tax', 'fees', 'shipping']) sum[key] += o[key] ?? 0;
+  }
+  return sum;
+}
+
+// The totals line sits above the column headers, like the spreadsheet, and opens to show each
+// column's parts, tax, duties and shipping.
+function Totals({ g }) {
+  const { columns, result } = g;
+  const [open, setOpen] = useLocalStorage({ key: 'garage-totals-open', defaultValue: false });
+  const best = Object.fromEntries(PIECES.map(([key]) => [key, round(Object.values(result.shops).reduce((s, t) => s + t[key], 0))]));
+  const spent = spentPieces(g.project);
+  const cell = (value, props = {}) => (
+    <Table.Td className="num pad" {...props}>
+      {value ? num(value) : ''}
+    </Table.Td>
+  );
+  return (
+    <>
+      <Table.Tr className={open ? 'totals' : 'totals block-end'}>
+        <Table.Th className="col-name label">
+          <UnstyledButton onClick={() => setOpen(!open)} aria-expanded={open} data-action="toggle-totals" className="totals-toggle">
+            {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+            Totals
+          </UnstyledButton>
+        </Table.Th>
+        <Table.Th colSpan={3} className="blank" />
+        {columns.map((v) => (
+          <Table.Td key={v} className="num pad">
+            {result.shops[v] ? (
+              <span data-foot={v}>{num(result.shops[v].total)}</span>
+            ) : (
+              <Text span c="dimmed">
+                ·
+              </Text>
+            )}
+          </Table.Td>
+        ))}
+        <Table.Td className="num pad all-total">
+          <span data-foot="best">{num(result.remaining)}</span>
+        </Table.Td>
+        <Table.Td className="num pad">
+          <span data-foot="spent">{num(result.spent)}</span>
+        </Table.Td>
+        <Table.Td colSpan={2} className="blank" />
+      </Table.Tr>
+      {open &&
+        PIECES.map(([key, label], i) => (
+          <Table.Tr key={key} className={i === PIECES.length - 1 ? 'breakdown block-end' : 'breakdown'} data-piece={key}>
+            <Table.Th className="col-name label">{label}</Table.Th>
+            <Table.Th colSpan={3} className="blank" />
+            {columns.map((v) => cell(result.shops[v]?.[key], { key: v, 'data-shop': v }))}
+            {cell(best[key])}
+            {cell(round(spent[key]))}
+            <Table.Td colSpan={2} className="blank" />
+          </Table.Tr>
+        ))}
+    </>
+  );
+}
+
+const Tag = ({ color, children, ...props }) => (
+  <Badge size="sm" radius="sm" variant="light" color={color} tt="none" fw={600} data-tag {...props}>
+    {children}
+  </Badge>
+);
+
+function PartRow({ g, part }) {
+  const { columns, ordered } = g;
+  const cls = ['part', part.qty === 0 && 'zero', ordered.has(part.id) && 'is-ordered'].filter(Boolean).join(' ');
+  const field = (key, label, inputClass) => (
+    <EditCell
+      value={part[key]}
+      inputClass={inputClass}
+      tooltip={key === 'name' ? (part.notes ?? '') : undefined}
+      aria-label={`${label} of ${part.name}`}
+      inputMode={key === 'qty' ? 'numeric' : undefined}
+      data-col={key}
+      data-key={`${part.id}:${key}`}
+      onCommit={(typed) =>
+        g.edit((p) => {
+          const target = findPart(p, part.id);
+          const raw = typed.trim();
+          if (key === 'qty') {
+            if (!/^\d+$/.test(raw)) throw new Error('Quantity must be a whole number. Use 0 to keep a part as an alternative.');
+            target.qty = Number(raw);
+          } else if (key === 'name' && !raw) throw new Error('A part needs a description.');
+          else if (key === 'expected' && raw && !DATE.test(raw)) throw new Error('Use a date like 2026-12-24.');
+          else if (raw) target[key] = raw;
+          else delete target[key];
+        })
+      }
+    />
+  );
+  const remove = async () => {
+    if (await askConfirm('Delete part', `Delete "${part.name}"?`, 'Delete')) g.edit((p) => p.sections.forEach((s) => (s.parts = s.parts.filter((x) => x.id !== part.id))));
+  };
+  return (
+    <Table.Tr className={cls} data-part={part.id}>
+      <Table.Td className="col-name">{field('name', 'Description')}</Table.Td>
+      <Table.Td>{field('nameCode', 'Part name code', 'mono')}</Table.Td>
+      <Table.Td>{field('partNumber', 'Part number', 'mono')}</Table.Td>
+      <Table.Td>{field('qty', 'Quantity', 'num')}</Table.Td>
+      {columns.map((v) => (
+        <PriceCell key={v} g={g} part={part} shop={v} />
+      ))}
+      <BestCell g={g} part={part} />
+      <Table.Td className="num pad spent">{g.spent[part.id] != null ? num(g.spent[part.id]) : ''}</Table.Td>
+      <Table.Td>{field('expected', 'Expected date', 'date')}</Table.Td>
+      <Table.Td className="col-menu">
+        <Menu position="bottom-end" width={200} withinPortal>
+          <Menu.Target>
+            <ActionIcon variant="subtle" color="gray" className="row-menu" aria-label={`Menu for ${part.name}`}>
+              <IconDots size={16} />
+            </ActionIcon>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={remove}>
+              Delete part
+            </Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+      </Table.Td>
+    </Table.Tr>
+  );
+}
+
+const PriceTitle = ({ part, shop }) => (
+  <div>
+    <Text fw={600} size="sm">
+      {part.name}
+    </Text>
+    <Text size="xs" c="dimmed">
+      {shop.name}
+    </Text>
+  </div>
+);
+
+function PriceCell({ g, part, shop }) {
+  const price = part.prices?.[shop];
+  const intl = g.shops[shop].international === true;
+  const extra = intl ? round((price?.duties ?? 0) + (price?.taxes ?? 0)) : 0;
+  const open = g.editing?.part === part.id && g.editing.shop === shop;
+  const cls = ['price', g.result.best[part.id]?.shop === shop && 'chosen', g.ordered.get(part.id)?.shop === shop && 'bought'].filter(Boolean).join(' ');
+  return (
+    <Table.Td className={cls}>
+      <Popover opened={open && !g.phone} onChange={(o) => o || g.setEditing(null)} position="bottom-start" shadow="md" trapFocus returnFocus withinPortal>
+        <Popover.Target>
+          <UnstyledButton
+            className="cell num"
+            data-col={`v:${shop}`}
+            data-key={`${part.id}:v:${shop}`}
+            aria-label={`${g.shops[shop].name} price of ${part.name}`}
+            onClick={() => g.setEditing(open ? null : { part: part.id, shop })}
+          >
+            {price ? num(price.price) : ''}
+            {extra ? <small className="extra">+{num(extra)}</small> : null}
+            {price?.taxFree && !intl ? <small className="extra">no tax</small> : null}
+          </UnstyledButton>
+        </Popover.Target>
+        <Popover.Dropdown>
+          <PriceTitle part={part} shop={g.shops[shop]} />
+          <PriceForm g={g} part={part} shop={shop} />
+        </Popover.Dropdown>
+      </Popover>
+      {price?.url && (
+        <a className="link" href={price.url} target="_blank" rel="noreferrer" title="Open listing" aria-label="Open listing">
+          <IconExternalLink size={12} />
+        </a>
+      )}
+    </Table.Td>
+  );
+}
+
+function BestCell({ g, part }) {
+  const best = g.result.best[part.id];
+  let content = null;
+  if (g.ordered.has(part.id)) content = <Tag color="blue">ordered</Tag>;
+  else if (g.result.unpriced.includes(part.id)) content = <Tag color="orange">no price</Tag>;
+  else if (best)
+    content = (
+      <Group justify="space-between" gap="sm" wrap="nowrap" preventGrowOverflow={false}>
+        <Text span size="xs" c="dimmed">
+          {g.shops[best.shop].name}
+        </Text>
+        <span className="tabular">{num(best.amount)}</span>
+      </Group>
+    );
+  return <Table.Td className="best pad">{content}</Table.Td>;
+}
+
+function AddRow({ g, section, si }) {
+  const blank = { name: '', nameCode: '', partNumber: '', qty: '1' };
+  const [v, setV] = useState(blank);
+  const input = (key, props) => (
+    <CellInput value={v[key]} onChange={(e) => setV({ ...v, [key]: e.currentTarget.value })} data-dirty={v[key] !== blank[key] || undefined} {...props} />
+  );
+  // Saves the new part on Enter, or when focus leaves the row with a description typed.
+  const add = async () => {
+    const name = v.name.trim();
+    if (!name) return;
+    const qty = /^\d+$/.test(v.qty.trim()) ? Number(v.qty.trim()) : 1;
+    setV(blank);
+    const added = await g.edit((p) => {
+      const part = { id: newId(allParts(p).map((x) => x.id)), name, qty, prices: {} };
+      for (const key of ['nameCode', 'partNumber']) if (v[key].trim()) part[key] = v[key].trim();
+      p.sections[si].parts.push(part);
+    });
+    if (!added) setV(v);
+  };
+  const onKeyDown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    e.currentTarget.querySelector('input').focus();
+    add();
+  };
+  const onBlur = (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) add();
+  };
+  return (
+    <Table.Tr className="add-row" onKeyDown={onKeyDown} onBlur={onBlur}>
+      <Table.Td className="col-name">{input('name', { placeholder: '+ Add a part', 'aria-label': `New part description in ${section.name}` })}</Table.Td>
+      <Table.Td>{input('nameCode', { placeholder: 'Name code', 'aria-label': `New part name code in ${section.name}`, inputClass: 'mono' })}</Table.Td>
+      <Table.Td>{input('partNumber', { placeholder: 'Part number', 'aria-label': `New part number in ${section.name}`, inputClass: 'mono' })}</Table.Td>
+      <Table.Td>{input('qty', { inputMode: 'numeric', 'aria-label': `New part quantity in ${section.name}`, inputClass: 'num' })}</Table.Td>
+      <Table.Td colSpan={g.columns.length + 4} />
+    </Table.Tr>
+  );
+}

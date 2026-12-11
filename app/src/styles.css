@@ -1,0 +1,122 @@
+/* Only what Mantine can't express: the window-filling layout, sticky table parts and cell states. */
+:root {
+  --row: 32px;
+  --name-w: 240px;
+  --line: var(--mantine-color-gray-2);
+  --line-strong: var(--mantine-color-gray-4);
+}
+body { background: var(--mantine-color-gray-0); }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
+.nowrap { white-space: nowrap; }
+.tabular, .num { font-variant-numeric: tabular-nums; }
+.num { text-align: right; }
+.mono { font-family: var(--mantine-font-family-monospace); font-size: 12px; }
+
+/* A page fills the window; its table shrinks to its content and scrolls inside itself. */
+.main { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.page { flex: 1; min-height: 0; }
+.page-title { min-width: 0; }
+.stat { min-width: 96px; background: var(--mantine-color-white); }
+.stat[data-main] { background: var(--mantine-color-blue-0); border-color: var(--mantine-color-blue-4); }
+.cell.stat-input { height: auto; padding: 0; width: 90px; font-size: var(--mantine-font-size-lg); font-weight: 700; }
+.legend { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); }
+.swatch.chosen { background: var(--mantine-color-green-0); }
+.swatch.bought { background: var(--mantine-color-blue-0); margin-left: 8px; }
+.warnings { flex: none; }
+.table-wrap { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+
+/* Separate borders, because collapsed ones don't move with sticky cells. */
+.grid { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
+.grid th, .grid td { padding: 0; height: var(--row); border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); background: var(--mantine-color-white); }
+.grid tr > :last-child { border-right: none; }
+.grid thead th, .grid thead td { background: var(--mantine-color-gray-0); }
+.grid thead tr:last-child > * { border-bottom-color: var(--line-strong); }
+/* Mantine's sticky header draws its own line under each header cell; ours already does. */
+.grid thead th, .grid thead td { box-shadow: none; }
+.grid tr.heads th { padding: 6px 8px 4px; vertical-align: bottom; white-space: nowrap; text-align: left; }
+.grid tr.heads th.num { text-align: right; }
+.pad { padding: 0 8px !important; }
+
+.shop-menu { vertical-align: middle; margin-left: 2px; }
+
+.grid tr.totals > * { height: 36px; font-size: var(--mantine-font-size-sm); font-weight: 700; }
+.grid tr.totals .all-total { color: var(--mantine-color-blue-7); }
+.grid th.label { text-align: left; padding: 0 8px; font-weight: 600; color: var(--mantine-color-dimmed); }
+.totals-toggle { display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit; }
+.grid tr.breakdown > * { height: 28px; font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
+.grid tr.breakdown th.label { padding-left: 26px; font-weight: 500; }
+/* The totals block above the headers draws lines only around its numbers, and one line under the block. */
+.grid tr.totals > *, .grid tr.breakdown > * { border-bottom-color: transparent; }
+.grid tr.block-end > * { border-bottom-color: var(--line-strong); }
+.grid tr.totals > .col-name, .grid tr.breakdown > .col-name, .grid .blank { border-right-color: transparent; box-shadow: none; }
+
+/* The name column stays put while shop columns scroll sideways. */
+.grid .col-name { position: sticky; left: 0; z-index: 1; min-width: var(--name-w); box-shadow: 1px 0 0 var(--line-strong); }
+/* Width 1% keeps these columns at their minimum, so spare width goes to the name column. */
+.col-code { min-width: 110px; width: 1%; }
+.col-pn { min-width: 130px; width: 1%; }
+.col-qty { min-width: 52px; width: 1%; }
+.col-shop { min-width: 112px; width: 1%; }
+.col-best { min-width: 170px; width: 1%; }
+.col-spent { min-width: 80px; width: 1%; }
+.col-date { min-width: 104px; width: 1%; }
+.col-switch { width: 1%; }
+.col-menu { width: 36px; text-align: center; }
+.list .col-name { min-width: 260px; }
+.list .col-url { min-width: 220px; }
+.list .col-notes { min-width: 280px; }
+.list th.num { min-width: 96px; }
+
+/* A cell input fills its cell without adding its own default width to the column. */
+.grid td > .mantine-Input-wrapper { width: 0; min-width: 100%; }
+.cell { display: block; width: 100%; height: var(--row); padding: 0 8px; border-radius: 0; font-size: var(--mantine-font-size-sm); text-align: left; text-overflow: ellipsis; background: transparent; }
+.cell.num { text-align: right; }
+.cell.mono { font-size: 12px; }
+.cell:hover { background: var(--mantine-color-gray-0); }
+.cell:focus, .cell:focus-visible { background: var(--mantine-color-white); outline: 2px solid var(--mantine-color-blue-6); outline-offset: -2px; }
+button.cell { display: flex; align-items: center; justify-content: flex-end; gap: 3px; white-space: nowrap; }
+.link-cell { display: block; line-height: var(--row); font-weight: 550; overflow: hidden; white-space: nowrap; }
+
+.grid tr.section th { background: var(--mantine-color-gray-0); text-align: left; height: 36px; border-bottom-color: var(--line-strong); border-right: none; }
+.section-head { position: sticky; left: 0; display: inline-flex; padding: 0 8px; }
+.cell.section-name { width: 220px; height: 28px; padding: 0 4px; font-weight: 650; }
+
+.grid td.price { position: relative; }
+.grid td.price .cell { padding-right: 18px; }
+.extra { color: var(--mantine-color-dimmed); font-size: 10px; }
+.grid td.price .link { position: absolute; right: 4px; top: calc(50% - 6px); color: var(--mantine-color-dimmed); line-height: 0; }
+.grid td.price .link:hover { color: var(--mantine-color-blue-6); }
+.grid td.chosen { background: var(--mantine-color-green-0); }
+.grid td.chosen .cell { color: var(--mantine-color-green-9); font-weight: 650; }
+.grid td.bought { background: var(--mantine-color-blue-0); }
+.grid td.best { white-space: nowrap; }
+.grid tr.zero td:not(:last-child) > * { opacity: 0.45; }
+.grid tr.is-ordered .cell { color: var(--mantine-color-dimmed); }
+.grid tr.add-row .cell { color: var(--mantine-color-dimmed); }
+.grid tr.add-row .cell:focus { color: inherit; }
+.grid tbody tr.part:hover > td, .grid tbody tr.row:hover > td { background-image: linear-gradient(rgb(127 127 127 / 0.05), rgb(127 127 127 / 0.05)); }
+[data-tag] { flex: none; }
+.price-form { width: 270px; }
+
+@media (max-width: 720px) {
+  :root { --name-w: 150px; }
+  .list .col-name { min-width: var(--name-w); }
+  .list .col-url { min-width: 160px; }
+  .list th.num { min-width: 80px; }
+  .page-head { align-items: flex-start; }
+  .stats { width: 100%; }
+  .stat { flex: 1; min-width: 0; }
+  .col-code, .col-pn, .col-qty, .col-shop, .col-best, .col-spent, .col-date { width: auto; }
+  .col-code { min-width: 84px; }
+  .col-pn { min-width: 96px; }
+  .col-qty { min-width: 40px; width: 44px; }
+  .col-shop { min-width: 96px; }
+  .col-best { min-width: 120px; }
+  .price-form { width: auto; }
+}
+@media (pointer: coarse) {
+  :root { --row: 40px; }
+  input, select, textarea, .cell { font-size: 16px !important; }
+  .cell.mono { font-size: 15px !important; }
+}

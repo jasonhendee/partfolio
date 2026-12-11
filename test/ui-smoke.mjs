@@ -1,6 +1,7 @@
 // Drives the real app in headless Chrome against a copy of the example garage, then checks the files
-// it wrote and that the grid's totals match `garage plan --json`.
-// Run: node test/ui-smoke.mjs [workDir]   (the copy and grid.png go in workDir; default a temp folder)
+// it wrote and that the grid's totals match `garage plan --json`. Serves the built app, so build first
+// (npm run test:ui does).
+// Run: node test/ui-smoke.mjs [workDir]   (the copy and screenshots go in workDir; default a temp folder)
 import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { get as httpGet } from 'node:http';
@@ -27,6 +28,7 @@ const project = () => JSON.parse(readFileSync(join(copy, P, 'project.json'), 'ut
 const part = (id) => project().sections.flatMap((s) => s.parts).find((p) => p.id === id);
 const num = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const shopsFile = () => JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'));
 
 const server = spawn('node', [join(appRoot, 'bin/garage.mjs'), 'ui', '--no-open', '--port', String(PORT), '--data', copy], { stdio: 'ignore' });
 const profile = mkdtempSync(join(tmpdir(), 'garage-chrome-'));
@@ -56,16 +58,51 @@ async function until(check, what) {
   throw new Error(`Timed out waiting for: ${what}`);
 }
 const idle = () => sleep(300);
-const fill = (fields) =>
-  js(`(() => { const f = document.querySelector('dialog[open] form, .popover form'); const v = ${JSON.stringify(fields)};
-    for (const [k, val] of Object.entries(v)) { f.elements[k].value = val; f.elements[k].dispatchEvent(new Event('input', { bubbles: true })); } })()`);
-const submit = () => js(`document.querySelector('dialog[open] button.primary, .popover button.primary').click()`);
+const OPEN = `.mantine-Modal-content form, .mantine-Popover-dropdown form, .mantine-Drawer-content form`;
+const click = (selector) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
+const textOf = (selector) => js(`document.querySelector(${JSON.stringify(selector)})?.textContent`);
+const press = async (key) => {
+  const keys = { Enter: { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' } };
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key, ...keys[key] });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: keys[key].code, windowsVirtualKeyCode: keys[key].windowsVirtualKeyCode });
+};
+// Types into a field the way a person does: focus, replace what is there, type.
+const type = async (selector, text) => {
+  await js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus(); el.select(); })()`);
+  await send('Input.insertText', { text });
+};
+// Sets fields of the open dialog or popover by name, one at a time so fields that appear can be filled.
+async function fill(fields) {
+  for (const [name, value] of Object.entries(fields)) {
+    await until(() => js(`!!document.querySelector(${JSON.stringify(OPEN)})?.elements[${JSON.stringify(name)}]`), `field ${name}`);
+    await js(`(() => { const el = document.querySelector(${JSON.stringify(OPEN)}).elements[${JSON.stringify(name)}];
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, ${JSON.stringify(value)});
+      el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); })()`);
+    await sleep(50);
+  }
+}
+const shot = async (name) => writeFileSync(join(work, name), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+const submit = () => click(`:is(${OPEN}) [data-submit]`);
+const menuItem = async (opener, label) => {
+  await click(opener);
+  await until(() => js(`[...document.querySelectorAll('[role=menuitem]')].some((b) => b.textContent.startsWith(${JSON.stringify(label)}))`), `menu item ${label}`);
+  await js(`[...document.querySelectorAll('[role=menuitem]')].find((b) => b.textContent.startsWith(${JSON.stringify(label)})).click()`);
+};
+const shopAction = (shop, label) => menuItem(`th[data-shop=${shop}] .shop-menu`, label);
+const openPrice = async (key) => {
+  await click(`[data-key="${key}"]`);
+  await until(() => js(`!!document.querySelector('.mantine-Popover-dropdown form')`), `price form for ${key}`);
+};
 
 async function footerMatchesPlan(what) {
   const plan = planJson();
   const shown = await js(`Object.fromEntries([...document.querySelectorAll('[data-foot]')].map((td) => [td.dataset.foot, td.textContent]))`);
-  for (const cart of plan.carts) for (const key of ['subtotal', 'tax', 'fees', 'shipping', 'total']) assert.equal(shown[`${cart.vendor}:${key}`], num(cart[key]), `${what}: ${cart.vendor} ${key}`);
-  assert.equal(shown['all:total'], num(plan.remaining), `${what}: overall total`);
+  assert.deepEqual(shown, { ...Object.fromEntries(Object.entries(plan.shops).map(([id, t]) => [id, num(t.total)])), best: num(plan.remaining), spent: num(plan.spent) }, `${what}: column totals`);
+  assert.deepEqual(
+    await js(`[...document.querySelectorAll('td.chosen [data-key]')].map((b) => b.dataset.key).sort()`),
+    Object.entries(plan.best).map(([p, b]) => `${p}:v:${b.shop}`).sort(),
+    `${what}: the highlighted cell of each row is its best price`,
+  );
   assert.equal(await js(`document.querySelector('[data-remaining]').textContent`), `$${num(plan.remaining)}`, `${what}: remaining`);
   assert.equal(await js(`document.querySelector('[data-spent]').textContent`), `$${num(plan.spent)}`, `${what}: spent`);
   return plan;
@@ -92,117 +129,201 @@ try {
   await send('Page.enable');
 
   const api = (path, headers = { 'X-Garage': '1' }) => fetch(`http://localhost:${PORT}/api/${path}`, { headers }).then((r) => r.status);
-  assert.equal(await api('vendors', {}), 403, 'API refuses requests without the Garage header');
-  assert.equal(await api('things/..%2Fx'), 400, 'API refuses names outside the garage');
+  assert.equal(await api('shops', {}), 403, 'API refuses requests without the Garage header');
+  assert.equal(await api('groups/..%2Fx'), 400, 'API refuses names outside the garage');
   assert.equal(await api('projects/tacoma'), 400, 'API refuses incomplete names');
   const rebound = await new Promise((ok, bad) =>
-    httpGet({ host: '127.0.0.1', port: PORT, path: '/api/vendors', headers: { 'X-Garage': '1', Host: 'evil.example' } }, (r) => ok(r.statusCode)).on('error', bad),
+    httpGet({ host: '127.0.0.1', port: PORT, path: '/api/shops', headers: { 'X-Garage': '1', Host: 'evil.example' } }, (r) => ok(r.statusCode)).on('error', bad),
   );
   assert.equal(rebound, 403, 'API refuses other host names');
 
   await send('Page.navigate', { url: `http://localhost:${PORT}/#/p/${P}` });
   await until(() => js(`document.querySelectorAll('tr.part').length === 12`), 'the grid lists every part');
-  await js(`window.confirm = () => true; true`);
   await footerMatchesPlan('example as loaded');
-  assert.deepEqual(
-    await js(`[...document.querySelectorAll('td.chosen button')].map((b) => b.dataset.key).sort()`),
-    Object.entries(planJson().assignments).map(([p, v]) => `${p}:v:${v}`).sort(),
-    'the chosen cell of each row is the plan assignment',
-  );
-  assert.equal(await js(`document.querySelector('[data-actions=amayama] .tag').textContent`), 'from cart', 'Amayama shows its real cart totals');
-  assert.match(await js(`document.querySelector('tr[data-part=o2f4] .best').textContent`), /ordered RockAuto 6\.20/, 'ordered row shows vendor and price');
-  assert.equal(await js(`document.querySelector('tr[data-part=g7w1] .best').textContent`), 'no price', 'unpriced row flagged');
+  assert.equal(await js(`document.querySelector('table.grid').offsetWidth <= document.querySelector('.table-wrap').clientWidth`), true, 'the whole grid fits a desktop window');
+  await shot('grid.png');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await idle();
+  assert.equal(await js(`document.documentElement.scrollWidth <= window.innerWidth`), true, 'no sideways page scroll on a phone');
+  await shot('phone.png');
+  await send('Emulation.clearDeviceMetricsOverride');
+  await idle();
+  assert.equal(await textOf('tr[data-part=o2f4] .best'), 'ordered', 'ordered row is marked');
+  assert.equal(await textOf('tr[data-part=o2f4] .spent'), '6.20', 'ordered row shows what it cost');
+  assert.equal(await textOf('tr[data-part=g7w1] .best'), 'no price', 'unpriced row flagged');
+  assert.equal(await js(`document.querySelector('tr[data-part=b2k6]').classList.contains('zero')`), true, 'a qty 0 alternative is dimmed');
+  assert.equal(await textOf('tr[data-part=b2k6] .best'), '', 'a qty 0 alternative has no best');
+  assert.equal(await textOf('[data-key="k3f9:v:overseas-parts"]'), '64.10+6.50', 'an international price shows its duties and taxes');
 
-  await js(`document.querySelector('[data-key="t5r3:v:amazon"]').click()`);
-  await fill({ price: '20', fees: '', url: 'https://example.com/tie-rod' });
+  const scrolled = await js(`(() => { const el = document.querySelector('.table-wrap'); el.scrollTop = 60; return el.scrollTop; })()`);
+  assert.ok(scrolled > 0, 'the grid scrolls inside itself');
+  await openPrice('t5r3:v:amazon');
+  await fill({ price: '20', url: 'https://example.com/tie-rod' });
   await submit();
   await until(() => part('t5r3').prices.amazon?.price === 20, 'price saved');
   assert.deepEqual(part('t5r3').prices.amazon, { price: 20, url: 'https://example.com/tie-rod' }, 'price cell writes price and link');
   await idle();
   await footerMatchesPlan('after a price edit');
+  assert.equal(await js(`document.querySelector('.table-wrap').scrollTop`), scrolled, 'the grid keeps its scroll position across an edit');
+
+  await openPrice('f9d1:v:amazon');
+  await click('.mantine-Popover-dropdown input[name=taxFree]');
+  await submit();
+  await until(() => part('f9d1').prices.amazon?.taxFree === true, 'tax free saved');
+  assert.deepEqual(part('f9d1').prices.amazon, { price: 9.49, taxFree: true }, 'tax free is stored on the price');
+  assert.equal(planJson().best.f9d1.shop, 'amazon', 'tax free makes Amazon the best for brake fluid');
+  await idle();
+  await footerMatchesPlan('after tax free');
+
+  await openPrice('l8m4:v:overseas-parts');
+  assert.deepEqual(await js(`[...document.querySelectorAll('.mantine-Popover-dropdown label')].map((l) => l.textContent)`), ['Unit price', 'Duties for all 2', 'Taxes for all 2', 'Link'], 'international price form asks for duties and taxes for the row');
+  await fill({ price: '20', duties: '2.2', taxes: '2' });
+  await submit();
+  await until(() => part('l8m4').prices['overseas-parts']?.price === 20, 'international price saved');
+  assert.deepEqual(part('l8m4').prices['overseas-parts'], { price: 20, duties: 1.1, taxes: 1 }, 'duties and taxes are stored per unit');
+  assert.deepEqual(planJson().best.l8m4, { shop: 'overseas-parts', unit: 22.1, amount: 44.2 }, 'landed cost counts duties and taxes');
+  await idle();
+  await footerMatchesPlan('after an international price');
+
+  assert.equal(await js(`document.querySelector('thead tr').classList.contains('totals')`), true, 'the totals line sits above the column headers');
+  await click('[data-action=toggle-totals]');
+  await until(() => js(`document.querySelectorAll('tr.breakdown').length === 4`), 'totals open into a breakdown');
+  {
+    const t = planJson().shops['overseas-parts'];
+    const shown = await js(`Object.fromEntries([...document.querySelectorAll('tr.breakdown')].map((tr) => [tr.dataset.piece, tr.querySelector('[data-shop=overseas-parts]').textContent]))`);
+    assert.deepEqual(shown, { subtotal: num(t.subtotal), tax: num(t.tax), fees: num(t.fees), shipping: num(t.shipping) }, 'the breakdown shows parts, tax, duties and shipping per shop');
+  }
+  await click('[data-action=toggle-totals]');
+  await until(() => js(`document.querySelectorAll('tr.breakdown').length === 0`), 'the breakdown closes');
 
   writeFileSync(join(copy, P, 'project.json'), JSON.stringify({ ...project(), name: 'Front end refresh (edited by an agent)' }, null, 2) + '\n');
-  await js(`(() => { const i = document.querySelector('[data-key="k3f9:qty"]'); i.value = '4'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await type('[data-key="k3f9:qty"]', '4');
+  await press('Enter');
   await until(() => part('k3f9').qty === 4, 'qty saved');
+  await idle();
+  assert.equal(await js(`document.activeElement.dataset.key`), `${project().sections[0].parts[1].id}:qty`, 'Enter saves and moves down the column');
   assert.equal(project().name, 'Front end refresh (edited by an agent)', 'an edit made on disk meanwhile is kept, not clobbered');
+  writeFileSync(join(copy, P, 'project.json'), JSON.stringify({ ...project(), name: 'Front end refresh (seen on focus)' }, null, 2) + '\n');
+  await js(`window.dispatchEvent(new Event('focus'))`);
+  await until(async () => (await textOf('h1')) === 'Front end refresh (seen on focus)', 'returning to the window shows edits made on disk');
   await idle();
 
-  await js(`(() => { const row = document.querySelectorAll('tr.add-row')[2]; const [n, pn, q] = row.querySelectorAll('input');
-    n.value = 'Thermostat'; pn.value = '90916-03100'; q.value = '1'; pn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+  await type('[data-key="u6b2:qty"]', '0');
+  await press('Enter');
+  await until(() => part('u6b2').qty === 0, 'qty 0 saved');
+  await idle();
+  assert.equal(planJson().best.u6b2, undefined, 'a qty 0 row leaves the plan');
+  assert.equal(await js(`document.querySelector('tr[data-part=u6b2]').classList.contains('zero')`), true, 'a qty 0 row is dimmed');
+  await footerMatchesPlan('after qty 0');
+
+  await type('[data-key="p7a2:expected"]', '2026-12-24');
+  await press('Enter');
+  await until(() => part('p7a2').expected === '2026-12-24', 'expected date saved');
+  await idle();
+  await type('[data-key="s4n8:expected"]', 'soon');
+  await press('Enter');
+  await until(() => js(`!!document.querySelector('[data-notify=error]')`), 'a bad date is refused');
+  assert.equal(part('s4n8').expected, undefined, 'a bad date is not saved');
+  await js(`document.querySelectorAll('.mantine-Notification-root button').forEach((b) => b.click())`);
+  await idle();
+
+  await type('tr.add-row:nth-last-child(1) input', 'Thermostat');
+  await type('tr.add-row:nth-last-child(1) td:nth-child(2) input', '90916');
+  await type('tr.add-row:nth-last-child(1) td:nth-child(3) input', '90916-03100');
+  await press('Enter');
   await until(() => project().sections[2].parts.some((p) => p.name === 'Thermostat'), 'part added');
   assert.deepEqual(
-    (({ name, partNumber, qty, prices }) => ({ name, partNumber, qty, prices }))(project().sections[2].parts.at(-1)),
-    { name: 'Thermostat', partNumber: '90916-03100', qty: 1, prices: {} },
+    (({ name, nameCode, partNumber, qty, prices }) => ({ name, nameCode, partNumber, qty, prices }))(project().sections[2].parts.at(-1)),
+    { name: 'Thermostat', nameCode: '90916', partNumber: '90916-03100', qty: 1, prices: {} },
     'new part saved at the end of its section',
   );
   await idle();
+  assert.equal(await js(`document.querySelector('tr.add-row:nth-last-child(1) input').value`), '', 'the add row clears after adding');
 
-  await js(`[...document.querySelectorAll('.toolbar button')].find((b) => b.textContent === 'Add vendor').click()`);
-  await fill({ pick: '', name: 'Parts Barn', tax: '7%', shipping: '5', freeShippingOver: '' });
+  await type('tr.add-row:nth-last-child(1) input', 'Radiator cap');
+  await js(`document.activeElement.blur()`);
+  await until(() => project().sections[2].parts.some((p) => p.name === 'Radiator cap'), 'part added when focus leaves the add row');
+  await idle();
+  await js(`document.activeElement.blur()`);
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, modifiers: 4 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, modifiers: 4 });
+  await until(() => !project().sections[2].parts.some((p) => p.name === 'Radiator cap'), 'Cmd+Z undoes the last change');
+  await until(async () => !(await js(`[...document.querySelectorAll('tr.part')].some((tr) => tr.querySelector('input').value === 'Radiator cap')`)), 'the grid shows the undo');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, modifiers: 4 | 8 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, modifiers: 4 | 8 });
+  await until(() => project().sections[2].parts.some((p) => p.name === 'Radiator cap'), 'Cmd+Shift+Z redoes it');
+  await js(`document.querySelectorAll('.mantine-Notification-root button').forEach((b) => b.click())`);
+  await idle();
+
+  await click('[data-action=add-shop]');
+  await fill({ pick: '', name: 'Parts Barn', kind: 'international', shipping: '5' });
+  assert.equal(await js(`!!document.querySelector(${JSON.stringify(OPEN)}).elements.tax`), false, 'an international shop has no sales tax field');
   await submit();
-  await until(() => project().vendors.includes('parts-barn'), 'vendor column added');
-  assert.deepEqual(JSON.parse(readFileSync(join(copy, 'vendors.json'), 'utf8'))['parts-barn'], { name: 'Parts Barn', tax: 0.07, shipping: 5 }, 'new vendor saved');
+  await until(() => project().shops.includes('parts-barn'), 'shop column added');
+  assert.deepEqual(JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))['parts-barn'], { name: 'Parts Barn', international: true, shipping: 5 }, 'new shop saved');
   await idle();
-  assert.equal(await js(`document.querySelectorAll('th.col-vendor').length`), 5, 'grid shows the new vendor column');
+  assert.equal(await js(`document.querySelectorAll('th.col-shop').length`), 4, 'grid shows the new shop column');
+  assert.equal(await js(`document.querySelector('th[data-shop=parts-barn]').title`), 'international', 'the column says it is international');
+  assert.equal(await js(`[...document.querySelectorAll('tr.heads th')].every((th) => th.getBoundingClientRect().height < 40)`), true, 'column headers are one line high');
 
-  await js(`(() => { const m = document.querySelector('tr[data-part=l8m4] .row-menu'); m.click(); })()`);
-  await js(`[...document.querySelectorAll('.menu button')].find((b) => b.textContent.startsWith('Park')).click()`);
-  await until(() => part('l8m4').parked === true, 'part parked');
-  await idle();
-
-  const valleyCart = planJson().carts.find((c) => c.vendor === 'valley-toyota');
-  await js(`[...document.querySelectorAll('[data-actions=valley-toyota] button')].find((b) => b.textContent === 'Cart totals').click()`);
-  await fill({ shipping: '2.5', tax: '3.6', fees: '0' });
-  await submit();
-  await until(() => project().carts?.['valley-toyota'], 'cart totals saved');
-  assert.deepEqual(
-    project().carts['valley-toyota'],
-    { items: Object.fromEntries(valleyCart.items.map((i) => [i.part, i.qty])), shipping: 2.5, tax: 3.6, fees: 0, asOf: new Date().toLocaleDateString('en-CA') },
-    'cart totals saved with the planned items',
-  );
-  await idle();
-  assert.equal(planJson().carts.find((c) => c.vendor === 'valley-toyota').cartOverride, 'used', 'plan uses the entered cart');
-  await footerMatchesPlan('after cart totals');
-
-  const amazonCart = planJson().carts.find((c) => c.vendor === 'amazon');
-  await js(`[...document.querySelectorAll('[data-actions=amazon] button')].find((b) => b.textContent === 'Mark ordered').click()`);
+  const amazon = planJson().shops.amazon;
+  await shopAction('amazon', 'Record order…');
   await fill({ order: 'A-1' });
   await submit();
   await until(() => project().orders.length === 2, 'order recorded');
   const order = project().orders[1];
+  const parts = Object.fromEntries(project().sections.flatMap((s) => s.parts).map((p) => [p.id, p]));
   assert.deepEqual(
     { ...order, id: 'x' },
-    { id: 'x', vendor: 'amazon', date: new Date().toLocaleDateString('en-CA'), order: 'A-1', items: amazonCart.items.map(({ part, qty, price }) => ({ part, qty, price })), shipping: amazonCart.shipping, tax: amazonCart.tax, fees: amazonCart.fees, total: amazonCart.total },
-    'order recorded from the planned cart',
+    { id: 'x', shop: 'amazon', date: new Date().toLocaleDateString('en-CA'), order: 'A-1', items: amazon.parts.map((id) => ({ part: id, qty: parts[id].qty, price: parts[id].prices.amazon.price })), shipping: amazon.shipping, tax: amazon.tax, fees: amazon.fees, total: amazon.total },
+    'order recorded from the rows whose best is that shop',
   );
   await idle();
-  const finalPlan = await footerMatchesPlan('after marking ordered');
-  assert.equal(finalPlan.carts.some((c) => c.vendor === 'amazon'), false, 'ordered parts leave the plan');
+  const finalPlan = await footerMatchesPlan('after recording an order');
+  assert.equal(finalPlan.shops.amazon, undefined, 'ordered parts leave the plan');
+  assert.equal(finalPlan.spent, Math.round((19.26 + amazon.total) * 100) / 100, 'the order counts as spent');
 
-  const { data } = await send('Page.captureScreenshot', { format: 'png' });
-  writeFileSync(join(work, 'grid.png'), Buffer.from(data, 'base64'));
 
-  await send('Page.navigate', { url: `http://localhost:${PORT}/#/vendors` });
-  await until(() => js(`document.querySelectorAll('.sheet tbody tr').length === 6`), 'vendors page lists every vendor');
-  await js(`(() => { const i = document.querySelector('[aria-label="Valley Toyota tax"]'); i.value = '8.5%'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await until(() => JSON.parse(readFileSync(join(copy, 'vendors.json'), 'utf8'))['valley-toyota'].tax === 0.085, 'vendor tax edited');
+  await send('Page.navigate', { url: `http://localhost:${PORT}/#/shops` });
+  await until(() => js(`document.querySelectorAll('tr[data-shop]').length === 6`), 'shops page lists every shop');
+  await type('[aria-label="Valley Toyota tax"]', '8.5%');
+  await press('Enter');
+  await until(() => shopsFile()['valley-toyota'].tax === 0.085, 'shop tax edited');
+  await idle();
+  assert.equal(await textOf('tr[data-shop=rockauto] [data-used]'), '1', 'a shop in an order counts as used');
+  await click('[data-key="shop:maker-supply:international"]');
+  await until(() => shopsFile()['maker-supply'].international === true, 'shop switched to international');
+  assert.deepEqual(shopsFile()['maker-supply'], { name: 'Maker Supply Co', shipping: 7.95, notes: 'Fictional online shop for printer parts.', international: true }, 'an international shop drops its sales tax');
+  await idle();
+  assert.equal(await js(`!!document.querySelector('[aria-label="Maker Supply Co tax"]')`), false, 'no tax input for an international shop');
+  await shot('shops.png');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await idle();
+  await shot('shops-phone.png');
+  await send('Emulation.clearDeviceMetricsOverride');
+  await click('[aria-label="Delete RockAuto"]');
+  await until(() => js(`!!document.querySelector('[data-notify=error]')`), 'a shop in use is not deleted');
+  assert.ok(shopsFile().rockauto, 'the shop in use is still there');
 
   await send('Page.navigate', { url: `http://localhost:${PORT}/#/` });
-  await until(() => js(`document.querySelectorAll('.card').length === 2`), 'home lists things');
-  await js(`document.querySelector('.title-row .primary').click()`);
-  await fill({ name: 'Garden mower' });
+  await until(() => js(`document.querySelectorAll('tr[data-project]').length === 2`), 'projects page lists every project');
+  const remainingAll = ['tacoma/front-end-refresh', 'printer/hotend-rebuild'].reduce((s, ref) => s + JSON.parse(cli('plan', ref, '--json')).remaining, 0);
+  assert.equal(await js(`document.querySelector('[data-remaining]').textContent`), `$${num(remainingAll)}`, 'projects page totals what is left to buy');
+  assert.deepEqual(await js(`[...document.querySelectorAll('tr[data-group] input')].map((i) => i.value)`), ['2004 Toyota Tacoma', 'Workshop 3D printer'], 'projects are grouped under their names');
+  await shot('projects.png');
+  await click('[data-action=add-project]');
+  await fill({ group: '', name: 'Spring tune up', newGroup: 'Garden mower' });
   await submit();
-  await until(() => js(`document.querySelectorAll('.card').length === 3`), 'thing created');
-  await js(`[...document.querySelectorAll('.card')].find((c) => c.textContent.includes('Garden mower')).querySelector('button').click()`);
-  await fill({ name: 'Spring tune up' });
-  await submit();
-  await until(() => js(`location.hash === '#/p/garden-mower/spring-tune-up' && !!document.querySelector('table.grid')`), 'project created and opened');
+  await until(() => js(`location.hash === '#/p/garden-mower/spring-tune-up' && !!document.querySelector('table.grid')`), 'project created under a new name and opened');
+  assert.deepEqual(JSON.parse(readFileSync(join(copy, 'garden-mower', 'group.json'), 'utf8')), { name: 'Garden mower' }, 'the new heading is saved');
 
   assert.match(cli('validate'), /OK\n$/, 'every file the app wrote is valid');
   assert.deepEqual(problems, [], 'no errors in the browser console');
-  console.log(`UI smoke test passed. Screenshot: ${join(work, 'grid.png')}`);
+  console.log(`UI smoke test passed. Screenshots: ${['grid', 'phone', 'shops', 'shops-phone', 'projects'].map((n) => join(work, `${n}.png`)).join(', ')}`);
 } catch (e) {
   console.error(e.message);
+  const shot = await send('Page.captureScreenshot', { format: 'png' }).catch(() => null);
+  if (shot) writeFileSync(join(work, 'failed.png'), Buffer.from(shot.data, 'base64'));
   if (problems.length) console.error(`Browser errors:\n  ${problems.join('\n  ')}`);
   process.exitCode = 1;
 } finally {

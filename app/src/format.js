@@ -1,0 +1,36 @@
+// Number formats and the parsers for what the owner types into tax and money fields.
+import { round } from '../../lib/garage.mjs';
+
+export const num = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const money = (n, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(n);
+export const pct = (r) => `${+(r * 100).toFixed(3)}%`;
+export const today = () => new Date().toLocaleDateString('en-CA');
+export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export function taxLabel(shop, garage) {
+  if (shop.international) return 'international';
+  if (shop.tax === 'home') return `home tax ${pct(garage.homeTaxRate ?? 0)}`;
+  if (shop.tax === 0) return 'no tax';
+  if (typeof shop.tax === 'number') return `tax ${pct(shop.tax)}`;
+  return 'tax unknown';
+}
+
+export const taxText = (tax) => (tax === 'home' ? 'home' : typeof tax === 'number' ? pct(tax) : '');
+
+// "home", "8%", "0.08" or "8" to a shop tax value; blank means unknown.
+export function parseTax(text) {
+  const t = String(text).trim().toLowerCase();
+  if (!t) return undefined;
+  if (t === 'home') return 'home';
+  const n = Number.parseFloat(t);
+  if (!Number.isFinite(n) || n < 0) throw new Error(`"${text}" is not a tax rate. Use home, a percent like 8%, or leave it blank.`);
+  return +(t.endsWith('%') || n > 1 ? n / 100 : n).toFixed(5);
+}
+
+export function parseMoney(text) {
+  const t = String(text ?? '').trim().replace(/[$,]/g, '');
+  if (!t) return undefined;
+  const n = Number(t);
+  if (!Number.isFinite(n) || n < 0) throw new Error(`"${text}" is not an amount.`);
+  return round(n);
+}

@@ -3,8 +3,31 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Parts by vendors, like a spreadsheet, with a buy plan that finds the cheapest split.",
-  "bin": { "garage": "bin/garage.mjs" },
-  "engines": { "node": ">=22" },
-  "scripts": { "start": "node bin/garage.mjs ui", "test": "node --test test/*.test.mjs", "test:ui": "node test/ui-smoke.mjs" }
+  "description": "Parts by shops, like a spreadsheet, with a buy plan that finds the cheapest split.",
+  "bin": {
+    "garage": "bin/garage.mjs"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node bin/garage.mjs ui",
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test test/*.test.mjs",
+    "test:ui": "vite build && node test/ui-smoke.mjs"
+  },
+  "dependencies": {
+    "@mantine/core": "9.9.1",
+    "@mantine/hooks": "9.9.1",
+    "@mantine/modals": "9.9.1",
+    "@mantine/notifications": "9.9.1",
+    "@tabler/icons-react": "3.57.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.3.1",
+    "vite": "8.4.2"
+  }
 }

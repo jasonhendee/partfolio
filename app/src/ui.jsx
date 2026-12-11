@@ -1,0 +1,192 @@
+// Pieces every page shares: page loading, notifications, dialogs, the page layout and table cells.
+import { Button, Group, Input, NativeSelect, Paper, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core';
+import { modals } from '@mantine/modals';
+import { notifications } from '@mantine/notifications';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+
+// Bumped when files changed on disk, so the page on screen reloads.
+export const Refresh = createContext(0);
+
+// Loads a page's records and reloads them after every edit. The page remounts for each route,
+// so the loader from the first render stays right.
+export function usePage(loader) {
+  const rev = useContext(Refresh);
+  const [state, setState] = useState({});
+  const latest = useRef(0);
+  const reload = useCallback(async () => {
+    const n = ++latest.current;
+    let next;
+    try {
+      next = { data: await loader() };
+    } catch (error) {
+      next = { error };
+    }
+    if (n === latest.current) setState(next);
+  }, []);
+  useEffect(() => {
+    reload();
+  }, [reload, rev]);
+  // Runs an edit, shows any error instead of throwing, then reloads. True when the edit worked.
+  const act = useCallback(
+    async (fn) => {
+      let ok = true;
+      try {
+        await fn();
+      } catch (e) {
+        ok = false;
+        notify(e.message);
+      }
+      await reload();
+      return ok;
+    },
+    [reload],
+  );
+  return { ...state, act };
+}
+
+export const Problem = ({ error }) =>
+  error ? (
+    <Text c="red.8" style={{ whiteSpace: 'pre-wrap' }}>
+      {error.message}
+    </Text>
+  ) : null;
+
+export function notify(message, kind = 'error') {
+  notifications.clean();
+  notifications.show({ message, color: kind === 'error' ? 'red' : 'blue', autoClose: kind === 'error' ? 6000 : 9000, 'data-notify': kind });
+}
+
+let formSeq = 0;
+
+// A modal form. fields: [{ name, label, type, value, options: [[value, label]], money, required, showIf(values) }].
+// derive(name, values) can return changed values as the owner types. Resolves with the values, or
+// null when cancelled.
+export function askForm({ title, fields, submit = 'Save', derive }) {
+  return new Promise((resolve) => {
+    const modalId = `form-${++formSeq}`;
+    const done = (values) => {
+      resolve(values);
+      modals.close(modalId);
+    };
+    modals.open({ modalId, title, onClose: () => resolve(null), children: <FormBody fields={fields} submit={submit} derive={derive} done={done} /> });
+  });
+}
+
+function FormBody({ fields, submit, derive, done }) {
+  const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, f.value == null ? '' : String(f.value)])));
+  const change = (name) => (e) => {
+    const next = { ...values, [name]: e.currentTarget.value };
+    setValues(derive?.(name, next) ?? next);
+  };
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        done(values);
+      }}
+    >
+      <Stack gap="sm">
+        {fields
+          .filter((f) => !f.showIf || f.showIf(values))
+          .map((f, i) => {
+            const props = { key: f.name, name: f.name, label: f.label, value: values[f.name], onChange: change(f.name), 'data-autofocus': i === 0 || undefined };
+            if (f.type === 'select') return <NativeSelect {...props} data={f.options.map(([value, label]) => ({ value, label }))} />;
+            return <TextInput {...props} type={f.type ?? 'text'} required={f.required} placeholder={f.placeholder} inputMode={f.money ? 'decimal' : undefined} />;
+          })}
+        <Group justify="flex-end" gap="xs" mt="xs">
+          <Button variant="default" onClick={() => done(null)}>
+            Cancel
+          </Button>
+          <Button type="submit" data-submit>
+            {submit}
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  );
+}
+
+export const askConfirm = (title, message, confirm) =>
+  new Promise((resolve) =>
+    modals.openConfirmModal({
+      title,
+      children: <Text size="sm">{message}</Text>,
+      labels: { confirm, cancel: 'Cancel' },
+      confirmProps: { color: 'red', 'data-submit': true },
+      onConfirm: () => resolve(true),
+      onClose: () => resolve(false),
+    }),
+  );
+
+// The layout every page shares: title and stats, a toolbar, then one table filling the window.
+export function Page({ crumb, title, stats, tools, after, children }) {
+  return (
+    <Stack gap="sm" className="page">
+      <Group justify="space-between" align="flex-end" gap="sm" className="page-head">
+        <div className="page-title">
+          {crumb}
+          <Title order={1} size="h3">
+            {title}
+          </Title>
+        </div>
+        <Group gap="xs" wrap="nowrap" className="stats">
+          {stats}
+        </Group>
+      </Group>
+      <Group gap="xs">{tools}</Group>
+      {after}
+      <Paper withBorder radius="md" shadow="xs" className="table-wrap">
+        {children}
+      </Paper>
+    </Stack>
+  );
+}
+
+export const Stat = ({ label, value, main, ...data }) => (
+  <Paper withBorder radius="md" px="sm" py={4} className="stat" data-main={main || undefined}>
+    <Text size="xs" c="dimmed" tt="uppercase" fw={500} lh={1.4}>
+      {label}
+    </Text>
+    {typeof value === 'string' ? (
+      <Text fw={700} fz={main ? 'lg' : 'md'} lh={1.3} className="tabular" {...data}>
+        {value}
+      </Text>
+    ) : (
+      value
+    )}
+  </Paper>
+);
+
+export const CellInput = ({ inputClass = '', ...props }) => <Input variant="unstyled" classNames={{ input: `cell ${inputClass}` }} {...props} />;
+
+// A text cell that saves when it loses focus or on Enter. Escape puts back the saved value. What
+// the owner is typing survives reloads; a saved value that changed on disk shows when they're not.
+export function EditCell({ value, onCommit, tooltip, inputClass = '', ...props }) {
+  const [draft, setDraft] = useState(null);
+  const text = String(value ?? '');
+  const commit = async () => {
+    if (draft == null) return;
+    if (draft !== text) await onCommit(draft);
+    setDraft(null);
+  };
+  const input = (
+    <CellInput
+      inputClass={inputClass}
+      value={draft ?? text}
+      data-dirty={draft != null && draft !== text ? true : undefined}
+      onChange={(e) => setDraft(e.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Escape') setDraft(null);
+      }}
+      {...props}
+    />
+  );
+  if (tooltip === undefined) return input;
+  return (
+    <Tooltip label={tooltip} disabled={!tooltip} multiline maw={320} openDelay={400} withinPortal>
+      {input}
+    </Tooltip>
+  );
+}

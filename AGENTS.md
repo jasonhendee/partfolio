@@ -1,12 +1,12 @@
 # Garage: agent guide
 
-Garage replaces a parts spreadsheet. Each project is a grid: parts down the side, one column per vendor with that vendor's unit price, and a buy plan that picks the cheapest way to buy everything once tax, fees and shipping count. It works for anything with parts: a truck, a mower, a 3D printer. The app calls each of these a "thing". The owner edits in the browser app. You read the files and talk the project through with the owner.
+Garage replaces a parts spreadsheet. Each project is a grid: parts down the side, one column per shop with that shop's unit price, and a Best column with the cheapest shop for each row once tax, duties and taxes count. Each shop column totals its best picks plus that shop's shipping. It works for anything with parts: a truck, a mower, a 3D printer. Projects sit under a heading for what they are for, such as "2004 Toyota Tacoma". The app shows these headings with no label; the files and commands call them groups. A shop is anywhere the owner pays for parts or services: a dealer, a website, a machine shop. The owner edits in the browser app. You read the files and talk the project through with the owner.
 
 ## What you may do
 
-- Read the project, its journal and the vendors. Answer questions. Look things up when asked.
-- Add, change or remove parts, prices, vendors, carts or orders **only when the owner asks for that change in this conversation**. Put suggestions in your reply instead. Write them in `journal.md` only if the owner asks.
-- Never work out totals, tax, shipping or the vendor split by hand. Run `node bin/garage.mjs plan <thing>/<project>`.
+- Read the project, its journal and the shops. Answer questions. Look things up when asked.
+- Add, change or remove parts, prices, shops or orders **only when the owner asks for that change in this conversation**. Put suggestions in your reply instead. Write them in `journal.md` only if the owner asks.
+- Never work out best prices, totals, tax or shipping by hand. Run `node bin/garage.mjs plan <group>/<project>`.
 - After any edit, run `node bin/garage.mjs validate` and fix every error.
 - The app reloads files when the owner returns to its window, so keep the formats below exact.
 
@@ -15,8 +15,8 @@ Garage replaces a parts spreadsheet. Each project is a grid: parts down the side
 Run from the repo root.
 
 ```sh
-node bin/garage.mjs list                               # things and projects
-node bin/garage.mjs plan tacoma/front-end-refresh      # the buy plan; add --json for data
+node bin/garage.mjs list                               # groups and projects
+node bin/garage.mjs plan tacoma/front-end-refresh      # best shop per row, shop totals; add --json for data
 node bin/garage.mjs validate                           # exits 1 on errors
 node bin/garage.mjs                                    # open the app
 ```
@@ -30,48 +30,50 @@ The garage lives in `data/`. It is its own private git repo, ignored by this one
 ```
 data/
   garage.json                      { "currency": "USD", "homeTaxRate": 0.091 }
-  vendors.json                     { "<vendor-id>": { "name", "url"?, "tax", "shipping"?, "freeShippingOver"?, "notes"? } }
-  <thing>/subject.json             { "name": "Workshop 3D printer", "notes"? }
-  <thing>/<project>/project.json   the grid (below)
-  <thing>/<project>/journal.md     dated notes (append only)
+  shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "shipping"?, "notes"? } }
+  <group>/group.json               { "name": "Workshop 3D printer", "notes"? }
+  <group>/<project>/project.json   the grid (below)
+  <group>/<project>/journal.md     dated notes (append only)
 ```
 
 Folder names and ids are lowercase letters, digits and dashes.
 
-Vendor `tax` is one of:
+A shop is domestic unless `international` is `true`.
 
-- a number from 0 to 1: that vendor's rate. Use the combined rate at the store for local pickup. 0 means no tax.
-- `"home"`: the garage's `homeTaxRate`. Use it for marketplaces and online stores that collect the buyer's state tax.
-- missing: unknown. Plans estimate it at the home rate and warn.
+- Domestic: `tax` is a number from 0 to 1 (that shop's rate; use the combined rate at the shop for local pickup; 0 means no tax), or `"home"` (the garage's `homeTaxRate`, for online shops that collect the buyer's state tax). Missing means unknown: estimated at the home rate with a warning.
+- International: no sales tax, so no `tax`. Each price carries its own `duties` and `taxes` instead.
+- `shipping`: one flat estimate for an order from that shop. It is added to the shop's total when the shop has any best pick.
 
 ```json
 {
   "name": "Front brakes",
-  "vendors": ["rockauto", "valley-toyota", "amayama"],
+  "shops": ["rockauto", "valley-toyota", "overseas-parts"],
   "sections": [
     { "name": "Brakes", "parts": [
-      { "id": "k3f9", "name": "Disc, front", "partNumber": "43512-60151", "qty": 2,
-        "parked": false, "pin": null, "notes": "",
+      { "id": "k3f9", "name": "Disc, front", "nameCode": "43512", "partNumber": "43512-60151", "qty": 2,
+        "expected": "2026-12-18", "notes": "",
         "prices": { "rockauto": { "price": 87.32, "url": "https://..." },
-                    "amayama": { "price": 61.0, "fees": 12.0 } } }
+                    "valley-toyota": { "price": 99.5, "taxFree": true },
+                    "overseas-parts": { "price": 61.0, "duties": 3.2, "taxes": 3.3 } } }
     ]}
   ],
-  "carts": { "amayama": { "items": { "k3f9": 2 }, "shipping": 38.5, "tax": 0, "fees": 14.1, "asOf": "2026-12-10" } },
-  "orders": [ { "id": "o1", "vendor": "rockauto", "date": "2026-12-10", "order": "W-1001",
+  "orders": [ { "id": "o1", "shop": "rockauto", "date": "2026-12-10", "order": "W-1001",
                 "items": [ { "part": "k3f9", "qty": 2, "price": 87.32 } ],
                 "shipping": 9.95, "tax": 15.89, "fees": 0, "total": 200.48 } ]
 }
 ```
 
-- `vendors` lists the project's vendor columns, in order. Each must exist in `vendors.json`.
-- Part `id`: a short random base36 id, unique in the project. `qty` is a whole number.
-- `prices[vendor]`: the current unit price before tax, with no history. `fees` is the optional per-unit duty or import fee. `url` is the listing.
-- `parked: true` keeps a row visible but out of the plan, for alternatives such as a kit versus separate parts.
-- `pin`: a vendor id that forces the row to that vendor.
-- `carts[vendor]`: amounts the owner read off a store's checkout for exactly `items`. The plan uses them while its cart for that vendor has exactly those items and quantities. Otherwise they are stale and the plan estimates.
-- `orders`: placed orders. A part in any order counts as ordered and leaves the plan. Spent is the sum of order totals.
+- `shops` lists the project's shop columns, in order. Each must exist in `shops.json`.
+- Part `id`: a short random base36 id, unique in the project. `name` is the Description column and `nameCode` the Part Name Code column, free text such as `48510(RH)/48520(LH)`. `expected` is an optional date the part should arrive or be available.
+- `qty` is a whole number. 0 means not buying: the row stays visible as an alternative, such as a kit versus separate parts, and gets no best price.
+- `prices[shop]`: the current unit price before tax, with no history, and `url` for the listing. At a domestic shop, `taxFree: true` marks an item that shop does not tax. At an international shop, `duties` and `taxes` are per unit. The app takes them as the shop's checkout shows them for the row's quantity and divides.
 
-Tax applies to item prices only, never to shipping or fees.
+The plan is simple on purpose:
+
+- Landed unit cost: domestic is `price * (1 + rate)`, or `price` when tax free. International is `price + duties + taxes`.
+- Best for a row: the shop with the lowest landed unit cost, times `qty`. A tie goes to the first shop in `shops`. Rows with `qty` 0, no price, or already ordered get no best.
+- A shop's total: its best amounts plus its `shipping` when it has any. Sales tax never applies to shipping. Remaining is the sum of shop totals.
+- `orders`: placed orders. A part in any order counts as ordered and leaves remaining. Spent is the sum of order totals.
 
 ## Journal
 
@@ -79,7 +81,7 @@ Tax applies to item prices only, never to shipping or fees.
 
 ## Keep personal data out of this repo
 
-This repo is private for now, but it is built to be shared later. Personal information never goes in it: names, emails, street addresses, ZIP codes, VINs, accounts, the owner's things and projects, or the stores near them. All of that belongs in `data/`. Use the fictional garage in `example/` for docs, tests and examples.
+This repo is private for now, but it is built to be shared later. Personal information never goes in it: names, emails, street addresses, ZIP codes, VINs, accounts, the owner's groups and projects, or the shops near them. All of that belongs in `data/`. Use the fictional garage in `example/` for docs, tests and examples.
 
 Git hooks in `.githooks/` check every commit, commit message and push for personal data, using the real values in `data/` and patterns such as emails, VINs and tokens. A GitHub check repeats this on every push.
 
@@ -91,7 +93,12 @@ Git hooks in `.githooks/` check every commit, commit message and push for person
 
 All business logic is pure, in `lib/garage.mjs`: validation and the buy plan. All storage sits behind `createStore()` in `lib/store.mjs`, which the CLI and the server use, and the browser app talks only to the server's JSON API (`lib/server.mjs`). A hosted version would swap in a store with the same methods and leave the rest alone.
 
+The browser app is React with Mantine (`@mantine/core`, `hooks`, `modals`, `notifications`) and Tabler icons, in plain JavaScript with JSX under `app/src`. It imports the plan from `lib/garage.mjs`, so the grid and the CLI always agree. Vite builds it into `app/dist`, which the server serves. `garage ui` builds it first when `app/dist` is missing or older than the source. Use Mantine components and theme props before adding CSS; `app/src/styles.css` holds only the window layout, sticky table parts and cell states. Keep the `data-*` attributes; `test/ui-smoke.mjs` finds things by them.
+
 ```sh
-npm test            # logic, store, CLI and privacy tests
-npm run test:ui     # drives the app in headless Chrome
+npm install         # once, and after package.json changes
+npm run dev         # live-reloading app; run `npm start` alongside it for the API
+npm run build       # app/src to app/dist
+npm test            # logic, store, CLI and privacy tests; no browser needed
+npm run test:ui     # builds, then drives the app in headless Chrome
 ```

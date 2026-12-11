@@ -1,6 +1,6 @@
 {
   "name": "Hotend rebuild",
-  "vendors": [
+  "shops": [
     "maker-supply",
     "amazon"
   ],
@@ -44,9 +44,6 @@
           "prices": {
             "maker-supply": {
               "price": 6.5
-            },
-            "amazon": {
-              "price": 8.49
             }
           }
         },
