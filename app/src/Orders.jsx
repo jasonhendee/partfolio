@@ -1,8 +1,8 @@
 // Orders: recording or editing one order and the parts it covers, and the list of a project's orders
 // with links to track each shipment.
-import { ActionIcon, Anchor, Button, Checkbox, Drawer, Group, Paper, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Button, Checkbox, Drawer, Group, Paper, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { modals } from '@mantine/modals';
-import { IconPencil, IconTrash, IconTruckDelivery } from '@tabler/icons-react';
+import { IconAlertTriangle, IconPencil, IconTrash, IconTruckDelivery } from '@tabler/icons-react';
 import { useState } from 'react';
 import { allParts, listings, newId, orderEstimate, orderedParts, round } from '../../lib/garage.mjs';
 import { trackingLinks } from '../../lib/tracking.mjs';
@@ -133,15 +133,19 @@ function OrderForm({ g, shop, order, close }) {
             })}
           </Stack>
         </Checkbox.Group>
+        {dropped.length ? (
+          <Alert color="orange" variant="light" p="xs" icon={<IconAlertTriangle size={18} />} data-dropped>
+            <Text size="sm">
+              {picked.length
+                ? `${dropped.map((p) => p.name).join(', ')} ${dropped.length === 1 ? 'goes' : 'go'} back on your buy list when you save. Lower the total if you were refunded.`
+                : 'This order would have no parts. If it was cancelled, delete it from the orders list instead.'}
+            </Text>
+          </Alert>
+        ) : null}
         <SimpleGrid cols={{ base: 2, xs: 4 }} spacing="sm">
           {amounts(g.shops[shop]).map(([key, label]) => field(key, label, { key, inputMode: 'decimal' }))}
           {field('total', 'Total charged', { inputMode: 'decimal' })}
         </SimpleGrid>
-        {dropped.length ? (
-          <Text size="sm" c="orange.8" data-dropped>
-            {dropped.map((p) => p.name).join(', ')} {dropped.length === 1 ? 'goes' : 'go'} back on your buy list. Lower the total if you were refunded.
-          </Text>
-        ) : null}
         <Text size="xs" c="dimmed">
           Items come to {g.$(subtotal)}. {g.shops[shop].international ? 'Tax, duties' : 'Tax'} and the total follow the parts you tick until you type your own.
         </Text>

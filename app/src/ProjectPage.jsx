@@ -709,18 +709,27 @@ function AddRow({ g, section, si }) {
   const input = (key, props) => (
     <CellInput value={v[key]} onChange={(e) => setV({ ...v, [key]: e.currentTarget.value })} data-dirty={v[key] !== blank[key] || undefined} {...props} />
   );
-  // Saves the new part on Enter, or when focus leaves the row with a description typed.
+  // Saves the new part on Enter, when focus leaves the row with a description typed, or when a
+  // price spot is clicked. Gives the new part's id, or nothing if it wasn't added.
   const add = async () => {
     const name = v.name.trim();
     if (!name) return;
     const qty = /^\d+$/.test(v.qty.trim()) ? Number(v.qty.trim()) : 1;
+    const id = newId(allParts(g.project).map((x) => x.id));
     setV(blank);
     const added = await g.edit((p) => {
-      const part = { id: newId(allParts(p).map((x) => x.id)), name, qty, prices: {} };
+      const part = { id: allParts(p).some((x) => x.id === id) ? newId(allParts(p).map((x) => x.id)) : id, name, qty, prices: {} };
       if (v.partNumber.trim()) part.partNumber = v.partNumber.trim();
       p.sections[si].parts.push(part);
     });
     if (!added) setV(v);
+    return added ? id : undefined;
+  };
+  // A price spot adds the part from what is typed, then opens that shop's price editor for it.
+  const addPrice = async (shop, e) => {
+    if (!v.name.trim()) return e.currentTarget.closest('tr').querySelector('input').focus();
+    const id = await add();
+    if (id) g.setEditing({ part: id, shop });
   };
   const onKeyDown = (e) => {
     if (e.key !== 'Enter') return;
@@ -740,6 +749,21 @@ function AddRow({ g, section, si }) {
           <Table.Td>{input('partNumber', { placeholder: 'Part number', 'aria-label': `New part number in ${section.name}`, inputClass: 'mono' })}</Table.Td>
         ) : key === 'qty' ? (
           <Table.Td>{input('qty', { inputMode: 'numeric', 'aria-label': `New part quantity in ${section.name}`, inputClass: 'num' })}</Table.Td>
+        ) : key === 'shops' ? (
+          g.columns.map((shop) => (
+            <Table.Td key={shop} className="price">
+              <UnstyledButton
+                className="cell num add-price"
+                aria-label={`Add this part with a ${g.shops[shop].name} price`}
+                title={v.name.trim() ? `Add this part and enter its ${g.shops[shop].name} price` : 'Type a description first'}
+                data-add-price={shop}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => addPrice(shop, e)}
+              >
+                + price
+              </UnstyledButton>
+            </Table.Td>
+          ))
         ) : null,
       )}
     </Table.Tr>

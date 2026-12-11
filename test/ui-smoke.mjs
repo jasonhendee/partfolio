@@ -358,6 +358,20 @@ try {
     await until(() => project().sections[2].parts.at(-1).fields?.['name-code'] === '90916', 'a custom text column saves into fields');
   }
   {
+    const count = project().sections[2].parts.length;
+    await type('tbody[data-section="2"] tr.add-row input', 'Coolant');
+    await click('tbody[data-section="2"] tr.add-row [data-add-price=amazon]');
+    await until(() => project().sections[2].parts.length === count + 1, 'a price spot adds the typed part');
+    const id = project().sections[2].parts.at(-1).id;
+    assert.equal(project().sections[2].parts.at(-1).name, 'Coolant');
+    await until(() => js(`document.querySelector('.mantine-Popover-dropdown')?.textContent.includes('Coolant')`), "the new part's price editor opens at once");
+    await fill({ price: '9' });
+    await submit();
+    await until(() => part(id).prices.amazon?.price === 9, 'the price is saved on the new part');
+    await idle();
+    await footerMatchesPlan('after adding a part from a price spot');
+  }
+  {
     const heads = () => js(`[...document.querySelectorAll('tr.heads th')].map((th) => th.textContent.replace(/\\s*…$/, '').trim())`);
     await click('[data-action=columns]');
     await until(() => js(`!!document.querySelector('[data-columns-form]')`), 'the columns editor opens');
@@ -489,7 +503,7 @@ try {
     const id = project().orders[1].items[0].part;
     await click(`[data-order-form] input[value=${id}]`);
     await until(() => js(`!!document.querySelector('[data-dropped]')`), 'unticking a placed part warns');
-    assert.match(await textOf('[data-dropped]'), /goes back on your buy list\. Lower the total if you were refunded\./);
+    assert.match(await textOf('[data-dropped]'), /goes back on your buy list when you save\. Lower the total if you were refunded\./);
     await click(`[data-order-form] input[value=${id}]`);
     await until(() => js(`!document.querySelector('[data-dropped]')`), 'ticking it again clears the warning');
   }
