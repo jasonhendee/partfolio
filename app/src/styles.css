@@ -100,6 +100,8 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .grid td.best { white-space: nowrap; }
 .grid tr.zero td:not(:last-child) > * { opacity: 0.45; }
 .grid tr.is-ordered .cell { color: var(--mantine-color-dimmed); }
+.grid .cell[data-locked] { cursor: default; }
+.grid .cell[data-locked]:hover { background: transparent; }
 .grid tr.add-row .cell { color: var(--mantine-color-dimmed); }
 .grid tr.add-row .cell:focus { color: inherit; }
 .grid tbody tr.part:hover > td, .grid tbody tr.row:hover > td { background-image: linear-gradient(rgb(127 127 127 / 0.05), rgb(127 127 127 / 0.05)); }

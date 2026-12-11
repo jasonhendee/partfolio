@@ -1,7 +1,7 @@
 // The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
 import { ActionIcon, Alert, Anchor, Badge, Button, Collapse, Drawer, Group, List, Menu, Popover, Table, Text, UnstyledButton } from '@mantine/core';
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
-import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconDots, IconGripVertical, IconPackage, IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconDots, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { useReducer, useState } from 'react';
 import { allParts, newId, orderedParts, plan, round } from '../../lib/garage.mjs';
@@ -295,9 +295,15 @@ function ShopHead({ g, shop }) {
             </Menu.Item>
           )}
           {(orderableParts(project, shop).length > 0 || v.url) && <Menu.Divider />}
-          <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={removeShop}>
-            Remove from project
-          </Menu.Item>
+          {project.orders?.some((o) => o.shop === shop) ? (
+            <Menu.Item disabled leftSection={<IconLock size={14} />}>
+              Has orders, so it stays
+            </Menu.Item>
+          ) : (
+            <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={removeShop}>
+              Remove from project
+            </Menu.Item>
+          )}
         </Menu.Dropdown>
       </Menu>
     </Table.Th>
@@ -461,9 +467,11 @@ function PartRow({ g, part, index }) {
           <Table.Td className="num pad spent">{g.spent[part.id] != null ? g.$(g.spent[part.id]) : ''}</Table.Td>
           <Table.Td>{field('expected', 'Expected date', 'date')}</Table.Td>
           <Table.Td className="col-menu">
-            <ActionIcon variant="subtle" color="gray" aria-label={`Delete ${part.name}`} title={`Delete ${part.name}`} onClick={remove}>
-              <IconTrash size={16} />
-            </ActionIcon>
+            {ordered.has(part.id) ? null : (
+              <ActionIcon variant="subtle" color="gray" aria-label={`Delete ${part.name}`} title={`Delete ${part.name}`} onClick={remove}>
+                <IconTrash size={16} />
+              </ActionIcon>
+            )}
           </Table.Td>
         </Table.Tr>
       )}
@@ -486,7 +494,8 @@ function PriceCell({ g, part, shop }) {
   const price = part.prices?.[shop];
   const intl = g.shops[shop].international === true;
   const extra = intl ? round((price?.duties ?? 0) + (price?.taxes ?? 0)) : 0;
-  const open = g.editing?.part === part.id && g.editing.shop === shop;
+  const locked = g.ordered.has(part.id);
+  const open = !locked && g.editing?.part === part.id && g.editing.shop === shop;
   const cls = ['price', g.result.best[part.id]?.shop === shop && 'chosen', g.ordered.get(part.id)?.shop === shop && 'bought'].filter(Boolean).join(' ');
   return (
     <Table.Td className={cls}>
@@ -497,8 +506,10 @@ function PriceCell({ g, part, shop }) {
             data-col={`v:${shop}`}
             data-key={`${part.id}:v:${shop}`}
             aria-label={`${g.shops[shop].name} price of ${part.name}`}
-            title={price?.pack ? `${g.$(price.price)} for a set of ${price.pack}` : undefined}
-            onClick={() => g.setEditing(open ? null : { part: part.id, shop })}
+            title={[price?.pack && `${g.$(price.price)} for a set of ${price.pack}`, locked && 'Ordered, so the price is locked. Edit the order to change what you paid.'].filter(Boolean).join('. ') || undefined}
+            aria-disabled={locked || undefined}
+            data-locked={locked || undefined}
+            onClick={() => locked || g.setEditing(open ? null : { part: part.id, shop })}
           >
             {price ? g.$(price.price) : ''}
             {extra ? <small className="extra">+{g.$(extra)}</small> : null}

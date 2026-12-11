@@ -150,6 +150,10 @@ try {
   await idle();
   assert.equal(await textOf('tr[data-part=o2f4] .best'), 'ordered', 'ordered row is marked');
   assert.equal(await textOf('tr[data-part=o2f4] .spent'), '$6.20', 'ordered row shows what it cost');
+  await click('[data-key="o2f4:v:amazon"]');
+  await idle();
+  assert.equal(await js(`document.querySelectorAll('.mantine-Popover-dropdown').length`), 0, 'an ordered part has no price form');
+  assert.equal(await js(`document.querySelector('tr[data-part=o2f4] [aria-label^="Delete"]')`), null, 'an ordered part has no delete button');
   assert.equal(await textOf('tr[data-part=g7w1] .best'), 'no price', 'unpriced row flagged');
   assert.equal(await js(`document.querySelector('tr[data-part=b2k6]').classList.contains('zero')`), true, 'a qty 0 alternative is dimmed');
   assert.equal(await textOf('tr[data-part=b2k6] .best'), '', 'a qty 0 alternative has no best');
