@@ -5,6 +5,21 @@
 
 const records = new Map();
 
+// Tells the page a file changed, so the Back up button can look again.
+const saved = () => window.dispatchEvent(new Event('garage:saved'));
+
+// What is not on GitHub yet, and backing it up. See lib/backup.mjs.
+export async function backupStatus() {
+  const { status, json } = await call('GET', 'backup');
+  return status === 200 ? json : { repo: false };
+}
+
+export async function backup() {
+  const { status, json } = await call('POST', 'backup');
+  if (status !== 200) throw new Error(json.error);
+  return json;
+}
+
 // Every edit the owner made in this window, for Cmd+Z and Cmd+Shift+Z. Each step holds the whole
 // record before and after, so undo puts the file back exactly.
 const undone = [];
@@ -37,6 +52,7 @@ export async function edit(path, change) {
     const { status, json } = await call('PUT', path, { data: next, version: record.version });
     if (status === 200) {
       records.set(path, { data: next, version: json.version });
+      saved();
       if (record.data != null) {
         done.push({ path, before: record.data, after: next });
         if (done.length > 100) done.shift();
@@ -56,7 +72,10 @@ async function swap(path, from, to) {
   const record = records.get(path);
   if (JSON.stringify(record?.data) === JSON.stringify(from)) {
     const { status, json } = await call('PUT', path, { data: to, version: record.version });
-    if (status === 200) return void records.set(path, { data: to, version: json.version });
+    if (status === 200) {
+      records.set(path, { data: to, version: json.version });
+      return saved();
+    }
     if (status !== 409) throw problem(json);
   }
   await refresh();

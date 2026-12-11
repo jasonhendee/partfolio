@@ -4,6 +4,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { orderedParts, plan } from '../lib/garage.mjs';
 import { appRoot, createStore, resolveDataDir } from '../lib/store.mjs';
+import { createBackup } from '../lib/backup.mjs';
 import { startServer } from '../lib/server.mjs';
 
 const USAGE = `Usage: garage [command] [--data DIR]
@@ -68,6 +69,7 @@ const commands = {
     startServer({
       appRoot,
       store,
+      backup: createBackup(store.dir),
       port,
       onListening() {
         const url = `http://localhost:${port}/`;

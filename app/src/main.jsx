@@ -1,11 +1,12 @@
 import '@mantine/core/styles.layer.css';
 import '@mantine/notifications/styles.layer.css';
 import './styles.css';
-import { Anchor, AppShell, Button, Group, MantineProvider, createTheme } from '@mantine/core';
+import { Anchor, AppShell, Button, Group, MantineProvider, Text, createTheme } from '@mantine/core';
 import { useHash, useWindowEvent } from '@mantine/hooks';
 import { ModalsProvider, useModals } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
-import { StrictMode, useState } from 'react';
+import { IconCloudCheck, IconCloudUpload } from '@tabler/icons-react';
+import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as api from './api.js';
 import { ProjectPage } from './ProjectPage.jsx';
@@ -60,12 +61,61 @@ function App() {
             {nav('#/', 'Projects', route === '' || route === undefined)}
             {nav('#/shops', 'Shops', route === 'shops')}
           </Group>
+          <Backup />
         </Group>
       </AppShell.Header>
       <AppShell.Main className="main">
         <Refresh.Provider value={rev}>{page}</Refresh.Provider>
       </AppShell.Main>
     </AppShell>
+  );
+}
+
+// Every change is saved to the garage folder at once. This shows what is not on GitHub yet, and
+// backs it up in one click.
+function Backup() {
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const check = useCallback(async () => setState(await api.backupStatus()), []);
+  useEffect(() => {
+    check();
+  }, [check]);
+  useWindowEvent('garage:saved', check);
+  useWindowEvent('focus', check);
+  if (!state?.repo) return null;
+  const pending = state.changed + state.ahead;
+  const run = async () => {
+    setBusy(true);
+    try {
+      setState(await api.backup());
+      notify(state.remote ? 'Backed up to GitHub.' : 'Saved a snapshot. This garage has no GitHub remote to push to.', 'info');
+    } catch (e) {
+      notify(e.message);
+      await check();
+    }
+    setBusy(false);
+  };
+  if (!pending)
+    return (
+      <Group gap={4} ml="auto" c="dimmed" wrap="nowrap" data-backup="clean" title="Everything is on GitHub">
+        <IconCloudCheck size={16} />
+        <Text size="xs">Backed up</Text>
+      </Group>
+    );
+  return (
+    <Button
+      ml="auto"
+      size="compact-sm"
+      variant="light"
+      color="orange"
+      leftSection={<IconCloudUpload size={16} />}
+      loading={busy}
+      onClick={run}
+      data-backup="pending"
+      title={state.changed ? `${state.changed} changed file${state.changed === 1 ? '' : 's'} not on GitHub yet` : 'Saved here, not pushed to GitHub yet'}
+    >
+      Back up
+    </Button>
   );
 }
 

@@ -22,6 +22,10 @@ The first start downloads what Garage needs, which takes a minute. Garage then o
 
 Set a part's quantity to 0 to keep it in the list without buying it, such as a kit you might buy instead.
 
+Every change saves to the `data` folder the moment you make it. Press **Cmd+Z** (Ctrl+Z on Windows) to undo the last change, and **Cmd+Shift+Z** to redo it.
+
+If your `data` folder is a git repo with a GitHub remote, a **Back up** button appears at the top right whenever something is not on GitHub yet. Click it to commit and push. It shows **Backed up** when GitHub has everything. If GitHub has changes made elsewhere, Back up takes them in first. If they clash with yours, it tells you and keeps your changes.
+
 ## With an AI assistant
 
 Open this folder in an assistant such as Claude Code. It reads [AGENTS.md](AGENTS.md), so it can answer questions about your projects and run the plan. It only changes your files when you ask it to. For example:

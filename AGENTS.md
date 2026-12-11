@@ -9,6 +9,7 @@ Garage replaces a parts spreadsheet. Each project is a grid: parts down the side
 - Never work out best prices, totals, tax or shipping by hand. Run `node bin/garage.mjs plan <group>/<project>`.
 - After any edit, run `node bin/garage.mjs validate` and fix every error.
 - The app reloads files when the owner returns to its window, so keep the formats below exact.
+- The app's **Back up** button commits and pushes `data/` for the owner (`lib/backup.mjs`). If it reports a clash with GitHub, the owner may ask you to merge: pull in `data/`, keep both sides' changes, validate, then commit and push.
 
 ## Commands
 
