@@ -24,7 +24,7 @@ body { background: var(--mantine-color-gray-0); }
 .swatch.chosen { background: var(--mantine-color-green-0); }
 .swatch.bought { background: var(--mantine-color-blue-0); margin-left: 8px; }
 .warnings { flex: none; }
-.table-wrap { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.table-wrap { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: 14px; }
 
 /* Separate borders, because collapsed ones don't move with sticky cells. */
 .grid { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
