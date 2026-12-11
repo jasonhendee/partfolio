@@ -162,7 +162,28 @@ export const Stat = ({ label, value, main, ...data }) => (
   </Paper>
 );
 
-export const CellInput = ({ inputClass = '', ...props }) => <Input variant="unstyled" classNames={{ input: `cell ${inputClass}` }} {...props} />;
+// Focusing a cell selects its text, so it can be copied or typed over. The mouseup that follows a
+// click would put the caret back, so the first one after focus is ignored.
+export function CellInput({ inputClass = '', onFocus, onMouseUp, ...props }) {
+  const justFocused = useRef(false);
+  return (
+    <Input
+      variant="unstyled"
+      classNames={{ input: `cell ${inputClass}` }}
+      onFocus={(e) => {
+        e.currentTarget.select();
+        justFocused.current = true;
+        onFocus?.(e);
+      }}
+      onMouseUp={(e) => {
+        if (justFocused.current) e.preventDefault();
+        justFocused.current = false;
+        onMouseUp?.(e);
+      }}
+      {...props}
+    />
+  );
+}
 
 // A text cell that saves when it loses focus or on Enter. Escape puts back the saved value. What
 // the owner is typing survives reloads; a saved value that changed on disk shows when they're not.

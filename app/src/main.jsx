@@ -14,7 +14,7 @@ import { ProjectsPage } from './ProjectsPage.jsx';
 import { ShopsPage } from './ShopsPage.jsx';
 import { Refresh, notify } from './ui.jsx';
 
-const theme = createTheme({ primaryColor: 'blue', defaultRadius: 'md' });
+const theme = createTheme({ primaryColor: 'blue', defaultRadius: 'md', cursorType: 'pointer' });
 
 function App() {
   const [hash] = useHash();

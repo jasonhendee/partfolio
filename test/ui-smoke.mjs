@@ -153,6 +153,12 @@ try {
   await click('[data-key="o2f4:v:amazon"]');
   await idle();
   assert.equal(await js(`document.querySelectorAll('.mantine-Popover-dropdown').length`), 0, 'an ordered part has no price form');
+  const cursor = (sel) => js(`getComputedStyle(document.querySelector('${sel}')).cursor`);
+  assert.deepEqual(
+    [await cursor('[data-key="k3f9:v:amazon"]'), await cursor('[data-action=toggle-totals]'), await cursor('[data-collapse="0"]'), await cursor('[data-key="o2f4:v:amazon"]')],
+    ['pointer', 'pointer', 'pointer', 'default'],
+    'clickable things show the hand, a locked price does not',
+  );
   assert.equal(await js(`document.querySelector('tr[data-part=o2f4] [aria-label^="Delete"]')`), null, 'an ordered part has no delete button');
 
   const rowsIn = (si) => js(`document.querySelectorAll('tbody[data-section="${si}"] tr.part').length`);
@@ -181,6 +187,20 @@ try {
   assert.deepEqual(await visibleParts(), ['k3f9', 'p7a2']);
   await type('[data-search]', '4504639535');
   await until(async () => (await visibleParts()).join() === 't5r3', 'search ignores dashes');
+  await until(() => js(`!!document.querySelector('[data-clear-search]')`), 'a clear button shows while searching');
+  await click('[data-clear-search]');
+  await until(() => js(`document.querySelectorAll('tr.part').length === 12 && document.querySelector('[data-search]').value === ''`), 'the clear button empties the search');
+  {
+    const at = await js(`(() => { const r = document.querySelector('[data-key="k3f9:partNumber"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+    await idle();
+    assert.deepEqual(
+      await js(`(() => { const el = document.activeElement; return [el.dataset.key, el.selectionStart, el.selectionEnd, el.value.length]; })()`),
+      ['k3f9:partNumber', 0, '43512-35290'.length, '43512-35290'.length],
+      'clicking a cell selects all its text',
+    );
+    await js(`document.activeElement.blur()`);
+  }
   await type('[data-search]', 'zzz');
   await until(() => js(`!!document.querySelector('[data-no-match]')`), 'search says when nothing matches');
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });

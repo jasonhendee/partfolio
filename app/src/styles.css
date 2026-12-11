@@ -7,6 +7,8 @@
 }
 body { background: var(--mantine-color-gray-0); }
 .brand { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
+/* Anything clickable shows the hand, except a locked cell. */
+button:not(:disabled):not([data-locked]), [role='button']:not([aria-disabled='true']), a[href] { cursor: pointer; }
 .nowrap { white-space: nowrap; }
 .tabular, .num { font-variant-numeric: tabular-nums; }
 .num { text-align: right; }
