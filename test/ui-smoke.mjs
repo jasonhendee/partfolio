@@ -155,9 +155,9 @@ try {
   assert.equal(await js(`document.querySelectorAll('.mantine-Popover-dropdown').length`), 0, 'an ordered part has no price form');
   const cursor = (sel) => js(`getComputedStyle(document.querySelector('${sel}')).cursor`);
   assert.deepEqual(
-    [await cursor('[data-key="k3f9:v:amazon"]'), await cursor('[data-action=toggle-totals]'), await cursor('[data-collapse="0"]'), await cursor('[data-key="o2f4:v:amazon"]')],
-    ['pointer', 'pointer', 'pointer', 'default'],
-    'clickable things show the hand, a locked price does not',
+    [await cursor('[data-key="k3f9:v:amazon"]'), await cursor('tr[data-part=k3f9] a.link'), await cursor('[data-action=toggle-totals]'), await cursor('[data-collapse="0"]')],
+    ['default', 'pointer', 'pointer', 'pointer'],
+    'price cells keep the arrow like a spreadsheet; links and buttons show the hand',
   );
   assert.equal(await js(`document.querySelector('tr[data-part=o2f4] [aria-label^="Delete"]')`), null, 'an ordered part has no delete button');
 

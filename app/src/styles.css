@@ -7,8 +7,8 @@
 }
 body { background: var(--mantine-color-gray-0); }
 .brand { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
-/* Anything clickable shows the hand, except a locked cell. */
-button:not(:disabled):not([data-locked]), [role='button']:not([aria-disabled='true']), a[href] { cursor: pointer; }
+/* Anything clickable shows the hand, except grid cells (below). */
+button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cursor: pointer; }
 .nowrap { white-space: nowrap; }
 .tabular, .num { font-variant-numeric: tabular-nums; }
 .num { text-align: right; }
@@ -102,7 +102,8 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .grid td.best { white-space: nowrap; }
 .grid tr.zero td:not(:last-child) > * { opacity: 0.45; }
 .grid tr.is-ordered .cell { color: var(--mantine-color-dimmed); }
-.grid .cell[data-locked] { cursor: default; }
+/* Price cells open an editor, like selecting a spreadsheet cell, so they keep the arrow; their ↗ link shows the hand. */
+.grid button.cell { cursor: default; }
 .grid .cell[data-locked]:hover { background: transparent; }
 .grid tr.add-row .cell { color: var(--mantine-color-dimmed); }
 .grid tr.add-row .cell:focus { color: inherit; }
