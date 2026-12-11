@@ -332,6 +332,12 @@ try {
     [...amazon.parts].sort(),
     'the parts whose best is that shop start ticked',
   );
+  {
+    const listed = await js(`[...document.querySelectorAll('[data-order-section]')].map((s) => [s.dataset.orderSection, [...s.querySelectorAll('input[name=part]')].map((c) => c.value)])`);
+    const fromGrid = await js(`[...document.querySelectorAll('tbody[data-section]')].map((b) => [b.querySelector('.section-name')?.value ?? b.querySelector('.section-name')?.textContent, [...b.querySelectorAll('tr.part')].map((r) => r.dataset.part)])`);
+    const expected = fromGrid.map(([name, ids]) => [name, ids.filter((id) => listed.flatMap(([, x]) => x).includes(id))]).filter(([, ids]) => ids.length);
+    assert.deepEqual(listed, expected, 'the order form groups parts by section, in the grid order');
+  }
   assert.deepEqual(await js(`[...document.querySelectorAll('[data-order-form] label')].map((l) => l.textContent).filter((t) => /^(Shipping|Tax|Fees|Duties)/.test(t))`), ['Shipping', 'Tax', 'Fees'], 'a domestic order has fees, not duties');
   await click('[data-order-form] input[value=f9d1]');
   await fill({ order: 'A-1', tracking: '1z999aa10123456784 1234567890' });

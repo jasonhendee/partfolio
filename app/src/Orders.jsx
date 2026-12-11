@@ -101,23 +101,33 @@ function OrderForm({ g, shop, order, close }) {
         <Checkbox.Group label="Parts in this order" value={picked} onChange={setPicked}>
           <Stack gap={6} mt={6}>
             {candidates.length ? null : <Text size="sm" c="dimmed">No parts are priced at this shop and still to order.</Text>}
-            {candidates.map((p) => {
-              const line = order?.items.find((i) => i.part === p.id) ?? newLine(p, shop);
-              return (
-                <Checkbox
-                  key={p.id}
-                  value={p.id}
-                  name="part"
-                  label={
-                    <Group gap="xs" wrap="nowrap">
-                      <span>{p.name}</span>
-                      <Text span size="xs" c="dimmed">
-                        <LineText line={line} g={g} />
-                      </Text>
-                    </Group>
-                  }
-                />
-              );
+            {g.project.sections.map((section, si) => {
+              const parts = candidates.filter((p) => section.parts.includes(p));
+              return parts.length ? (
+                <Stack key={si} gap={6} data-order-section={section.name}>
+                  <Text size="xs" fw={600} c="dimmed" tt="uppercase" mt={4}>
+                    {section.name}
+                  </Text>
+                  {parts.map((p) => {
+                    const line = order?.items.find((i) => i.part === p.id) ?? newLine(p, shop);
+                    return (
+                      <Checkbox
+                        key={p.id}
+                        value={p.id}
+                        name="part"
+                        label={
+                          <Group gap="xs" wrap="nowrap">
+                            <span>{p.name}</span>
+                            <Text span size="xs" c="dimmed">
+                              <LineText line={line} g={g} />
+                            </Text>
+                          </Group>
+                        }
+                      />
+                    );
+                  })}
+                </Stack>
+              ) : null;
             })}
           </Stack>
         </Checkbox.Group>
