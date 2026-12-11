@@ -435,6 +435,14 @@ try {
   );
   await click(`[data-order="${first}"] [aria-label="Edit order"]`);
   await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'A-1'`), 'an order opens for editing');
+  {
+    const id = project().orders[1].items[0].part;
+    await click(`[data-order-form] input[value=${id}]`);
+    await until(() => js(`!!document.querySelector('[data-dropped]')`), 'unticking a placed part warns');
+    assert.match(await textOf('[data-dropped]'), /goes back on your buy list\. Lower the total if you were refunded\./);
+    await click(`[data-order-form] input[value=${id}]`);
+    await until(() => js(`!document.querySelector('[data-dropped]')`), 'ticking it again clears the warning');
+  }
   await fill({ order: 'A-1b', total: '99.99' });
   await submit();
   await until(() => project().orders[1].order === 'A-1b', 'an edited order is saved');

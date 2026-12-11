@@ -58,6 +58,8 @@ function OrderForm({ g, shop, order, close }) {
       : { order: '', date: today(), tracking: '', shipping: String(g.project.shipping?.[shop] ?? 0), tax: null, fees: null, total: null },
   );
   const lines = picked.map((id) => order?.items.find((i) => i.part === id) ?? newLine(candidates.find((p) => p.id === id), shop));
+  // Parts this placed order had that are now unticked, such as one the shop cancelled.
+  const dropped = (order?.items ?? []).filter((i) => !picked.includes(i.part)).map((i) => candidates.find((p) => p.id === i.part) ?? { name: i.part });
   const subtotal = round(lines.reduce((s, l) => s + l.qty * l.price, 0));
   const estimate = orderEstimate(g.garage, g.shops, shop, candidates.filter((p) => picked.includes(p.id)));
   const shown = { ...v, tax: v.tax ?? String(estimate.tax), fees: v.fees ?? String(estimate.fees) };
@@ -135,6 +137,11 @@ function OrderForm({ g, shop, order, close }) {
           {amounts(g.shops[shop]).map(([key, label]) => field(key, label, { key, inputMode: 'decimal' }))}
           {field('total', 'Total charged', { inputMode: 'decimal' })}
         </SimpleGrid>
+        {dropped.length ? (
+          <Text size="sm" c="orange.8" data-dropped>
+            {dropped.map((p) => p.name).join(', ')} {dropped.length === 1 ? 'goes' : 'go'} back on your buy list. Lower the total if you were refunded.
+          </Text>
+        ) : null}
         <Text size="xs" c="dimmed">
           Items come to {g.$(subtotal)}. {g.shops[shop].international ? 'Tax, duties' : 'Tax'} and the total follow the parts you tick until you type your own.
         </Text>
