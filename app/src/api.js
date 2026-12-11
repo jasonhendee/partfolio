@@ -1,9 +1,42 @@
-// The page's only link to storage: the server's JSON API. Records are cached with the version they
-// were read at. An edit is a function that changes the record in place, or returns a new record when
+// The page's only link to storage: the JSON API in lib/api.mjs. The local app asks its server; the
+// web app answers it here, over the browser's copy of the GitHub repo (github.js). Records are cached
+// with the version they were read at. An edit is a function that changes the record in place, or returns a new record when
 // there is none yet. If the record changed elsewhere since it was read, the server refuses, and the
 // edit is applied again to the fresh copy.
 
+import { respond } from '../../lib/api.mjs';
+import { createCopy } from './github.js';
+
+// True in the web app, which keeps your data in your own GitHub repo instead of on a local server.
+export const HOSTED = import.meta.env.VITE_HOSTED === '1';
+
 const records = new Map();
+let copy;
+
+// Opens this browser's copy of the repo and brings in what changed on GitHub. Web app only.
+export async function open() {
+  copy = createCopy();
+  try {
+    await copy.pull();
+  } catch (e) {
+    return e;
+  }
+  return null;
+}
+
+// Fills an empty repo with the two files every data folder starts with, and backs them up.
+export async function setUp() {
+  if (copy.records.exists()) return;
+  copy.records.init();
+  await copy.push();
+}
+
+// A newer web app was published since this page loaded.
+async function newerBuild() {
+  const res = await fetch(`${import.meta.env.BASE_URL}build.json`, { cache: 'no-store' }).catch(() => null);
+  const json = res?.ok ? await res.json() : null;
+  return Boolean(json && json.build !== import.meta.env.VITE_BUILD);
+}
 
 // Deletes a record read earlier. Refused if it changed on disk since.
 export async function remove(path) {
@@ -29,9 +62,10 @@ export async function backupStatus() {
   return status === 200 ? json : { repo: false };
 }
 
-export async function backup() {
-  const { status, json } = await call('POST', 'backup');
-  if (status !== 200) throw new Error(json.error);
+// `keep` settles files changed both here and on GitHub: 'mine' or 'github'. Web app only.
+export async function backup(keep) {
+  const { status, json } = await call('POST', 'backup', keep && { keep });
+  if (status !== 200) throw Object.assign(new Error(json.error), { clash: json.clash });
   return json;
 }
 
@@ -41,6 +75,14 @@ const undone = [];
 const done = [];
 
 async function call(method, path, body) {
+  if (HOSTED) {
+    const backup = {
+      status: () => copy.status(),
+      run: () => copy.push(body?.keep),
+    };
+    const [status, json] = await respond({ records: copy.records, backup, stale: newerBuild }, method, path, body).catch((e) => [500, { error: e.message, clash: e.paths }]);
+    return { status, json: structuredClone(json) };
+  }
   const res = await fetch(`/api/${path}`, {
     method,
     headers: { 'X-Partfolio': '1', 'content-type': 'application/json' },
@@ -114,8 +156,9 @@ export async function redo() {
   return true;
 }
 
-// Re-reads every cached record. True when any changed on disk.
+// Re-reads every cached record. True when any changed on disk, or on GitHub in the web app.
 export async function refresh() {
+  if (HOSTED) await copy.pull().catch(() => {});
   let changed = false;
   for (const [path, record] of records) {
     const { status, json } = await call('GET', path);

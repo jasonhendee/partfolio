@@ -5,7 +5,7 @@ import { DatePickerInput } from '@mantine/dates';
 import { modals } from '@mantine/modals';
 import { IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
-import { BUILT_IN_COLUMNS, COLUMN_TYPES, allParts, columnOrder, fieldFits, newId, slug } from '../../lib/partfolio.mjs';
+import { BUILT_IN_COLUMNS, COLUMN_TYPES, allParts, columnOrder, fieldFits, isWebUrl, newId, slug, webUrl } from '../../lib/partfolio.mjs';
 import { EditCell, notify } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
@@ -69,6 +69,11 @@ export function CustomCell({ g, part, column }) {
         onCommit={(typed) => {
           const raw = typed.trim();
           if (!raw) return save(undefined);
+          if (column.type === 'link') {
+            const url = webUrl(raw);
+            if (!isWebUrl(url)) throw new Error(`${column.name} takes a web address, starting with https://`);
+            return save(url);
+          }
           if (!number) return save(raw);
           const n = Number(raw.replace(/,/g, ''));
           if (!Number.isFinite(n)) throw new Error(`${column.name} takes a number.`);

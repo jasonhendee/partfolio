@@ -4,13 +4,26 @@
 
 Partfolio is a parts list that works like a spreadsheet. Each project has parts down the side and one column per shop with that shop's price. A shop is anywhere you pay for parts or services: a dealer, a website, a machine shop. For each part, Partfolio highlights the cheapest shop once sales tax, or an overseas shop's duties and taxes, are counted. It totals each shop's column with its shipping and keeps track of what you have ordered. It works for anything with parts: a truck, a mower, a 3D printer.
 
-## Run it
+## Open it on the web
+
+Go to **https://jasonhendee.github.io/partfolio/** on any computer, phone or tablet. There is nothing to install, and you always get the latest version.
+
+Your lists live in a private repo in your own free GitHub account, and only you can see them. The page walks you through the setup:
+
+1. Make a free GitHub account, if you don't have one.
+2. Make a private repo for your lists. Do this once.
+3. Make a key for each device you use. The key opens that one repo and nothing else, and it stays on that device. Never send it to anyone.
+4. Paste your repo name and the key into the page.
+
+Changes save in your browser right away. Click **Back up** to send them to GitHub, so your other devices get them. The button turns orange after an hour and red after a day, so you don't forget. Partfolio has no server of its own, and your lists only ever go between your browser and GitHub. On an iPhone or iPad, add Partfolio to your Home Screen: Safari may clear a website's saved data after a week without a visit.
+
+## Run it on your computer
 
 1. Install [Node.js](https://nodejs.org) (the LTS version).
 2. Download this repo: green **Code** button, then **Download ZIP**, and unzip it.
 3. Double-click **Start Partfolio.command** (Mac) or **Start Partfolio.bat** (Windows). On a Mac, if it says it can't verify the developer, right-click the file and choose **Open**.
 
-The first start downloads what Partfolio needs, which takes a minute. Partfolio then opens in your browser and saves to the `data` folder. Keep the small window open while you use it. To look around with made-up data first, run `npm install`, then `node bin/partfolio.mjs ui --data example`.
+The first start downloads what Partfolio needs, which takes a minute. Partfolio then opens in your browser and saves to the `data` folder. Keep the small window open while you use it. To look around with made-up data first, run `npm install`, then `node bin/partfolio.mjs ui --data example`. To use the same lists as the web app, clone your lists repo into the `data` folder.
 
 ## Use it
 
@@ -26,13 +39,13 @@ Drag a part by the handle at the left of its row to reorder it, or drop it into 
 
 The Projects page shows when each project was added and last changed. To delete a project, open the **...** menu at the end of its row.
 
-Every change saves to the `data` folder the moment you make it. Press **Cmd+Z** (Ctrl+Z on Windows) to undo the last change, and **Cmd+Shift+Z** to redo it.
+Every change saves the moment you make it: to your browser on the web, or to the `data` folder on your computer. Press **Cmd+Z** (Ctrl+Z on Windows) to undo the last change, and **Cmd+Shift+Z** to redo it.
 
-If your `data` folder is a git repo with a GitHub remote, a **Back up** button appears at the top right whenever something is not on GitHub yet. Click it to commit and push. It shows **Backed up** when GitHub has everything. If GitHub has changes made elsewhere, Back up takes them in first. If they clash with yours, it tells you and keeps your changes.
+On your computer, if your `data` folder is a git repo with a GitHub remote, a **Back up** button appears at the top right whenever something is not on GitHub yet. Click it to commit and push. It shows **Backed up** when GitHub has everything. If GitHub has changes made elsewhere, Back up takes them in first. If they clash with yours, it tells you and keeps your changes.
 
 ## With an AI assistant
 
-Open this folder in an assistant such as Claude Code. It reads [AGENTS.md](AGENTS.md), so it can answer questions about your projects and run the plan. It only changes your files when you ask it to. For example:
+On the web, open the **...** menu and choose **Use your own AI agent** for the steps. On your computer, open this folder in an assistant such as Claude Code. It reads [AGENTS.md](AGENTS.md), so it can answer questions about your projects and run the plan. It only changes your files when you ask it to. For example:
 
 - "Which shop gets most of my front brakes order, and why?"
 - "Add Overseas Parts' price of $61 with $3.20 duties and $3.30 taxes for the front discs."
@@ -46,4 +59,4 @@ npm test
 npm run test:ui
 ```
 
-The browser app is React with the Mantine component library, built by Vite. See [AGENTS.md](AGENTS.md) for the file formats and how the code is laid out. Each row's best shop is simply the lowest landed unit cost; there is no search across shop combinations.
+The browser app is React with the Mantine component library, built by Vite. Every push to `main` runs the tests and publishes the web app to GitHub Pages (`.github/workflows/pages.yml`). See [AGENTS.md](AGENTS.md) for the file formats and how the code is laid out. Each row's best shop is simply the lowest landed unit cost; there is no search across shop combinations.

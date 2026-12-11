@@ -2,7 +2,7 @@
 // or as a set, plus duties and taxes at an international one.
 import { Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { useState } from 'react';
-import { allParts, listings, round } from '../../lib/partfolio.mjs';
+import { allParts, listings, round, webUrl } from '../../lib/partfolio.mjs';
 import { parseMoney } from './format.js';
 
 const parsePack = (text) => {
@@ -42,7 +42,7 @@ export function PriceForm({ g, part, shop }) {
       const next = { price };
       const size = parsePack(v.pack);
       if (size) next.pack = size;
-      const url = String(v.url).trim();
+      const url = webUrl(v.url);
       if (url) next.url = url;
       if (intl)
         for (const key of ['duties', 'taxes']) {

@@ -1,5 +1,5 @@
 // Loading all your data, and adding a shop, for the pages that need them.
-import { slug } from '../../lib/partfolio.mjs';
+import { slug, webUrl } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { parseTax, taxText } from './format.js';
 
@@ -25,7 +25,7 @@ export async function createShop(values) {
   let id = slug(values.name) || 'shop';
   for (let n = 2; shops[id]; n++) id = `${slug(values.name)}-${n}`;
   const intl = values.kind === 'international';
-  const url = values.url?.trim();
+  const url = webUrl(values.url);
   const shop = { name: values.name.trim(), ...(url ? { url } : {}), ...(intl ? { international: true } : { tax: parseTax(values.tax) }) };
   await api.edit('shops', (all) => {
     all[id] = JSON.parse(JSON.stringify(shop));

@@ -48,7 +48,7 @@ function ensureBuilt() {
     return s.isDirectory() ? Math.max(0, ...readdirSync(p).map((n) => newest(join(p, n)))) : s.mtimeMs;
   };
   const built = newest(join(appRoot, 'app/dist/index.html'));
-  const source = Math.max(...['app/src', 'app/index.html', 'lib/partfolio.mjs', 'assets', 'vite.config.js', 'package-lock.json'].map((p) => newest(join(appRoot, p))));
+  const source = Math.max(...['app/src', 'app/index.html', 'lib', 'assets', 'vite.config.js', 'package-lock.json'].map((p) => newest(join(appRoot, p))));
   if (built >= source) return;
   const vite = join(appRoot, 'node_modules/vite/bin/vite.js');
   if (!existsSync(vite)) fail(`The app needs building first. In ${appRoot}, run: npm install, then npm run build`);

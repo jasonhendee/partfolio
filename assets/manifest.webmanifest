@@ -1,0 +1,13 @@
+{
+  "name": "Partfolio",
+  "short_name": "Partfolio",
+  "description": "Your parts lists, with the cheapest shop for every part.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "partfolio.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

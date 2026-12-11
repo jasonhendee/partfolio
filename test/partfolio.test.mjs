@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check, columnOrder, orderEstimate, plan } from '../lib/partfolio.mjs';
+import { check, columnOrder, isWebUrl, orderEstimate, plan, webUrl } from '../lib/partfolio.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
 import { startServer } from '../lib/server.mjs';
@@ -208,4 +208,20 @@ test('custom columns sit at their zero-based place, and their values must fit th
     check('project', project(['a'], [], { columns: [{ id: 'd', name: 'D', type: 'colour', at: 0 }] }), { shops }).map((i) => i.field),
     ['columns[0].type', 'columns[0].at'],
   );
+});
+
+test('links are web addresses only', () => {
+  assert.equal(webUrl(' rockauto.com/parts '), 'https://rockauto.com/parts');
+  assert.equal(webUrl('http://example.com'), 'http://example.com');
+  assert.equal(webUrl('javascript:alert(1)'), 'javascript:alert(1)');
+  assert.equal(webUrl('  '), '');
+  assert.deepEqual(['https://a.example', 'http://a.example/x', 'javascript:alert(1)', 'data:text/html,x', 'https://'].map(isWebUrl), [true, true, false, false, false]);
+  const shops = { a: { name: 'A', tax: 0, url: 'javascript:alert(1)' } };
+  assert.deepEqual(check('shops', shops).map((i) => i.field), ['a.url']);
+  const project = {
+    name: 'P', added: '2026-12-11', shops: ['a'], columns: [{ id: 'site', name: 'Site', type: 'link', at: 1 }],
+    sections: [{ name: 'S', parts: [{ id: 'x', name: 'X', qty: 1, fields: { site: 'javascript:alert(1)' }, prices: { a: { price: 1, url: 'data:text/html,x' } } }] }],
+    orders: [],
+  };
+  assert.deepEqual(check('project', project, { shops: { a: { name: 'A', tax: 0 } } }).filter((i) => i.level === 'error').map((i) => i.field).sort(), ['sections[0].parts[0].fields.site', 'sections[0].parts[0].prices.a.url']);
 });

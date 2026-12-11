@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { IconArchive, IconArchiveOff, IconChevronDown, IconChevronRight, IconPlus, IconTrash } from '@tabler/icons-react';
 import * as api from './api.js';
 import { parseTax, pct, taxText } from './format.js';
+import { isWebUrl, webUrl } from '../../lib/partfolio.mjs';
 import { byShopName, createShop, loadAll, shopFields } from './records.js';
 import { EditCell, Page, Problem, Stat, askConfirm, askForm, usePage } from './ui.jsx';
 
@@ -15,6 +16,11 @@ const COLUMNS = [
   ['notes', 'Notes', 'col-notes'],
 ];
 const text = (s) => s.trim();
+const link = (s) => {
+  const url = webUrl(s);
+  if (url && !isWebUrl(url)) throw new Error('A website must start with https://');
+  return url;
+};
 
 export function ShopsPage() {
   const { data, error, act } = usePage(loadAll);
@@ -91,7 +97,7 @@ export function ShopsPage() {
   const row = ([id, v]) => (
             <Table.Tr key={id} className={v.archived ? 'row archived' : 'row'} data-shop={id}>
               {cell(id, 'name', v.name, text)}
-              {cell(id, 'url', v.url, text)}
+              {cell(id, 'url', v.url, link)}
               <Table.Td className="pad col-switch">
                 <Switch size="sm" checked={v.international === true} onChange={(e) => setInternational(id, e.currentTarget.checked)} aria-label={`${v.name} is international`} data-key={`shop:${id}:international`} />
               </Table.Td>

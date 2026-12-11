@@ -2,15 +2,18 @@ import '@mantine/core/styles.layer.css';
 import '@mantine/notifications/styles.layer.css';
 import '@mantine/dates/styles.layer.css';
 import './styles.css';
-import { Anchor, AppShell, Button, Group, MantineProvider, Text, createTheme } from '@mantine/core';
+import { ActionIcon, Anchor, AppShell, Button, Center, Group, List, Loader, MantineProvider, Menu, Modal, Stack, Text, createTheme } from '@mantine/core';
 import { DatesProvider } from '@mantine/dates';
 import { useHash, useWindowEvent } from '@mantine/hooks';
 import { ModalsProvider, useModals } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
-import { IconCloudCheck, IconCloudUpload } from '@tabler/icons-react';
+import { IconCloudCheck, IconCloudUpload, IconDots, IconLogout, IconRobot } from '@tabler/icons-react';
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as api from './api.js';
+import { ConnectPage } from './Connect.jsx';
+import { connection, disconnect } from './github.js';
+import { AgentsPage } from './AgentsPage.jsx';
 import { ProjectPage } from './ProjectPage.jsx';
 import { ProjectsPage } from './ProjectsPage.jsx';
 import { ShopsPage } from './ShopsPage.jsx';
@@ -62,7 +65,15 @@ function App() {
 
   const [route, groupId, projectId] = hash.replace(/^#\/?/, '').split('/');
   const page =
-    route === 'p' ? <ProjectPage key={hash} groupId={groupId} projectId={projectId} /> : route === 'shops' ? <ShopsPage key="shops" /> : <ProjectsPage key="projects" />;
+    route === 'p' ? (
+      <ProjectPage key={hash} groupId={groupId} projectId={projectId} />
+    ) : route === 'shops' ? (
+      <ShopsPage key="shops" />
+    ) : route === 'agents' ? (
+      <AgentsPage key="agents" />
+    ) : (
+      <ProjectsPage key="projects" />
+    );
   const nav = (href, label, current) => (
     <Button component="a" href={href} variant={current ? 'light' : 'subtle'} color={current ? 'blue' : 'gray'} size="compact-sm" fw={current ? 600 : 500} aria-current={current ? 'page' : undefined}>
       {label}
@@ -74,7 +85,7 @@ function App() {
       <AppShell.Header>
         <Group h="100%" px="md" gap="lg" wrap="nowrap">
           <Anchor href="#/" c="dark" fw={700} underline="never" className="brand">
-            <img src="/partfolio.svg" alt="" width="22" height="22" /> Partfolio
+            <img src={`${import.meta.env.BASE_URL}partfolio.svg`} alt="" width="22" height="22" /> Partfolio
           </Anchor>
           <Group gap={4} wrap="nowrap">
             {nav('#/', 'Projects', route === '' || route === undefined)}
@@ -83,6 +94,7 @@ function App() {
           <Group ml="auto" gap="md" wrap="nowrap">
             <RestartNotice />
             <Backup />
+            <AccountMenu />
           </Group>
         </Group>
       </AppShell.Header>
@@ -103,6 +115,12 @@ function RestartNotice() {
   }, [check]);
   useWindowEvent('focus', check);
   if (!stale) return null;
+  if (api.HOSTED)
+    return (
+      <Button size="compact-sm" variant="subtle" onClick={() => location.reload()} data-restart>
+        New version. Reload
+      </Button>
+    );
   return (
     <Text size="xs" c="orange.8" fw={600} data-restart>
       Partfolio was updated. Close its window and start it again.
@@ -110,51 +128,150 @@ function RestartNotice() {
   );
 }
 
-// Every change is saved to the data folder at once. This shows what is not on GitHub yet, and
-// backs it up in one click.
+// How long changes have waited for a back up, and how hard the button asks for one.
+const HOUR = 3600_000;
+function urgency(since) {
+  const age = since ? Date.now() - new Date(since).getTime() : 0;
+  if (age >= 24 * HOUR) return { color: 'red', variant: 'filled', label: `Back up (${Math.floor(age / (24 * HOUR))}d)` };
+  if (age >= HOUR) return { color: 'orange', variant: 'filled', label: 'Back up' };
+  return { color: 'orange', variant: 'light', label: 'Back up' };
+}
+
+// Every change is saved at once: to the data folder in the local app, to this browser in the web
+// app. This shows what is not on GitHub yet, backs it up in one click, and asks harder the longer
+// changes wait.
 function Backup() {
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [clash, setClash] = useState(null);
+  const [, tick] = useState(0);
   const check = useCallback(async () => setState(await api.backupStatus()), []);
   useEffect(() => {
     check();
+    const timer = setInterval(() => tick((n) => n + 1), 60_000);
+    return () => clearInterval(timer);
   }, [check]);
   useWindowEvent('partfolio:saved', check);
   useWindowEvent('focus', check);
   if (!state?.repo) return null;
   const pending = state.changed + state.ahead;
-  const run = async () => {
+  const run = async (keep) => {
+    setClash(null);
     setBusy(true);
     try {
-      setState(await api.backup());
+      setState(await api.backup(keep));
       notify(state.remote ? 'Backed up to GitHub.' : 'Saved a snapshot. This data folder has no GitHub remote to push to.', 'info');
     } catch (e) {
-      notify(e.message);
+      if (e.clash) setClash(e.clash);
+      else notify(e.message);
       await check();
     }
     setBusy(false);
   };
+  const choice = (
+    <Modal opened={Boolean(clash)} onClose={() => setClash(null)} title="Changed in two places" data-clash>
+      <Stack>
+        <Text size="sm">These files changed on GitHub, maybe on another device, and here too since the last back up:</Text>
+        <List size="sm">
+          {clash?.map((p) => (
+            <List.Item key={p}>{p}</List.Item>
+          ))}
+        </List>
+        <Text size="sm">Pick whose version to keep for these files. Everything else backs up as usual.</Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => run('github')} data-keep="github">
+            Keep GitHub's
+          </Button>
+          <Button onClick={() => run('mine')} data-keep="mine">
+            Keep mine
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
   if (!pending)
     return (
       <Group gap={4} c="dimmed" wrap="nowrap" data-backup="clean" title="Everything is on GitHub">
         <IconCloudCheck size={16} />
-        <Text size="xs">Backed up</Text>
+        <Text size="xs" visibleFrom="sm">
+          Backed up
+        </Text>
       </Group>
     );
+  const look = urgency(state.since);
+  const waiting = state.since ? ` since ${new Date(state.since).toLocaleString()}` : '';
   return (
-    <Button
-      size="compact-sm"
-      variant="light"
-      color="orange"
-      leftSection={<IconCloudUpload size={16} />}
-      loading={busy}
-      onClick={run}
-      data-backup="pending"
-      title={state.changed ? `${state.changed} changed file${state.changed === 1 ? '' : 's'} not on GitHub yet` : 'Saved here, not pushed to GitHub yet'}
-    >
-      Back up
-    </Button>
+    <>
+      {choice}
+      <Button
+        size="compact-sm"
+        variant={look.variant}
+        color={look.color}
+        leftSection={<IconCloudUpload size={16} />}
+        loading={busy}
+        onClick={() => run()}
+        data-backup="pending"
+        title={state.changed ? `${state.changed} changed file${state.changed === 1 ? '' : 's'} not on GitHub yet${waiting}` : 'Saved here, not pushed to GitHub yet'}
+      >
+        {look.label}
+      </Button>
+    </>
   );
+}
+
+// The web app's menu: tips for using an agent with your data, and disconnecting this browser.
+function AccountMenu() {
+  const auth = api.HOSTED && connection();
+  if (!auth) return null;
+  const leave = async () => {
+    const { changed } = await api.backupStatus();
+    const lose = changed ? ` ${changed} change${changed === 1 ? '' : 's'} not backed up yet will be lost.` : '';
+    if (!window.confirm(`Disconnect this browser from ${auth.repo}? You'll need your key to connect again.${lose}`)) return;
+    disconnect();
+    location.reload();
+  };
+  return (
+    <Menu position="bottom-end" withinPortal>
+      <Menu.Target>
+        <ActionIcon variant="subtle" color="gray" aria-label="Menu" data-account>
+          <IconDots size={18} />
+        </ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Label>{auth.repo}</Menu.Label>
+        <Menu.Item component="a" href="#/agents" leftSection={<IconRobot size={16} />}>
+          Use your own AI agent
+        </Menu.Item>
+        <Menu.Item color="red" leftSection={<IconLogout size={16} />} onClick={leave} data-disconnect>
+          Disconnect
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
+
+// The web app shows the connect page until this browser has a key, then opens its copy of the repo.
+let opening;
+function Root() {
+  const [ready, setReady] = useState(!api.HOSTED);
+  const [connected, setConnected] = useState(!api.HOSTED || Boolean(connection()));
+  const start = useCallback(async () => {
+    opening ??= api.open().then((problem) => (problem ? notify(`${problem.message} Showing what this browser has.`) : api.setUp().catch((e) => notify(e.message))));
+    await opening;
+    setConnected(true);
+    setReady(true);
+  }, []);
+  useEffect(() => {
+    if (api.HOSTED && connected && !ready) start();
+  }, [connected, ready, start]);
+  if (!connected) return <ConnectPage onConnected={start} />;
+  if (!ready)
+    return (
+      <Center h="100vh">
+        <Loader />
+      </Center>
+    );
+  return <App />;
 }
 
 createRoot(document.getElementById('root')).render(
@@ -163,7 +280,7 @@ createRoot(document.getElementById('root')).render(
       <DatesProvider settings={{ firstDayOfWeek: 0 }}>
         <ModalsProvider>
           <Notifications position="bottom-center" />
-          <App />
+          <Root />
         </ModalsProvider>
       </DatesProvider>
     </MantineProvider>

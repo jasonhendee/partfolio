@@ -1,6 +1,7 @@
 {
   "name": "partfolio",
   "version": "0.2.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "description": "Parts by shops, like a spreadsheet, with a buy plan that finds the cheapest split.",
@@ -15,7 +16,8 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test test/*.test.mjs",
-    "test:ui": "vite build && node test/ui-smoke.mjs"
+    "test:ui": "vite build && node test/ui-smoke.mjs",
+    "test:github": "node test/github-live.mjs"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",

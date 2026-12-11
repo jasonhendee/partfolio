@@ -99,7 +99,12 @@ Git hooks in `.githooks/` check every commit, commit message and push for person
 
 ## For developers
 
-All business logic is pure, in `lib/partfolio.mjs`: validation and the buy plan. All storage sits behind `createStore()` in `lib/store.mjs`, which the CLI and the server use, and the browser app talks only to the server's JSON API (`lib/server.mjs`). A hosted version would swap in a store with the same methods and leave the rest alone.
+All business logic is pure, in `lib/partfolio.mjs`: validation and the buy plan. `lib/records.mjs` turns a folder of files into records with versioned, validated reads and writes, and `lib/api.mjs` is the JSON API over them. Neither touches the disk or the network. They run in two places:
+
+- The local app: `lib/store.mjs` gives the records the disk, and `lib/server.mjs` answers the API over HTTP. Back up is `lib/backup.mjs`.
+- The web app on GitHub Pages, built with `VITE_HOSTED=1`: `app/src/github.js` gives the records a copy of the owner's private GitHub repo kept in the browser, and `app/src/api.js` answers the API in the page. Back up commits the browser's changes to GitHub. The owner connects with a fine-grained token limited to that one repo, which stays in the browser.
+
+The page's Content-Security-Policy lets it talk only to its own origin and `api.github.com`. Links in the data must be `http` or `https` (`isWebUrl`).
 
 The browser app is React with Mantine (`@mantine/core`, `hooks`, `modals`, `notifications`) and Tabler icons, in plain JavaScript with JSX under `app/src`. It imports the plan from `lib/partfolio.mjs`, so the grid and the CLI always agree. Vite builds it into `app/dist`, which the server serves. `partfolio ui` builds it first when `app/dist` is missing or older than the source. Use Mantine components and theme props before adding CSS; `app/src/styles.css` holds only the window layout, sticky table parts and cell states. Keep the `data-*` attributes; `test/ui-smoke.mjs` finds things by them.
 
@@ -109,4 +114,7 @@ npm run dev         # live-reloading app; run `npm start` alongside it for the A
 npm run build       # app/src to app/dist
 npm test            # logic, store, CLI and privacy tests; no browser needed
 npm run test:ui     # builds, then drives the app in headless Chrome
+npm run test:github # the web app's GitHub sync against a throwaway repo (PARTFOLIO_SANDBOX, GITHUB_TOKEN)
 ```
+
+Every push to `main` runs the tests and publishes the web app (`.github/workflows/pages.yml`). Changing a file format changes it for every web app user at once, so keep old files valid or upgrade them on load.
