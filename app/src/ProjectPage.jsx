@@ -340,6 +340,23 @@ function ShopHead({ g, shop }) {
   );
 }
 
+// A column with nothing left to buy: if it has orders, say so and show what they cost.
+function AllOrdered({ g, shop }) {
+  const orders = (g.project.orders ?? []).filter((o) => o.shop === shop);
+  if (!orders.length) return null;
+  const spent = round(orders.reduce((s, o) => s + (o.total ?? 0), 0));
+  return (
+    <Group justify="flex-end" gap={6} wrap="nowrap" data-foot-ordered={shop}>
+      <Tag color="blue" component="button" onClick={g.showOrders} style={{ cursor: 'pointer' }} title={`Everything planned here is ordered. ${plural(orders.length, 'order')} came to ${g.$(spent)}.`}>
+        all ordered
+      </Tag>
+      <Text span c="dimmed" className="tabular">
+        {g.$(spent)}
+      </Text>
+    </Group>
+  );
+}
+
 // What each column's total is made of. Duties only come from international shops.
 const PIECES = [
   ['subtotal', 'Parts'],
@@ -382,13 +399,7 @@ function Totals({ g }) {
         <Table.Th colSpan={3} className="blank" />
         {columns.map((v) => (
           <Table.Td key={v} className="num pad">
-            {result.shops[v] ? (
-              <span data-foot={v}>{g.$(result.shops[v].total)}</span>
-            ) : (
-              <Text span c="dimmed">
-                ·
-              </Text>
-            )}
+            {result.shops[v] ? <span data-foot={v}>{g.$(result.shops[v].total)}</span> : <AllOrdered g={g} shop={v} />}
           </Table.Td>
         ))}
         <Table.Td className="num pad all-total">

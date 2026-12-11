@@ -378,6 +378,10 @@ try {
   await until(() => project().orders.length === 3, 'a second order at the same shop');
   assert.deepEqual(project().orders[2].items, [lineOf('f9d1')], 'the second order takes the rest');
   await idle();
+  {
+    const amazonSpent = project().orders.filter((o) => o.shop === 'amazon').reduce((t, o) => t + o.total, 0);
+    assert.equal(await textOf('[data-foot-ordered=amazon]'), `all ordered$${amazonSpent.toFixed(2)}`, 'a column with everything ordered says so and shows what it cost');
+  }
 
   await click('[data-action=orders]');
   await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'the orders list shows every order');
