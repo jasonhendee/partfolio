@@ -3,7 +3,7 @@ import { IconArrowRight, IconPlus, IconTrash } from '@tabler/icons-react';
 import { Fragment } from 'react';
 import { allParts, plan, round, slug } from '../../lib/garage.mjs';
 import * as api from './api.js';
-import { money, plural, today } from './format.js';
+import { day, money, plural, today, when } from './format.js';
 import { loadAll } from './records.js';
 import { EditCell, Page, Problem, Stat, askConfirm, askForm, usePage } from './ui.jsx';
 
@@ -18,8 +18,6 @@ const COLUMNS = [
   ['modified', 'Modified', 'col-when'],
   ['menu', '', 'col-menu'],
 ];
-const day = (iso) => (iso ? new Date(`${iso}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
-const when = (iso) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
 export function ProjectsPage() {
@@ -111,7 +109,7 @@ export function ProjectsPage() {
             <Table.Td className="num pad">{r.shops}</Table.Td>
             <Table.Td className="pad nowrap">{day(r.added)}</Table.Td>
             <Table.Td className="pad nowrap" title={r.modified}>
-              {r.modified ? when(r.modified) : ''}
+              {when(r.modified)}
             </Table.Td>
             <Table.Td className="col-menu">
               <ActionIcon variant="subtle" color="gray" aria-label={`Delete ${r.name}`} title={`Delete ${r.name}`} onClick={() => remove(r)}>

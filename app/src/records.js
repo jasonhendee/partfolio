@@ -13,7 +13,11 @@ export const shopFields = (shop = {}) => [
   { name: 'name', label: 'Name', value: shop.name, required: true },
   { name: 'kind', label: 'Where it ships from', type: 'select', value: shop.international ? 'international' : 'domestic', options: [['domestic', 'Domestic (charges sales tax)'], ['international', 'International (duties and taxes per item)']] },
   { name: 'tax', label: 'Sales tax: home, a rate like 8%, or blank if unknown', value: taxText(shop.tax), showIf: (v) => v.kind !== 'international' },
+  { name: 'url', label: 'Website', type: 'url', placeholder: 'https://', value: shop.url },
 ];
+
+// Shops by name, as the Shops page and the shop pickers list them.
+export const byShopName = ([, a], [, b]) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 
 // Adds a shop from dialog values. Returns its id.
 export async function createShop(values) {
@@ -21,7 +25,8 @@ export async function createShop(values) {
   let id = slug(values.name) || 'shop';
   for (let n = 2; shops[id]; n++) id = `${slug(values.name)}-${n}`;
   const intl = values.kind === 'international';
-  const shop = { name: values.name.trim(), ...(intl ? { international: true } : { tax: parseTax(values.tax) }) };
+  const url = values.url?.trim();
+  const shop = { name: values.name.trim(), ...(url ? { url } : {}), ...(intl ? { international: true } : { tax: parseTax(values.tax) }) };
   await api.edit('shops', (all) => {
     all[id] = JSON.parse(JSON.stringify(shop));
   });

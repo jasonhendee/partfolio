@@ -178,6 +178,7 @@ try {
   await idle();
   await footerMatchesPlan('after an international price');
 
+  assert.match(await textOf('[data-subtitle]'), /^Added Nov 28, 2026 · Modified [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/, 'the project page shows when it was added and last changed');
   assert.equal(await js(`document.querySelector('thead tr').classList.contains('totals')`), true, 'the totals line sits above the column headers');
   await click('[data-action=toggle-totals]');
   await until(() => js(`document.querySelectorAll('tr.breakdown').length === 4`), 'totals open into a breakdown');
@@ -293,11 +294,11 @@ try {
   await idle();
 
   await click('[data-action=add-shop]');
-  await fill({ pick: '', name: 'Parts Barn', kind: 'international' });
+  await fill({ pick: '', name: 'Parts Barn', kind: 'international', url: 'https://example.com/parts-barn' });
   assert.equal(await js(`!!document.querySelector(${JSON.stringify(OPEN)}).elements.tax`), false, 'an international shop has no sales tax field');
   await submit();
   await until(() => project().shops.includes('parts-barn'), 'shop column added');
-  assert.deepEqual(JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))['parts-barn'], { name: 'Parts Barn', international: true }, 'new shop saved');
+  assert.deepEqual(JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))['parts-barn'], { name: 'Parts Barn', url: 'https://example.com/parts-barn', international: true }, 'new shop saved with its website');
   await idle();
   assert.equal(await js(`document.querySelectorAll('th.col-shop').length`), 4, 'grid shows the new shop column');
   assert.equal(await js(`document.querySelector('th[data-shop=parts-barn]').title`), 'international', 'the column says it is international');
@@ -323,6 +324,11 @@ try {
 
   await send('Page.navigate', { url: `http://localhost:${PORT}/#/shops` });
   await until(() => js(`document.querySelectorAll('tr[data-shop]').length === 6`), 'shops page lists every shop');
+  assert.deepEqual(
+    await js(`[...document.querySelectorAll('tr[data-shop]')].map((tr) => tr.dataset.shop)`),
+    ['amazon', 'maker-supply', 'overseas-parts', 'parts-barn', 'rockauto', 'valley-toyota'],
+    'shops are listed by name',
+  );
   await type('[aria-label="Valley Toyota tax"]', '8.5%');
   await press('Enter');
   await until(() => shopsFile()['valley-toyota'].tax === 0.085, 'shop tax edited');

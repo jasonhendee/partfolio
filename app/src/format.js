@@ -4,6 +4,8 @@ import { round } from '../../lib/garage.mjs';
 export const num = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const money = (n, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(n);
 export const pct = (r) => `${+(r * 100).toFixed(3)}%`;
+export const day = (date) => (date ? new Date(`${date}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+export const when = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 export const today = () => new Date().toLocaleDateString('en-CA');
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 

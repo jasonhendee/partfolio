@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { IconArchive, IconArchiveOff, IconChevronDown, IconChevronRight, IconPlus, IconTrash } from '@tabler/icons-react';
 import * as api from './api.js';
 import { parseTax, pct, taxText } from './format.js';
-import { createShop, loadAll, shopFields } from './records.js';
+import { byShopName, createShop, loadAll, shopFields } from './records.js';
 import { EditCell, Page, Problem, Stat, askConfirm, askForm, usePage } from './ui.jsx';
 
 const COLUMNS = [
@@ -77,7 +77,7 @@ export function ShopsPage() {
       }
     />
   );
-  const entries = Object.entries(shops);
+  const entries = Object.entries(shops).sort(byShopName);
   const active = entries.filter(([, v]) => !v.archived);
   const archived = entries.filter(([, v]) => v.archived);
   // Archived shops keep their prices and orders in old projects but leave the lists for new work.

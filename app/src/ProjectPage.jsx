@@ -7,8 +7,8 @@ import { useReducer, useState } from 'react';
 import { allParts, newId, orderedParts, plan, round } from '../../lib/garage.mjs';
 import * as api from './api.js';
 import { PriceForm } from './PriceForm.jsx';
-import { money, parseMoney, plural, taxLabel, today } from './format.js';
-import { createShop, shopFields } from './records.js';
+import { day, money, parseMoney, plural, taxLabel, today, when } from './format.js';
+import { byShopName, createShop, shopFields } from './records.js';
 import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, usePage } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
@@ -16,9 +16,10 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 async function loadProject(groupId, projectId) {
   const path = `projects/${groupId}/${projectId}`;
-  const [garage, shops, project, group] = await Promise.all([api.load('garage'), api.load('shops'), api.load(path), api.load(`groups/${groupId}`)]);
+  const [garage, shops, project, group, list] = await Promise.all([api.load('garage'), api.load('shops'), api.load(path), api.load(`groups/${groupId}`), api.load('list')]);
   if (!project) throw new Error('This project does not exist.');
-  return { garage, shops, project, group };
+  const modified = list.find((g) => g.id === groupId)?.projects.find((p) => p.id === projectId)?.modified;
+  return { garage, shops, project, group, modified };
 }
 
 // What each part has cost so far, from every order it is in.
@@ -36,7 +37,7 @@ export function ProjectPage({ groupId, projectId }) {
   const phone = useMediaQuery('(max-width: 720px)');
   if (!data) return <Problem error={error} />;
 
-  const { garage, shops, project, group } = data;
+  const { garage, shops, project, group, modified } = data;
   const result = plan(garage, shops, project);
   const g = {
     garage,
@@ -55,7 +56,7 @@ export function ProjectPage({ groupId, projectId }) {
   const { columns } = g;
 
   const addShop = async () => {
-    const others = Object.entries(shops).filter(([id, v]) => !v.archived && !project.shops.includes(id));
+    const others = Object.entries(shops).filter(([id, v]) => !v.archived && !project.shops.includes(id)).sort(byShopName);
     const values = await askForm({
       title: 'Add a shop column',
       submit: 'Add',
@@ -112,6 +113,7 @@ export function ProjectPage({ groupId, projectId }) {
         </Anchor>
       }
       title={project.name}
+      subtitle={[project.added && `Added ${day(project.added)}`, modified && `Modified ${when(modified)}`].filter(Boolean).join(' · ')}
       stats={[<Stat key="r" label="Remaining" value={$(result.remaining)} main data-remaining />, <Stat key="s" label="Spent" value={$(result.spent)} data-spent />]}
       tools={[
         <Button key="shop" variant="default" leftSection={<IconPlus size={16} />} onClick={addShop} data-action="add-shop">

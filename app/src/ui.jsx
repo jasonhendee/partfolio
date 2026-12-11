@@ -119,7 +119,7 @@ export const askConfirm = (title, message, confirm) =>
   );
 
 // The layout every page shares: title and stats, a toolbar, then one table filling the window.
-export function Page({ crumb, title, stats, tools, after, children }) {
+export function Page({ crumb, title, subtitle, stats, tools, after, children }) {
   return (
     <Stack gap="sm" className="page">
       <Group justify="space-between" align="flex-end" gap="sm" className="page-head">
@@ -128,6 +128,11 @@ export function Page({ crumb, title, stats, tools, after, children }) {
           <Title order={1} size="h3">
             {title}
           </Title>
+          {subtitle ? (
+            <Text size="xs" c="dimmed" data-subtitle>
+              {subtitle}
+            </Text>
+          ) : null}
         </div>
         <Group gap="xs" wrap="nowrap" className="stats">
           {stats}
