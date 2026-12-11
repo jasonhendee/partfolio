@@ -1,13 +1,14 @@
 // The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
 import { ActionIcon, Alert, Anchor, Badge, Button, Collapse, Drawer, Group, List, Menu, Popover, Table, Text, UnstyledButton } from '@mantine/core';
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
-import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconDots, IconGripVertical, IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconDots, IconGripVertical, IconPackage, IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { useReducer, useState } from 'react';
 import { allParts, newId, orderedParts, plan, round } from '../../lib/garage.mjs';
 import * as api from './api.js';
+import { OrdersDrawer, openOrderForm, orderableParts } from './Orders.jsx';
 import { PriceForm } from './PriceForm.jsx';
-import { day, money, parseMoney, plural, taxLabel, today, when } from './format.js';
+import { day, money, parseMoney, plural, taxLabel, when } from './format.js';
 import { byShopName, createShop, shopFields } from './records.js';
 import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, usePage } from './ui.jsx';
 
@@ -33,6 +34,7 @@ export function ProjectPage({ groupId, projectId }) {
   const path = `projects/${groupId}/${projectId}`;
   const { data, error, act } = usePage(() => loadProject(groupId, projectId));
   const [editing, setEditing] = useState(null);
+  const [ordersOpen, setOrdersOpen] = useState(false);
   const [, redraw] = useReducer((n) => n + 1, 0);
   const phone = useMediaQuery('(max-width: 720px)');
   if (!data) return <Problem error={error} />;
@@ -52,6 +54,7 @@ export function ProjectPage({ groupId, projectId }) {
     columns: project.shops.filter((v) => shops[v]),
     edit: (change) => act(() => api.edit(path, change)),
     $: (n) => money(n, garage.currency),
+    showOrders: () => setOrdersOpen(true),
   };
   const { columns } = g;
 
@@ -121,6 +124,9 @@ export function ProjectPage({ groupId, projectId }) {
         </Button>,
         <Button key="section" variant="default" leftSection={<IconPlus size={16} />} onClick={addSection} data-action="add-section">
           Section
+        </Button>,
+        <Button key="orders" variant="default" leftSection={<IconPackage size={16} />} onClick={() => setOrdersOpen(true)} data-action="orders">
+          Orders ({project.orders?.length ?? 0})
         </Button>,
         <Legend key="legend" />,
       ]}
@@ -196,6 +202,7 @@ export function ProjectPage({ groupId, projectId }) {
           ))}
         </DragDropContext>
       </Table>
+      <OrdersDrawer g={g} opened={ordersOpen} onClose={() => setOrdersOpen(false)} />
       <Drawer
         opened={Boolean(editingPart) && phone}
         onClose={() => setEditing(null)}
@@ -281,13 +288,13 @@ function ShopHead({ g, shop }) {
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Label>{taxLabel(v, g.garage)}</Menu.Label>
-          {result.shops[shop] && <Menu.Item onClick={() => recordOrder(g, shop)}>Record order…</Menu.Item>}
+          {orderableParts(project, shop).length > 0 && <Menu.Item onClick={() => openOrderForm(g, shop)}>Record order…</Menu.Item>}
           {v.url && (
             <Menu.Item component="a" href={v.url} target="_blank" rel="noreferrer" rightSection={<IconExternalLink size={14} />}>
               Open website
             </Menu.Item>
           )}
-          {(result.shops[shop] || v.url) && <Menu.Divider />}
+          {(orderableParts(project, shop).length > 0 || v.url) && <Menu.Divider />}
           <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={removeShop}>
             Remove from project
           </Menu.Item>
@@ -295,44 +302,6 @@ function ShopHead({ g, shop }) {
       </Menu>
     </Table.Th>
   );
-}
-
-// Records the rows whose best price is at this shop as one order, with the plan's amounts as a
-// starting point for what the checkout really charged.
-async function recordOrder(g, shop) {
-  const t = g.result.shops[shop];
-  const values = await askForm({
-    title: `Record an order at ${g.shops[shop].name}`,
-    submit: 'Record order',
-    fields: [
-      { name: 'order', label: 'Order number' },
-      { name: 'date', label: 'Date', type: 'date', value: today(), required: true },
-      { name: 'shipping', label: 'Shipping', value: t.shipping, money: true },
-      { name: 'tax', label: 'Tax', value: t.tax, money: true },
-      { name: 'fees', label: 'Fees and duties', value: t.fees, money: true },
-      { name: 'total', label: 'Total charged', value: t.total, money: true },
-    ],
-    derive: (name, v) => (name === 'total' ? v : { ...v, total: String(round(['shipping', 'tax', 'fees'].reduce((s, k) => s + (Number(v[k]) || 0), t.subtotal))) }),
-  });
-  if (!values) return;
-  await g.edit((p) => {
-    p.orders ??= [];
-    const order = {
-      id: newId(p.orders.map((o) => o.id)),
-      shop,
-      date: values.date,
-      order: values.order.trim() || undefined,
-      items: t.parts.map((id) => {
-        const part = findPart(p, id);
-        return { part: id, qty: part.qty, price: part.prices[shop].price };
-      }),
-      shipping: parseMoney(values.shipping) ?? 0,
-      tax: parseMoney(values.tax) ?? 0,
-      fees: parseMoney(values.fees) ?? 0,
-      total: parseMoney(values.total) ?? 0,
-    };
-    p.orders.push(JSON.parse(JSON.stringify(order)));
-  });
 }
 
 // What each column's total is made of. Duties only come from international shops.
@@ -551,7 +520,12 @@ function PriceCell({ g, part, shop }) {
 function BestCell({ g, part }) {
   const best = g.result.best[part.id];
   let content = null;
-  if (g.ordered.has(part.id)) content = <Tag color="blue">ordered</Tag>;
+  if (g.ordered.has(part.id))
+    content = (
+      <Tag color="blue" component="button" onClick={g.showOrders} style={{ cursor: 'pointer' }} title="See the order">
+        ordered
+      </Tag>
+    );
   else if (g.result.unpriced.includes(part.id)) content = <Tag color="orange">no price</Tag>;
   else if (best)
     content = (

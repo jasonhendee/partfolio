@@ -18,7 +18,7 @@ The first start downloads what Garage needs, which takes a minute. Garage then o
 2. On **Projects**, click **+ Project**, name it, such as "Front brakes", and say what it is for, such as your truck. Projects for the same truck are listed together.
 3. In the project, add shop columns and sections. Type parts into the last row of a section. Click a price cell to enter a price and a link. For an international shop, copy the duties and taxes its checkout shows for that line.
 4. The cheapest shop for each part is highlighted green, and the **Best** column shows what that part costs there. The totals at the top of each shop column are what that shop's order should cost. Click **Totals** to see the parts, tax, duties and shipping in each, and type the shipping you expect from each shop into its Shipping row.
-5. When you buy, open the **...** menu on that shop's column and choose **Record order**.
+5. When you buy, open the **...** menu on that shop's column and choose **Record order**. Tick the parts in that order; a shop can have several orders. Add tracking numbers and Garage links each to its carrier. The **Orders** button lists every order, where you can edit or delete one.
 
 Set a part's quantity to 0 to keep it in the list without buying it, such as a kit you might buy instead.
 

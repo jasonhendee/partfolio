@@ -305,21 +305,67 @@ try {
   assert.equal(await js(`[...document.querySelectorAll('tr.heads th')].every((th) => th.getBoundingClientRect().height < 40)`), true, 'column headers are one line high');
 
   const amazon = planJson().shops.amazon;
+  const parts = Object.fromEntries(project().sections.flatMap((s) => s.parts).map((p) => [p.id, p]));
+  const lineOf = (id) => ({ part: id, qty: parts[id].qty, price: parts[id].prices.amazon.price });
+  const cents = (n) => Math.round(n * 100) / 100;
+  const firstIds = amazon.parts.filter((id) => id !== 'f9d1');
   await shopAction('amazon', 'Record order…');
-  await fill({ order: 'A-1' });
+  await until(() => js(`!!document.querySelector('[data-order-form] input[value=f9d1]')`), 'the order form lists the parts to tick');
+  assert.deepEqual(
+    await js(`[...document.querySelectorAll('[data-order-form] input[name=part]')].filter((c) => c.checked).map((c) => c.value).sort()`),
+    [...amazon.parts].sort(),
+    'the parts whose best is that shop start ticked',
+  );
+  await click('[data-order-form] input[value=f9d1]');
+  await fill({ order: 'A-1', tracking: '1z999aa10123456784 1234567890' });
+  await until(() => js(`document.querySelectorAll('[data-order-form] [data-tracking] a').length === 2`), 'tracking numbers become links as they are typed');
   await submit();
   await until(() => project().orders.length === 2, 'order recorded');
-  const order = project().orders[1];
-  const parts = Object.fromEntries(project().sections.flatMap((s) => s.parts).map((p) => [p.id, p]));
-  assert.deepEqual(
-    { ...order, id: 'x' },
-    { id: 'x', shop: 'amazon', date: new Date().toLocaleDateString('en-CA'), order: 'A-1', items: amazon.parts.map((id) => ({ part: id, qty: parts[id].qty, price: parts[id].prices.amazon.price })), shipping: amazon.shipping, tax: amazon.tax, fees: amazon.fees, total: amazon.total },
-    'order recorded from the rows whose best is that shop',
-  );
+  {
+    const items = firstIds.map(lineOf);
+    const subtotal = cents(items.reduce((s, l) => s + l.qty * l.price, 0));
+    const tax = cents(subtotal * 0.09);
+    assert.deepEqual(
+      { ...project().orders[1], id: 'x' },
+      { id: 'x', shop: 'amazon', date: new Date().toLocaleDateString('en-CA'), order: 'A-1', tracking: '1z999aa10123456784 1234567890', items, shipping: 6.5, tax, fees: 0, total: cents(subtotal + 6.5 + tax) },
+      'an order holds only the ticked parts, with tax worked out for them',
+    );
+  }
   await idle();
-  const finalPlan = await footerMatchesPlan('after recording an order');
+  assert.equal(planJson().best.f9d1?.shop, 'amazon', 'an unticked part stays on the buy list');
+  await shopAction('amazon', 'Record order…');
+  await until(() => js(`!!document.querySelector('[data-order-form]')`), 'a second order form opens');
+  await fill({ order: 'A-2' });
+  await submit();
+  await until(() => project().orders.length === 3, 'a second order at the same shop');
+  assert.deepEqual(project().orders[2].items, [lineOf('f9d1')], 'the second order takes the rest');
+  await idle();
+
+  await click('[data-action=orders]');
+  await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'the orders list shows every order');
+  const first = project().orders[1].id;
+  assert.deepEqual(
+    await js(`[...document.querySelectorAll('[data-order="${first}"] [data-tracking] a')].map((a) => [a.textContent, a.href])`),
+    [
+      ['UPS 1Z999AA10123456784', 'https://www.ups.com/track?tracknum=1Z999AA10123456784'],
+      ['DHL 1234567890', 'https://www.dhl.com/us-en/home/tracking/tracking-express.html?submit=1&tracking-id=1234567890'],
+    ],
+    'tracking numbers link to their carriers',
+  );
+  await click(`[data-order="${first}"] [aria-label="Edit order"]`);
+  await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'A-1'`), 'an order opens for editing');
+  await fill({ order: 'A-1b', total: '99.99' });
+  await submit();
+  await until(() => project().orders[1].order === 'A-1b', 'an edited order is saved');
+  assert.equal(project().orders[1].total, 99.99, 'the edited total is kept');
+  assert.equal(project().orders[1].id, first, 'editing keeps the same order');
+  await idle();
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await idle();
+  const finalPlan = await footerMatchesPlan('after recording orders');
   assert.equal(finalPlan.shops.amazon, undefined, 'ordered parts leave the plan');
-  assert.equal(finalPlan.spent, Math.round((19.26 + amazon.total) * 100) / 100, 'the order counts as spent');
+  assert.equal(finalPlan.spent, cents(project().orders.reduce((s, o) => s + o.total, 0)), 'orders count as spent');
 
 
   await send('Page.navigate', { url: `http://localhost:${PORT}/#/shops` });

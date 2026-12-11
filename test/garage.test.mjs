@@ -4,7 +4,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check, plan } from '../lib/garage.mjs';
+import { check, orderEstimate, plan } from '../lib/garage.mjs';
+import { trackingLinks } from '../lib/tracking.mjs';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
 
 const garage = { currency: 'USD', homeTaxRate: 0.1 };
@@ -130,4 +131,20 @@ test('validate prints each problem and exits 1 on errors', () => {
   rmSync(dir, { recursive: true });
   assert.equal(r.status, 1);
   assert.equal(r.stdout, 'Error: shops.json a.tax: must be "home" or a number from 0 to 1\n1 error(s).\n');
+});
+
+test('tracking numbers link to the carrier their format belongs to', () => {
+  assert.deepEqual(
+    trackingLinks(' 1z999aa10123456784, 9400111899223197428490;EA123456789JP  RR123456789US 123456789012 1234567890 ABC-123 ').map((l) => `${l.carrier} ${l.number}`),
+    ['UPS 1Z999AA10123456784', 'USPS 9400111899223197428490', 'Japan Post EA123456789JP', 'USPS RR123456789US', 'FedEx 123456789012', 'DHL 1234567890', 'Track ABC-123'],
+  );
+  assert.equal(trackingLinks('ABC 123')[0].url, 'https://parcelsapp.com/en/tracking/ABC');
+  assert.deepEqual(trackingLinks(''), []);
+});
+
+test('an order estimate counts sales tax at a domestic shop and duties and taxes at an international one', () => {
+  const shops = { home: { name: 'Home', tax: 'home' }, japan: { name: 'Japan', international: true } };
+  const parts = [part('a', { home: { price: 10 }, japan: { price: 8, duties: 1, taxes: 0.5 } }, { qty: 3 }), part('b', { home: { price: 5 }, japan: { price: 4 } })];
+  assert.deepEqual(orderEstimate(garage, shops, 'home', parts), { subtotal: 35, tax: 3.5, fees: 0 });
+  assert.deepEqual(orderEstimate(garage, shops, 'japan', parts), { subtotal: 28, tax: 1.5, fees: 3 });
 });

@@ -59,7 +59,7 @@ A shop is domestic unless `international` is `true`. `archived: true` hides a sh
                     "overseas-parts": { "price": 61.0, "duties": 3.2, "taxes": 3.3 } } }
     ]}
   ],
-  "orders": [ { "id": "o1", "shop": "rockauto", "date": "2026-12-10", "order": "W-1001",
+  "orders": [ { "id": "o1", "shop": "rockauto", "date": "2026-12-10", "order": "W-1001", "tracking": "1Z999AA10123456784",
                 "items": [ { "part": "k3f9", "qty": 2, "price": 87.32 } ],
                 "shipping": 9.95, "tax": 15.89, "fees": 0, "total": 200.48 } ]
 }
@@ -77,7 +77,7 @@ The plan is simple on purpose:
 - Landed unit cost: domestic is `price * (1 + rate)`. International is `price + duties + taxes`.
 - Best for a row: the shop with the lowest landed unit cost, times `qty`. A tie goes to the first shop in `shops`. Rows with `qty` 0, no price, or already ordered get no best.
 - A shop's total: its best amounts plus the project's `shipping` for that shop when it has any. Sales tax never applies to shipping. Remaining is the sum of shop totals.
-- `orders`: placed orders. A part in any order counts as ordered and leaves remaining. Spent is the sum of order totals.
+- `orders`: placed orders. A part in any order counts as ordered and leaves remaining. Spent is the sum of order totals. A shop can have any number of orders, each with the parts it covered. `tracking` holds one or more tracking numbers separated by spaces; the app links each to its carrier (`lib/tracking.mjs`).
 
 ## Journal
 

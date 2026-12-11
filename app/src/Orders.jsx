@@ -1,0 +1,208 @@
+// Orders: recording or editing one order and the parts it covers, and the list of a project's orders
+// with links to track each shipment.
+import { ActionIcon, Anchor, Button, Checkbox, Drawer, Group, Paper, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { modals } from '@mantine/modals';
+import { IconPencil, IconTrash, IconTruckDelivery } from '@tabler/icons-react';
+import { useState } from 'react';
+import { allParts, newId, orderEstimate, orderedParts, round } from '../../lib/garage.mjs';
+import { trackingLinks } from '../../lib/tracking.mjs';
+import { day, parseMoney, today } from './format.js';
+import { askConfirm, notify } from './ui.jsx';
+
+// Parts that can go in an order at this shop: priced there and not in another order.
+export function orderableParts(project, shop, order) {
+  const ordered = orderedParts(project);
+  const inOrder = new Set(order?.items.map((i) => i.part));
+  return allParts(project).filter((p) => inOrder.has(p.id) || (p.qty > 0 && p.prices?.[shop] && !ordered.has(p.id)));
+}
+
+let seq = 0;
+export function openOrderForm(g, shop, order) {
+  const modalId = `order-${++seq}`;
+  modals.open({
+    modalId,
+    size: 'lg',
+    title: `${order ? 'Order' : 'Record an order'} at ${g.shops[shop].name}`,
+    children: <OrderForm g={g} shop={shop} order={order} close={() => modals.close(modalId)} />,
+  });
+}
+
+const AMOUNTS = [
+  ['shipping', 'Shipping'],
+  ['tax', 'Tax'],
+  ['fees', 'Duties and fees'],
+];
+
+function OrderForm({ g, shop, order, close }) {
+  const candidates = orderableParts(g.project, shop, order);
+  const [picked, setPicked] = useState(() => (order ? order.items.map((i) => i.part) : (g.result.shops[shop]?.parts ?? [])));
+  // A field the owner has not typed in follows the parts picked; null means "work it out".
+  const [v, setV] = useState(() =>
+    order
+      ? { order: order.order ?? '', date: order.date, tracking: order.tracking ?? '', shipping: String(order.shipping ?? 0), tax: String(order.tax ?? 0), fees: String(order.fees ?? 0), total: String(order.total ?? 0) }
+      : { order: '', date: today(), tracking: '', shipping: String(g.project.shipping?.[shop] ?? 0), tax: null, fees: null, total: null },
+  );
+  const lines = picked.map((id) => order?.items.find((i) => i.part === id) ?? (({ qty, prices }) => ({ part: id, qty, price: prices[shop].price }))(candidates.find((p) => p.id === id)));
+  const subtotal = round(lines.reduce((s, l) => s + l.qty * l.price, 0));
+  const estimate = orderEstimate(g.garage, g.shops, shop, candidates.filter((p) => picked.includes(p.id)));
+  const shown = { ...v, tax: v.tax ?? String(estimate.tax), fees: v.fees ?? String(estimate.fees) };
+  const amount = (key) => Number(String(shown[key]).replace(/[$,]/g, '')) || 0;
+  shown.total = v.total ?? String(round(subtotal + amount('shipping') + amount('tax') + amount('fees')));
+  const field = (name, label, props) => <TextInput name={name} label={label} value={shown[name]} onChange={(e) => setV({ ...v, [name]: e.currentTarget.value })} {...props} />;
+
+  const save = async (e) => {
+    e.preventDefault();
+    if (!lines.length) return notify('Tick at least one part for this order.');
+    const ok = await g.edit((p) => {
+      p.orders ??= [];
+      const next = {
+        id: order?.id ?? newId(p.orders.map((o) => o.id)),
+        shop,
+        date: shown.date,
+        order: shown.order.trim() || undefined,
+        tracking: shown.tracking.trim() || undefined,
+        items: lines,
+        shipping: parseMoney(shown.shipping) ?? 0,
+        tax: parseMoney(shown.tax) ?? 0,
+        fees: parseMoney(shown.fees) ?? 0,
+        total: parseMoney(shown.total) ?? 0,
+      };
+      const clean = JSON.parse(JSON.stringify(next));
+      const at = p.orders.findIndex((o) => o.id === next.id);
+      if (at >= 0) p.orders[at] = clean;
+      else p.orders.push(clean);
+    });
+    if (ok) close();
+  };
+
+  return (
+    <form onSubmit={save} data-order-form>
+      <Stack gap="sm">
+        <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
+          {field('order', 'Order number', { 'data-autofocus': true })}
+          {field('date', 'Date', { type: 'date', required: true })}
+        </SimpleGrid>
+        {field('tracking', 'Tracking numbers', { placeholder: 'One or more, separated by spaces', description: <TrackingLinks text={shown.tracking} /> })}
+        <Checkbox.Group label="Parts in this order" value={picked} onChange={setPicked}>
+          <Stack gap={6} mt={6}>
+            {candidates.length ? null : <Text size="sm" c="dimmed">No parts are priced at this shop and still to order.</Text>}
+            {candidates.map((p) => {
+              const line = order?.items.find((i) => i.part === p.id) ?? { qty: p.qty, price: p.prices[shop].price };
+              return (
+                <Checkbox
+                  key={p.id}
+                  value={p.id}
+                  name="part"
+                  label={
+                    <Group gap="xs" wrap="nowrap">
+                      <span>{p.name}</span>
+                      <Text span size="xs" c="dimmed">
+                        {line.qty} × {g.$(line.price)}
+                      </Text>
+                    </Group>
+                  }
+                />
+              );
+            })}
+          </Stack>
+        </Checkbox.Group>
+        <SimpleGrid cols={{ base: 2, xs: 4 }} spacing="sm">
+          {AMOUNTS.map(([key, label]) => field(key, label, { key, inputMode: 'decimal' }))}
+          {field('total', 'Total charged', { inputMode: 'decimal' })}
+        </SimpleGrid>
+        <Text size="xs" c="dimmed">
+          Items come to {g.$(subtotal)}. Tax, duties and the total follow the parts you tick until you type your own.
+        </Text>
+        <Group justify="flex-end" gap="xs">
+          <Button variant="default" onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" data-submit>
+            {order ? 'Save order' : 'Record order'}
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  );
+}
+
+export function TrackingLinks({ text }) {
+  const links = trackingLinks(text);
+  if (!links.length) return null;
+  return (
+    <Group gap="sm" component="span" data-tracking>
+      {links.map((l) => (
+        <Anchor key={l.number} href={l.url} target="_blank" rel="noreferrer" size="xs" onClick={(e) => e.stopPropagation()}>
+          <Group gap={4} component="span" wrap="nowrap">
+            <IconTruckDelivery size={14} />
+            {l.carrier} {l.number}
+          </Group>
+        </Anchor>
+      ))}
+    </Group>
+  );
+}
+
+// Every order in the project, newest first.
+export function OrdersDrawer({ g, opened, onClose }) {
+  const orders = [...(g.project.orders ?? [])].sort((a, b) => b.date.localeCompare(a.date));
+  const names = Object.fromEntries(allParts(g.project).map((p) => [p.id, p.name]));
+  const remove = async (o) => {
+    if (await askConfirm('Delete order', `Delete this ${g.shops[o.shop]?.name ?? o.shop} order? Its parts go back to the buy list.`, 'Delete')) g.edit((p) => void (p.orders = p.orders.filter((x) => x.id !== o.id)));
+  };
+  return (
+    <Drawer opened={opened} onClose={onClose} position="right" size="md" title={`Orders (${orders.length})`}>
+      <Stack gap="sm" data-orders>
+        {orders.length ? null : (
+          <Text size="sm" c="dimmed">
+            No orders yet. Record one from a shop column's ⋯ menu.
+          </Text>
+        )}
+        {orders.map((o) => (
+          <Paper key={o.id} withBorder radius="md" p="sm" data-order={o.id}>
+            <Group justify="space-between" wrap="nowrap" align="flex-start">
+              <div>
+                <Text fw={600} size="sm">
+                  {g.shops[o.shop]?.name ?? o.shop}
+                </Text>
+                <Text size="xs" c="dimmed">
+                  {day(o.date)}
+                  {o.order ? ` · #${o.order}` : ''}
+                </Text>
+              </div>
+              <Group gap={0} wrap="nowrap">
+                <ActionIcon variant="subtle" color="gray" aria-label="Edit order" title="Edit order" onClick={() => openOrderForm(g, o.shop, o)}>
+                  <IconPencil size={16} />
+                </ActionIcon>
+                <ActionIcon variant="subtle" color="gray" aria-label="Delete order" title="Delete order" onClick={() => remove(o)}>
+                  <IconTrash size={16} />
+                </ActionIcon>
+              </Group>
+            </Group>
+            <TrackingLinks text={o.tracking} />
+            <Stack gap={2} mt="xs">
+              {o.items.map((i) => (
+                <Group key={i.part} justify="space-between" wrap="nowrap" gap="sm">
+                  <Text size="sm" truncate>
+                    {names[i.part] ?? i.part}
+                  </Text>
+                  <Text size="xs" c="dimmed" className="nowrap">
+                    {i.qty} × {g.$(i.price)}
+                  </Text>
+                </Group>
+              ))}
+            </Stack>
+            <Group justify="space-between" mt="xs" gap="xs">
+              <Text size="xs" c="dimmed">
+                Shipping {g.$(o.shipping ?? 0)} · Tax {g.$(o.tax ?? 0)} · Duties {g.$(o.fees ?? 0)}
+              </Text>
+              <Text size="sm" fw={600}>
+                {g.$(o.total ?? 0)}
+              </Text>
+            </Group>
+          </Paper>
+        ))}
+      </Stack>
+    </Drawer>
+  );
+}
