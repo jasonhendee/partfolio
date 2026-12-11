@@ -497,10 +497,16 @@ function PriceCell({ g, part, shop }) {
             data-col={`v:${shop}`}
             data-key={`${part.id}:v:${shop}`}
             aria-label={`${g.shops[shop].name} price of ${part.name}`}
+            title={price?.pack ? `${g.$(price.price)} for a set of ${price.pack}` : undefined}
             onClick={() => g.setEditing(open ? null : { part: part.id, shop })}
           >
             {price ? g.$(price.price) : ''}
             {extra ? <small className="extra">+{g.$(extra)}</small> : null}
+            {price?.pack ? (
+              <small className="extra" data-pack>
+                /{price.pack}
+              </small>
+            ) : null}
           </UnstyledButton>
         </Popover.Target>
         <Popover.Dropdown>

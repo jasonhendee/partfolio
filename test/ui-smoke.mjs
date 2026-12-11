@@ -168,8 +168,19 @@ try {
 
   assert.equal(await textOf('[data-key="t5r3:v:amazon"]'), '$20.00', 'prices show the currency symbol');
 
+  await openPrice('u6b2:v:amazon');
+  await fill({ price: '12', pack: '2' });
+  assert.equal(await textOf('[data-pack-note]'), '2 needed means buying 1 set.', 'the price form says how many sets the row needs');
+  await submit();
+  await until(() => part('u6b2').prices.amazon?.pack === 2, 'a set price is saved');
+  assert.deepEqual(part('u6b2').prices.amazon, { price: 12, pack: 2 }, 'the set size is stored with the price');
+  assert.deepEqual(planJson().best.u6b2, { shop: 'amazon', unit: 6.54, amount: 13.08 }, 'a pair for $12 beats two singles');
+  await idle();
+  assert.equal(await textOf('[data-key="u6b2:v:amazon"]'), '$12.00/2', 'the cell shows the set size');
+  await footerMatchesPlan('after a set price');
+
   await openPrice('l8m4:v:overseas-parts');
-  assert.deepEqual(await js(`[...document.querySelectorAll('.mantine-Popover-dropdown label')].map((l) => l.textContent)`), ['Unit price', 'Duties for all 2', 'Taxes for all 2', 'Link'], 'international price form asks for duties and taxes for the row');
+  assert.deepEqual(await js(`[...document.querySelectorAll('.mantine-Popover-dropdown label')].map((l) => l.textContent)`), ['Unit price', 'Sold as a set of', 'Duties for all 2', 'Taxes for all 2', 'Link'], 'international price form asks for duties and taxes for the row');
   await fill({ price: '20', duties: '2.2', taxes: '2' });
   await submit();
   await until(() => part('l8m4').prices['overseas-parts']?.price === 20, 'international price saved');

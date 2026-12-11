@@ -70,14 +70,15 @@ A shop is domestic unless `international` is `true`. `archived: true` hides a sh
 - `shipping[shop]`: the shipping the owner expects to pay that shop for this project's order. It is typed into the Shipping row of the totals breakdown.
 - Part `id`: a short random base36 id, unique in the project. `name` is the Description column and `nameCode` the Part Name Code column, free text such as `48510(RH)/48520(LH)`. `expected` is an optional date the part should arrive or be available.
 - `qty` is a whole number. 0 means not buying: the row stays visible as an alternative, such as a kit versus separate parts, and gets no best price.
-- `prices[shop]`: the current unit price before tax, with no history, and `url` for the listing. At an international shop, `duties` and `taxes` are per unit. The app takes them as the shop's checkout shows them for the row's quantity and divides.
+- `prices[shop]`: the current price of one listing before tax, with no history, and `url` for the listing. A listing is one unit unless `pack` (a whole number of 2 or more) says the shop sells a set, such as a pair of shocks for one price. The row then needs `ceil(qty / pack)` listings. At an international shop, `duties` and `taxes` are per listing. The app takes them as the shop's checkout shows them for the row and divides by the number of listings.
 
 The plan is simple on purpose:
 
-- Landed unit cost: domestic is `price * (1 + rate)`. International is `price + duties + taxes`.
-- Best for a row: the shop with the lowest landed unit cost, times `qty`. A tie goes to the first shop in `shops`. Rows with `qty` 0, no price, or already ordered get no best.
+- Landed listing cost: domestic is `price * (1 + rate)`. International is `price + duties + taxes`.
+- A row's cost at a shop: landed listing cost times the listings the row needs (`qty`, or `ceil(qty / pack)` for a set).
+- Best for a row: the shop with the lowest row cost. A tie goes to the first shop in `shops`. Rows with `qty` 0, no price, or already ordered get no best.
 - A shop's total: its best amounts plus the project's `shipping` for that shop when it has any. Sales tax never applies to shipping. Remaining is the sum of shop totals.
-- `orders`: placed orders. A part in any order counts as ordered and leaves remaining. Spent is the sum of order totals. A shop can have any number of orders, each with the parts it covered. `tracking` holds one or more tracking numbers separated by spaces; the app links each to its carrier (`lib/tracking.mjs`).
+- `orders`: placed orders. An order item's `qty` counts listings and `price` is per listing; an item bought as a set carries the same `pack`. A part in any order counts as ordered and leaves remaining. Spent is the sum of order totals. A shop can have any number of orders, each with the parts it covered. `tracking` holds one or more tracking numbers separated by spaces; the app links each to its carrier (`lib/tracking.mjs`).
 
 ## Journal
 

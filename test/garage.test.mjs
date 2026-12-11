@@ -169,3 +169,20 @@ test('the server says when its own code changed since it started', async () => {
     rmSync(root, { recursive: true });
   }
 });
+
+test('a shop selling a set is compared by what the row needs in whole sets', () => {
+  const shops = { pair: { name: 'Pair', tax: 0 }, each: { name: 'Each', tax: 0 }, japan: { name: 'Japan', international: true } };
+  const shocks = (qty) => [part('s', { pair: { price: 300, pack: 2 }, each: { price: 160 }, japan: { price: 280, pack: 2, duties: 10, taxes: 20 } }, { qty })];
+  const two = plan(garage, shops, project(['pair', 'each', 'japan'], shocks(2)));
+  assert.deepEqual(two.best.s, { shop: 'pair', unit: 150, amount: 300 });
+  assert.deepEqual(totals(two), ['pair 300+0+0+0=300']);
+  const three = plan(garage, shops, project(['pair', 'each', 'japan'], shocks(3)));
+  assert.deepEqual(three.best.s, { shop: 'each', unit: 160, amount: 480 }, 'three shocks need two pairs, so singles win');
+  const japan = plan(garage, shops, project(['japan', 'each'], shocks(4)));
+  assert.deepEqual(totals(japan), ['japan 560+40+20+0=620'], 'duties and taxes count once per set');
+  assert.deepEqual(orderEstimate(garage, shops, 'japan', shocks(4)), { subtotal: 560, tax: 40, fees: 20 });
+  assert.deepEqual(
+    check('project', project(['pair'], [part('x', { pair: { price: 5, pack: 1 } })]), { shops }).map((i) => `${i.field}: ${i.message}`),
+    ['sections[0].parts[0].prices.pair.pack: must be a whole number of 2 or more'],
+  );
+});

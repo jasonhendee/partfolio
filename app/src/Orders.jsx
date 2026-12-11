@@ -4,7 +4,7 @@ import { ActionIcon, Anchor, Button, Checkbox, Drawer, Group, Paper, SimpleGrid,
 import { modals } from '@mantine/modals';
 import { IconPencil, IconTrash, IconTruckDelivery } from '@tabler/icons-react';
 import { useState } from 'react';
-import { allParts, newId, orderEstimate, orderedParts, round } from '../../lib/garage.mjs';
+import { allParts, listings, newId, orderEstimate, orderedParts, round } from '../../lib/garage.mjs';
 import { trackingLinks } from '../../lib/tracking.mjs';
 import { day, parseMoney, today } from './format.js';
 import { askConfirm, notify } from './ui.jsx';
@@ -15,6 +15,19 @@ export function orderableParts(project, shop, order) {
   const inOrder = new Set(order?.items.map((i) => i.part));
   return allParts(project).filter((p) => inOrder.has(p.id) || (p.qty > 0 && p.prices?.[shop] && !ordered.has(p.id)));
 }
+
+// One order line from a part's current price there: listings bought, and a set's size when it is one.
+const newLine = (part, shop) => {
+  const price = part.prices[shop];
+  return { part: part.id, qty: listings(part.qty, price), price: price.price, ...(price.pack ? { pack: price.pack } : {}) };
+};
+
+const LineText = ({ line, g }) => (
+  <>
+    {line.qty} × {line.pack ? `set of ${line.pack} at ` : ''}
+    {g.$(line.price)}
+  </>
+);
 
 let seq = 0;
 export function openOrderForm(g, shop, order) {
@@ -44,7 +57,7 @@ function OrderForm({ g, shop, order, close }) {
       ? { order: order.order ?? '', date: order.date, tracking: order.tracking ?? '', shipping: String(order.shipping ?? 0), tax: String(order.tax ?? 0), fees: String(order.fees ?? 0), total: String(order.total ?? 0) }
       : { order: '', date: today(), tracking: '', shipping: String(g.project.shipping?.[shop] ?? 0), tax: null, fees: null, total: null },
   );
-  const lines = picked.map((id) => order?.items.find((i) => i.part === id) ?? (({ qty, prices }) => ({ part: id, qty, price: prices[shop].price }))(candidates.find((p) => p.id === id)));
+  const lines = picked.map((id) => order?.items.find((i) => i.part === id) ?? newLine(candidates.find((p) => p.id === id), shop));
   const subtotal = round(lines.reduce((s, l) => s + l.qty * l.price, 0));
   const estimate = orderEstimate(g.garage, g.shops, shop, candidates.filter((p) => picked.includes(p.id)));
   const shown = { ...v, tax: v.tax ?? String(estimate.tax), fees: v.fees ?? String(estimate.fees) };
@@ -89,7 +102,7 @@ function OrderForm({ g, shop, order, close }) {
           <Stack gap={6} mt={6}>
             {candidates.length ? null : <Text size="sm" c="dimmed">No parts are priced at this shop and still to order.</Text>}
             {candidates.map((p) => {
-              const line = order?.items.find((i) => i.part === p.id) ?? { qty: p.qty, price: p.prices[shop].price };
+              const line = order?.items.find((i) => i.part === p.id) ?? newLine(p, shop);
               return (
                 <Checkbox
                   key={p.id}
@@ -99,7 +112,7 @@ function OrderForm({ g, shop, order, close }) {
                     <Group gap="xs" wrap="nowrap">
                       <span>{p.name}</span>
                       <Text span size="xs" c="dimmed">
-                        {line.qty} × {g.$(line.price)}
+                        <LineText line={line} g={g} />
                       </Text>
                     </Group>
                   }
@@ -189,7 +202,7 @@ export function OrdersDrawer({ g, opened, onClose }) {
                     {names[i.part] ?? i.part}
                   </Text>
                   <Text size="xs" c="dimmed" className="nowrap">
-                    {i.qty} × {g.$(i.price)}
+                    <LineText line={i} g={g} />
                   </Text>
                 </Group>
               ))}
