@@ -377,7 +377,7 @@ function AllOrdered({ g, shop }) {
   if (!orders.length) return null;
   const spent = round(orders.reduce((s, o) => s + (o.total ?? 0), 0));
   return (
-    <UnstyledButton onClick={g.showOrders} title={`All ordered: ${plural(orders.length, 'order')} came to ${g.$(spent)}. Click to see them.`} aria-label={`All ordered at ${g.shops[shop].name}, ${g.$(spent)}`} data-foot-ordered={shop}>
+    <UnstyledButton onClick={g.showOrders} title={`All ordered: ${plural(orders.length, 'order')} came to ${g.$(spent)}. Click to see them.`} aria-label={`All ordered at ${g.shops[shop].name}, ${g.$(spent)}`} data-foot-ordered={shop} fz="inherit" fw="inherit">
       <Group justify="flex-end" gap={4} wrap="nowrap" c="blue.7">
         <IconCircleCheck size={15} />
         <span className="tabular">{g.$(spent)}</span>

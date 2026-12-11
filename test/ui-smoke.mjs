@@ -398,6 +398,8 @@ try {
   {
     const amazonSpent = project().orders.filter((o) => o.shop === 'amazon').reduce((t, o) => t + o.total, 0);
     assert.equal(await textOf('[data-foot-ordered=amazon]'), `$${amazonSpent.toFixed(2)}`, 'a column with everything ordered says so and shows what it cost');
+    const font = (sel) => js(`(() => { const s = getComputedStyle(document.querySelector('${sel}')); return s.fontSize + ' ' + s.fontWeight; })()`);
+    assert.equal(await font('[data-foot-ordered=amazon]'), await font('[data-foot=best]'), 'an all-ordered total uses the same font as the other totals');
   }
 
   await click('[data-action=orders]');
