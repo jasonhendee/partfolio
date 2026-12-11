@@ -114,7 +114,7 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .grid tr.add-row .cell { color: var(--mantine-color-dimmed); }
 .grid tr.add-row .cell:focus { color: inherit; }
 
-.grid tbody tr.part:hover > td, .grid tbody tr.row:hover > td { background-image: linear-gradient(rgb(127 127 127 / 0.05), rgb(127 127 127 / 0.05)); }
+.grid tbody tr.part:hover > td, .grid tbody tr.add-row:hover > td, .grid tbody tr.row:hover > td { background-image: linear-gradient(rgb(127 127 127 / 0.05), rgb(127 127 127 / 0.05)); }
 [data-tag] { flex: none; }
 .price-form { width: 270px; }
 
