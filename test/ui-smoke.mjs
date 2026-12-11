@@ -316,6 +316,7 @@ try {
     [...amazon.parts].sort(),
     'the parts whose best is that shop start ticked',
   );
+  assert.deepEqual(await js(`[...document.querySelectorAll('[data-order-form] label')].map((l) => l.textContent).filter((t) => /^(Shipping|Tax|Fees|Duties)/.test(t))`), ['Shipping', 'Tax', 'Fees'], 'a domestic order has fees, not duties');
   await click('[data-order-form] input[value=f9d1]');
   await fill({ order: 'A-1', tracking: '1z999aa10123456784 1234567890' });
   await until(() => js(`document.querySelectorAll('[data-order-form] [data-tracking] a').length === 2`), 'tracking numbers become links as they are typed');

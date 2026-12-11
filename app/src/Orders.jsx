@@ -27,10 +27,12 @@ export function openOrderForm(g, shop, order) {
   });
 }
 
-const AMOUNTS = [
+// Only an international order pays duties; a domestic one may still have fees.
+const feesLabel = (shop) => (shop?.international ? 'Duties and fees' : 'Fees');
+const amounts = (shop) => [
   ['shipping', 'Shipping'],
   ['tax', 'Tax'],
-  ['fees', 'Duties and fees'],
+  ['fees', feesLabel(shop)],
 ];
 
 function OrderForm({ g, shop, order, close }) {
@@ -107,11 +109,11 @@ function OrderForm({ g, shop, order, close }) {
           </Stack>
         </Checkbox.Group>
         <SimpleGrid cols={{ base: 2, xs: 4 }} spacing="sm">
-          {AMOUNTS.map(([key, label]) => field(key, label, { key, inputMode: 'decimal' }))}
+          {amounts(g.shops[shop]).map(([key, label]) => field(key, label, { key, inputMode: 'decimal' }))}
           {field('total', 'Total charged', { inputMode: 'decimal' })}
         </SimpleGrid>
         <Text size="xs" c="dimmed">
-          Items come to {g.$(subtotal)}. Tax, duties and the total follow the parts you tick until you type your own.
+          Items come to {g.$(subtotal)}. {g.shops[shop].international ? 'Tax, duties' : 'Tax'} and the total follow the parts you tick until you type your own.
         </Text>
         <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={close}>
@@ -194,7 +196,8 @@ export function OrdersDrawer({ g, opened, onClose }) {
             </Stack>
             <Group justify="space-between" mt="xs" gap="xs">
               <Text size="xs" c="dimmed">
-                Shipping {g.$(o.shipping ?? 0)} · Tax {g.$(o.tax ?? 0)} · Duties {g.$(o.fees ?? 0)}
+                Shipping {g.$(o.shipping ?? 0)} · Tax {g.$(o.tax ?? 0)}
+                {g.shops[o.shop]?.international || o.fees ? ` · ${feesLabel(g.shops[o.shop])} ${g.$(o.fees ?? 0)}` : ''}
               </Text>
               <Text size="sm" fw={600}>
                 {g.$(o.total ?? 0)}
