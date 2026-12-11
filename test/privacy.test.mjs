@@ -49,3 +49,18 @@ test('names from the garage folder are blocked wherever they appear', () => {
   assert.match(r.out, /example\/shops\.json: a local store you use \("Valley Toyota"\)/);
   assert.match(r.out, /example\/tacoma\/front-end-refresh\/project\.json: one of your project names \("Front end refresh"\)/);
 });
+
+test('commit messages with a co-author trailer are blocked', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-message-'));
+  const message = join(dir, 'MSG');
+  const service = ['noreply', 'anthropic.com'].join('@');
+  writeFileSync(message, `Add next steps\n\nCo-Authored-By: Someone <${service}>\n`);
+  const r = run('node', ['tools/privacy-check.mjs', '--message', message]);
+  writeFileSync(message, 'Add next steps\n');
+  const clean = run('node', ['tools/privacy-check.mjs', '--message', message]);
+  rmSync(dir, { recursive: true });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /commit message: a co-author trailer \("Co-Authored-By: Someone <noreply@anthropic\.com>"\)/);
+  assert.match(r.out, /commit message: an email address \("noreply@anthropic\.com"\)/);
+  assert.equal(clean.code, 0, clean.out);
+});

@@ -95,6 +95,7 @@ Git hooks in `.githooks/` check every commit, commit message and push for person
 - After cloning, run `git config core.hooksPath .githooks`. `npm test` fails until you do.
 - Never skip or disable the hooks (`--no-verify`, changing `core.hooksPath`). Claude Code refuses those commands here. If a hook blocks you, remove the private value. If the value is fictional, add it to `.privacy-allow`.
 - Commit with a GitHub no-reply email address.
+- Leave co-author trailers out of commit messages, here and in `data/`. The hooks refuse them in this repo.
 
 ## For developers
 

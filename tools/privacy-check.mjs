@@ -27,7 +27,7 @@ const allowed = new Set(
 );
 
 const PATTERNS = [
-  { what: 'an email address', re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, ok: (m) => /@users\.noreply\.github\.com$|^noreply@anthropic\.com$|@example\.(com|org)$/i.test(m) },
+  { what: 'an email address', re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, ok: (m) => /@users\.noreply\.github\.com$|@example\.(com|org)$/i.test(m) },
   { what: 'a VIN', re: /\b(?=[A-HJ-NPR-Z0-9]*\d)(?=[A-HJ-NPR-Z0-9]*[A-HJ-NPR-Z])[A-HJ-NPR-Z0-9]{17}\b/g },
   { what: 'a GitHub token', re: /\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g },
   { what: 'an API key', re: /\b(sk-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16})\b/g },
@@ -88,12 +88,18 @@ function findings(text, where, values) {
   return out;
 }
 
+// Commits carry only the owner's name, so a co-author trailer is refused too.
+const messageFindings = (text, where, values) => [
+  ...findings(text, where, values),
+  ...[...text.matchAll(/^co-authored-by:.*$/gim)].map((m) => `${where}: a co-author trailer ("${m[0].trim()}")`),
+];
+
 const mode = process.argv[2];
 const values = privateValues();
 let problems = [];
 
 if (mode === '--message') {
-  problems = findings(readFileSync(process.argv[3], 'utf8').replace(/^#.*$/gm, ''), 'commit message', values);
+  problems = messageFindings(readFileSync(process.argv[3], 'utf8').replace(/^#.*$/gm, ''), 'commit message', values);
 } else if (mode === '--staged' || mode === '--all') {
   const files = mode === '--staged' ? git('diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z').split('\0').filter(Boolean) : git('ls-files', '-z').split('\0').filter(Boolean);
   for (const f of files) {
@@ -121,7 +127,7 @@ if (mode === '--message') {
       for (const email of new Set([author, committer])) {
         if (!/@users\.noreply\.github\.com$/.test(email)) problems.push(`commit ${sha.slice(0, 7)}: author or committer email ${email}`);
       }
-      problems.push(...findings(message, `commit ${sha.slice(0, 7)} message`, values));
+      problems.push(...messageFindings(message, `commit ${sha.slice(0, 7)} message`, values));
     }
   }
   for (const f of git('ls-files', '-z').split('\0').filter(Boolean)) {
