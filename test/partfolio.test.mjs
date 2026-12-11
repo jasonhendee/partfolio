@@ -4,12 +4,12 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check, columnOrder, orderEstimate, plan } from '../lib/garage.mjs';
+import { check, columnOrder, orderEstimate, plan } from '../lib/partfolio.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
 import { startServer } from '../lib/server.mjs';
 
-const garage = { currency: 'USD', homeTaxRate: 0.1 };
+const settings = { currency: 'USD', homeTaxRate: 0.1 };
 
 const part = (id, prices, extra = {}) => ({ id, name: `Part ${id}`, qty: 1, prices, ...extra });
 const project = (shops, parts, extra = {}) => ({ name: 'Test', shops, sections: [{ name: 'Parts', parts }], ...extra });
@@ -27,7 +27,7 @@ test('each row goes to the shop with the lowest landed unit cost, and shipping j
     part('b', { home: { price: 20 }, local: { price: 21 } }, { qty: 3 }),
     part('c', { home: { price: 10 }, japan: { price: 12 } }),
   ];
-  const result = plan(garage, shops, project(['home', 'local', 'japan'], parts, { shipping: { home: 5, local: 9, japan: 35 } }));
+  const result = plan(settings, shops, project(['home', 'local', 'japan'], parts, { shipping: { home: 5, local: 9, japan: 35 } }));
   assert.deepEqual(picks(result), ['a japan 205', 'b home 66', 'c home 11']);
   assert.deepEqual(totals(result), ['home 70+7+0+5=82', 'japan 190+9+6+35=240']);
   assert.equal(result.remaining, 322);
@@ -36,29 +36,29 @@ test('each row goes to the shop with the lowest landed unit cost, and shipping j
 test('sales tax counts toward the landed cost, and ties go to the first shop in the project', () => {
   const shops = { a: { name: 'A', tax: 0.1 }, b: { name: 'B', tax: 0 } };
   const parts = [part('x', { a: { price: 10.5 }, b: { price: 11.5 } }), part('y', { a: { price: 10 }, b: { price: 11 } })];
-  assert.deepEqual(picks(plan(garage, shops, project(['a', 'b'], parts))), ['x b 11.5', 'y a 11']);
-  assert.deepEqual(picks(plan(garage, shops, project(['b', 'a'], parts))), ['x b 11.5', 'y b 11']);
+  assert.deepEqual(picks(plan(settings, shops, project(['a', 'b'], parts))), ['x b 11.5', 'y a 11']);
+  assert.deepEqual(picks(plan(settings, shops, project(['b', 'a'], parts))), ['x b 11.5', 'y b 11']);
 });
 
 test('qty 0 and ordered rows get no best, and orders count as spent', () => {
   const shops = { a: { name: 'A', tax: 0 } };
   const parts = [part('x', { a: { price: 10 } }), part('kit', { a: { price: 99 } }, { qty: 0 }), part('done', { a: { price: 7 } })];
   const orders = [{ id: 'o1', shop: 'a', date: '2026-12-01', items: [{ part: 'done', qty: 1, price: 7 }], shipping: 5, tax: 0, fees: 0, total: 12 }];
-  const result = plan(garage, shops, project(['a'], parts, { orders, shipping: { a: 5 } }));
+  const result = plan(settings, shops, project(['a'], parts, { orders, shipping: { a: 5 } }));
   assert.deepEqual(picks(result), ['x a 10']);
   assert.deepEqual([result.remaining, result.spent, result.unpriced], [15, 12, []]);
 });
 
 test('rows with no price, and shops with no tax rate, are reported', () => {
   const shops = { a: { name: 'A' } };
-  const result = plan(garage, shops, project(['a'], [part('x', { a: { price: 50 } }), part('none', {})]));
+  const result = plan(settings, shops, project(['a'], [part('x', { a: { price: 50 } }), part('none', {})]));
   assert.deepEqual(totals(result), ['a 50+5+0+0=55']);
   assert.deepEqual(result.unpriced, ['none']);
   assert.deepEqual(result.warnings, ['No price yet for Part none. Not counted in the total.', 'A: tax rate unknown, estimated at the home rate.']);
 });
 
-test('the CLI plan of the example garage', () => {
-  const out = JSON.parse(execFileSync('node', ['bin/garage.mjs', 'plan', 'tacoma/front-end-refresh', '--data', 'example', '--json'], { encoding: 'utf8' }));
+test('the CLI plan of the example data', () => {
+  const out = JSON.parse(execFileSync('node', ['bin/partfolio.mjs', 'plan', 'tacoma/front-end-refresh', '--data', 'example', '--json'], { encoding: 'utf8' }));
   assert.deepEqual(Object.entries(out.shops).map(([id, t]) => [id, t.total]), [['amazon', 68.63], ['valley-toyota', 48.17], ['overseas-parts', 329.6]]);
   assert.deepEqual([out.remaining, out.spent, out.unpriced], [446.4, 19.26, ['g7w1']]);
 });
@@ -96,14 +96,14 @@ test('validation reports bad files by field', () => {
     check('shops', { 'Bad Id': { name: 'X', tax: 2 }, ok: { name: 'Ok' }, far: { name: 'Far', international: true, tax: 0 }, odd: { name: 'Odd', international: 'yes', archived: 1, tax: 0 } }).map((i) => `${i.level} ${i.field}`),
     ['error Bad Id', 'error Bad Id.tax', 'warning ok.tax', 'error far.tax', 'error odd.international', 'error odd.archived'],
   );
-  assert.deepEqual(check('garage', { currency: 'usd', homeTaxRate: 9 }).map((i) => i.field), ['currency', 'homeTaxRate']);
+  assert.deepEqual(check('settings', { currency: 'usd', homeTaxRate: 9 }).map((i) => i.field), ['currency', 'homeTaxRate']);
   assert.deepEqual(check('group', { name: 'Kart', notes: 5 }).map((i) => i.field), ['notes']);
 });
 
-test('the store refuses stale writes, invalid records and names outside the garage', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'garage-test-'));
+test('the store refuses stale writes, invalid records and names outside the data folder', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'partfolio-test-'));
   const store = createStore(dir);
-  assert.deepEqual(store.init({ tax: 0.05 }).slice(0, 2), ['garage.json', 'shops.json']);
+  assert.deepEqual(store.init({ tax: 0.05 }).slice(0, 2), ['settings.json', 'shops.json']);
   const { version } = store.read('shops');
   store.write('shops', [], { a: { name: 'A', tax: 0 } }, version);
   assert.throws(() => store.write('shops', [], {}, version), (e) => e instanceof Conflict && e.current.data.a.name === 'A');
@@ -125,10 +125,10 @@ test('the store refuses stale writes, invalid records and names outside the gara
 });
 
 test('validate prints each problem and exits 1 on errors', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'garage-test-'));
-  writeFileSync(join(dir, 'garage.json'), '{"currency":"USD","homeTaxRate":0.1}');
+  const dir = mkdtempSync(join(tmpdir(), 'partfolio-test-'));
+  writeFileSync(join(dir, 'settings.json'), '{"currency":"USD","homeTaxRate":0.1}');
   writeFileSync(join(dir, 'shops.json'), '{"a":{"name":"A","tax":"lots"}}');
-  const r = spawnSync('node', ['bin/garage.mjs', 'validate', '--data', dir], { encoding: 'utf8' });
+  const r = spawnSync('node', ['bin/partfolio.mjs', 'validate', '--data', dir], { encoding: 'utf8' });
   rmSync(dir, { recursive: true });
   assert.equal(r.status, 1);
   assert.equal(r.stdout, 'Error: shops.json a.tax: must be "home" or a number from 0 to 1\n1 error(s).\n');
@@ -146,12 +146,12 @@ test('tracking numbers link to the carrier their format belongs to', () => {
 test('an order estimate counts sales tax at a domestic shop and duties and taxes at an international one', () => {
   const shops = { home: { name: 'Home', tax: 'home' }, japan: { name: 'Japan', international: true } };
   const parts = [part('a', { home: { price: 10 }, japan: { price: 8, duties: 1, taxes: 0.5 } }, { qty: 3 }), part('b', { home: { price: 5 }, japan: { price: 4 } })];
-  assert.deepEqual(orderEstimate(garage, shops, 'home', parts), { subtotal: 35, tax: 3.5, fees: 0 });
-  assert.deepEqual(orderEstimate(garage, shops, 'japan', parts), { subtotal: 28, tax: 1.5, fees: 3 });
+  assert.deepEqual(orderEstimate(settings, shops, 'home', parts), { subtotal: 35, tax: 3.5, fees: 0 });
+  assert.deepEqual(orderEstimate(settings, shops, 'japan', parts), { subtotal: 28, tax: 1.5, fees: 3 });
 });
 
 test('the server says when its own code changed since it started', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'garage-app-'));
+  const root = mkdtempSync(join(tmpdir(), 'partfolio-app-'));
   for (const dir of ['lib', 'bin']) mkdirSync(join(root, dir));
   writeFileSync(join(root, 'lib', 'a.mjs'), 'export {};\n');
   writeFileSync(join(root, 'bin', 'b.mjs'), '\n');
@@ -159,7 +159,7 @@ test('the server says when its own code changed since it started', async () => {
   const server = await new Promise((ok) => {
     const s = startServer({ appRoot: root, store: createStore(join(root, 'data')), port, onListening: () => ok(s) });
   });
-  const stale = async () => (await (await fetch(`http://localhost:${port}/api/app`, { headers: { 'X-Garage': '1' } })).json()).stale;
+  const stale = async () => (await (await fetch(`http://localhost:${port}/api/app`, { headers: { 'X-Partfolio': '1' } })).json()).stale;
   try {
     assert.equal(await stale(), false);
     writeFileSync(join(root, 'lib', 'a.mjs'), 'export const changed = true;\n');
@@ -173,14 +173,14 @@ test('the server says when its own code changed since it started', async () => {
 test('a shop selling a set is compared by what the row needs in whole sets', () => {
   const shops = { pair: { name: 'Pair', tax: 0 }, each: { name: 'Each', tax: 0 }, japan: { name: 'Japan', international: true } };
   const shocks = (qty) => [part('s', { pair: { price: 300, pack: 2 }, each: { price: 160 }, japan: { price: 280, pack: 2, duties: 10, taxes: 20 } }, { qty })];
-  const two = plan(garage, shops, project(['pair', 'each', 'japan'], shocks(2)));
+  const two = plan(settings, shops, project(['pair', 'each', 'japan'], shocks(2)));
   assert.deepEqual(two.best.s, { shop: 'pair', unit: 150, amount: 300 });
   assert.deepEqual(totals(two), ['pair 300+0+0+0=300']);
-  const three = plan(garage, shops, project(['pair', 'each', 'japan'], shocks(3)));
+  const three = plan(settings, shops, project(['pair', 'each', 'japan'], shocks(3)));
   assert.deepEqual(three.best.s, { shop: 'each', unit: 160, amount: 480 }, 'three shocks need two pairs, so singles win');
-  const japan = plan(garage, shops, project(['japan', 'each'], shocks(4)));
+  const japan = plan(settings, shops, project(['japan', 'each'], shocks(4)));
   assert.deepEqual(totals(japan), ['japan 560+40+20+0=620'], 'duties and taxes count once per set');
-  assert.deepEqual(orderEstimate(garage, shops, 'japan', shocks(4)), { subtotal: 560, tax: 40, fees: 20 });
+  assert.deepEqual(orderEstimate(settings, shops, 'japan', shocks(4)), { subtotal: 560, tax: 40, fees: 20 });
   assert.deepEqual(
     check('project', project(['pair'], [part('x', { pair: { price: 5, pack: 1 } })]), { shops }).map((i) => `${i.field}: ${i.message}`),
     ['sections[0].parts[0].prices.pair.pack: must be a whole number of 2 or more'],

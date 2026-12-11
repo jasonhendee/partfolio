@@ -10,13 +10,13 @@ const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encodi
 const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
 function setup() {
-  const root = mkdtempSync(join(tmpdir(), 'garage-backup-'));
+  const root = mkdtempSync(join(tmpdir(), 'partfolio-backup-'));
   const remote = join(root, 'remote.git');
   const data = join(root, 'data');
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
   execFileSync('git', ['clone', '-q', remote, data]);
   for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.com']]) git(data, 'config', k, v);
-  writeFileSync(join(data, 'garage.json'), '{}\n');
+  writeFileSync(join(data, 'settings.json'), '{}\n');
   git(data, 'add', '-A');
   git(data, 'commit', '-q', '-m', 'start');
   git(data, 'push', '-q', '-u', 'origin', 'main');
@@ -28,7 +28,7 @@ test('backup commits and pushes every change, then reports nothing pending', asy
   const backup = createBackup(data);
   assert.deepEqual(await backup.status(), { repo: true, remote: true, changed: 0, ahead: 0 });
   writeFileSync(join(data, 'shops.json'), '{"a":{"name":"A"}}\n');
-  writeFileSync(join(data, 'garage.json'), '{"currency":"USD"}\n');
+  writeFileSync(join(data, 'settings.json'), '{"currency":"USD"}\n');
   assert.deepEqual(await backup.status(), { repo: true, remote: true, changed: 2, ahead: 0 });
   assert.deepEqual(await backup.run(), { repo: true, remote: true, changed: 0, ahead: 0 });
   assert.equal(git(remote, 'show', 'main:shops.json'), '{"a":{"name":"A"}}');
@@ -51,16 +51,16 @@ test('a clash with GitHub is reported and nothing is lost', async () => {
   const { root, data } = setup();
   const other = join(root, 'other');
   execFileSync('git', ['clone', '-q', join(root, 'remote.git'), other]);
-  writeFileSync(join(other, 'garage.json'), '{"from":"elsewhere"}\n');
+  writeFileSync(join(other, 'settings.json'), '{"from":"elsewhere"}\n');
   git(other, 'add', '-A');
   execFileSync('git', ['-C', other, ...identity, 'commit', '-q', '-m', 'elsewhere']);
   git(other, 'push', '-q');
-  writeFileSync(join(data, 'garage.json'), '{"from":"here"}\n');
+  writeFileSync(join(data, 'settings.json'), '{"from":"here"}\n');
   await assert.rejects(createBackup(data).run(), /clash/);
-  assert.equal(git(data, 'show', 'HEAD:garage.json'), '{"from":"here"}', 'the local change stays committed');
+  assert.equal(git(data, 'show', 'HEAD:settings.json'), '{"from":"here"}', 'the local change stays committed');
   assert.equal((await createBackup(data).status()).ahead, 1);
 });
 
 test('a folder that is not a git repo has no backup', async () => {
-  assert.deepEqual(await createBackup(mkdtempSync(join(tmpdir(), 'garage-plain-'))).status(), { repo: false });
+  assert.deepEqual(await createBackup(mkdtempSync(join(tmpdir(), 'partfolio-plain-'))).status(), { repo: false });
 });

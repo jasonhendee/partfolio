@@ -2,20 +2,20 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { orderedParts, plan } from '../lib/garage.mjs';
+import { orderedParts, plan } from '../lib/partfolio.mjs';
 import { appRoot, createStore, resolveDataDir } from '../lib/store.mjs';
 import { createBackup } from '../lib/backup.mjs';
 import { startServer } from '../lib/server.mjs';
 
-const USAGE = `Usage: garage [command] [--data DIR]
+const USAGE = `Usage: partfolio [command] [--data DIR]
 
   ui [--port 4141] [--no-open]   open the app in your browser (the default)
   plan <group>/<project> [--json]   each part's cheapest shop and each shop's total
   validate                       check every file; exits 1 on errors
   list                           groups and their projects
-  init [--tax 0.091]             create an empty garage folder
+  init [--tax 0.091]             create an empty data folder
 
-The data folder is ./data next to the app, or GARAGE_DATA, or --data DIR.`;
+The data folder is ./data next to the app, or PARTFOLIO_DATA, or --data DIR.`;
 
 const args = process.argv.slice(2);
 const flags = {};
@@ -35,7 +35,7 @@ function fail(message) {
 }
 
 function loadOrFail() {
-  if (!store.exists()) fail(`No garage at ${store.dir}. Run: node bin/garage.mjs init`);
+  if (!store.exists()) fail(`No data at ${store.dir}. Run: node bin/partfolio.mjs init`);
   return store.loadAll();
 }
 
@@ -48,7 +48,7 @@ function ensureBuilt() {
     return s.isDirectory() ? Math.max(0, ...readdirSync(p).map((n) => newest(join(p, n)))) : s.mtimeMs;
   };
   const built = newest(join(appRoot, 'app/dist/index.html'));
-  const source = Math.max(...['app/src', 'app/index.html', 'lib/garage.mjs', 'assets', 'vite.config.js', 'package-lock.json'].map((p) => newest(join(appRoot, p))));
+  const source = Math.max(...['app/src', 'app/index.html', 'lib/partfolio.mjs', 'assets', 'vite.config.js', 'package-lock.json'].map((p) => newest(join(appRoot, p))));
   if (built >= source) return;
   const vite = join(appRoot, 'node_modules/vite/bin/vite.js');
   if (!existsSync(vite)) fail(`The app needs building first. In ${appRoot}, run: npm install, then npm run build`);
@@ -62,7 +62,7 @@ const commands = {
   ui() {
     if (!store.exists()) {
       store.init();
-      console.log(`Created a new garage at ${store.dir}`);
+      console.log(`Created a new data folder at ${store.dir}`);
     }
     ensureBuilt();
     const port = Number(flags.port ?? 4141);
@@ -73,7 +73,7 @@ const commands = {
       port,
       onListening() {
         const url = `http://localhost:${port}/`;
-        console.log(`Garage is running at ${url} (data: ${store.dir}). Keep this window open; press Ctrl+C to stop.`);
+        console.log(`Partfolio is running at ${url} (data: ${store.dir}). Keep this window open; press Ctrl+C to stop.`);
         if (flags['no-open']) return;
         const [cmd, ...rest] = process.platform === 'darwin' ? ['open'] : process.platform === 'win32' ? ['cmd', '/c', 'start', ''] : ['xdg-open'];
         execFile(cmd, [...rest, url], () => {});
@@ -82,17 +82,17 @@ const commands = {
   },
 
   plan() {
-    if (!ref) fail('Usage: garage plan <group>/<project> [--json]');
+    if (!ref) fail('Usage: partfolio plan <group>/<project> [--json]');
     const loaded = loadOrFail();
     const [groupId, projectId] = ref.split('/');
     const project = loaded.groups.find((t) => t.id === groupId)?.projects.find((p) => p.id === projectId)?.project;
-    if (!project) fail(`No project "${ref}". Run: node bin/garage.mjs list`);
+    if (!project) fail(`No project "${ref}". Run: node bin/partfolio.mjs list`);
     const errors = loaded.issues.filter((i) => i.level === 'error');
-    if (errors.length) fail(`Fix these first (node bin/garage.mjs validate):\n${errors.map((e) => `  ${e.file} ${e.field}: ${e.message}`).join('\n')}`);
-    const result = plan(loaded.garage, loaded.shops, project);
+    if (errors.length) fail(`Fix these first (node bin/partfolio.mjs validate):\n${errors.map((e) => `  ${e.file} ${e.field}: ${e.message}`).join('\n')}`);
+    const result = plan(loaded.settings, loaded.shops, project);
     if (flags.json) return console.log(JSON.stringify(result, null, 2));
 
-    const $ = (n) => money(n, loaded.garage.currency);
+    const $ = (n) => money(n, loaded.settings.currency);
     const name = (id) => loaded.shops[id]?.name ?? id;
     const ordered = orderedParts(project);
     const rows = [['Part', 'Qty', 'Best at', 'Each', 'Amount'], ...project.sections.flatMap((section) => [
@@ -123,7 +123,7 @@ const commands = {
   },
 
   list() {
-    if (!store.exists()) fail(`No garage at ${store.dir}. Run: node bin/garage.mjs init`);
+    if (!store.exists()) fail(`No data at ${store.dir}. Run: node bin/partfolio.mjs init`);
     const groups = store.list();
     if (!groups.length) console.log('Nothing here yet.');
     for (const t of groups) {
@@ -136,7 +136,7 @@ const commands = {
     const tax = flags.tax === undefined ? 0 : Number(flags.tax);
     if (!(tax >= 0 && tax <= 1)) fail('--tax must be a rate from 0 to 1, such as 0.091');
     const created = store.init({ tax });
-    console.log(created.length ? `Created ${created.join(', ')} in ${store.dir}` : `A garage already exists at ${store.dir}`);
+    console.log(created.length ? `Created ${created.join(', ')} in ${store.dir}` : `Data already exists at ${store.dir}`);
   },
 };
 

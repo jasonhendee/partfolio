@@ -7,7 +7,7 @@
 //   node tools/privacy-check.mjs --push         commits about to be pushed (pre-push hook; reads git's stdin)
 //
 // It looks for two kinds of things:
-//   1. Values taken from the owner's private garage in data/ (group and project names,
+//   1. Values taken from the owner's private data in data/ (group and project names,
 //      local store names and street addresses). Only available where data/ exists.
 //   2. Patterns that are never welcome in a public repo: email addresses, VINs, access tokens,
 //      private keys, and anything under data/.
@@ -36,9 +36,9 @@ const PATTERNS = [
 
 const STREET = /\b\d{2,6}\s+(?:[NSEW]\.?\s+)?[A-Z][A-Za-z]+(?:\s[A-Z][A-Za-z]+)*\s(?:Rd|St|Ave|Blvd|Dr|Ln|Way|Pkwy|Hwy)\b/g;
 
-// Private values from the owner's garage, if it is here. GARAGE_PRIVACY_DATA points elsewhere (tests).
+// Private values from the owner's data, if it is here. PARTFOLIO_PRIVACY_DATA points elsewhere (tests).
 function privateValues() {
-  const dataDir = process.env.GARAGE_PRIVACY_DATA ?? join(root, 'data');
+  const dataDir = process.env.PARTFOLIO_PRIVACY_DATA ?? join(root, 'data');
   const values = new Map();
   const add = (value, what) => {
     const v = String(value ?? '').trim();
@@ -52,7 +52,7 @@ function privateValues() {
     }
   };
   const dirs = (p) => (existsSync(p) ? readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name) : []);
-  if (!existsSync(join(dataDir, 'garage.json'))) return values;
+  if (!existsSync(join(dataDir, 'settings.json'))) return values;
   for (const v of Object.values(json(join(dataDir, 'shops.json')) ?? {})) {
     if (typeof v.tax === 'number' && v.tax > 0) add(v.name, 'a local store you use');
     for (const m of `${v.notes ?? ''}`.matchAll(STREET)) add(m[0], 'a street address');
@@ -60,7 +60,7 @@ function privateValues() {
   for (const s of dirs(dataDir)) {
     const group = json(join(dataDir, s, 'group.json'));
     if (!group) continue;
-    add(s.includes('-') ? s : '', 'one of your garage folder names');
+    add(s.includes('-') ? s : '', 'one of your data folder names');
     add(group.name, 'one of your group names');
     for (const m of `${group.notes ?? ''}`.matchAll(STREET)) add(m[0], 'a street address');
     for (const p of dirs(join(dataDir, s))) {

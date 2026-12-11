@@ -1,17 +1,17 @@
 {
-  "name": "garage",
+  "name": "partfolio",
   "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Parts by shops, like a spreadsheet, with a buy plan that finds the cheapest split.",
   "bin": {
-    "garage": "bin/garage.mjs"
+    "partfolio": "bin/partfolio.mjs"
   },
   "engines": {
     "node": ">=22.12"
   },
   "scripts": {
-    "start": "node bin/garage.mjs ui",
+    "start": "node bin/partfolio.mjs ui",
     "dev": "vite",
     "build": "vite build",
     "test": "node --test test/*.test.mjs",

@@ -20,7 +20,7 @@ export function ShopsPage() {
   const { data, error, act } = usePage(loadAll);
   const [showArchived, setShowArchived] = useState(false);
   if (!data) return <Problem error={error} />;
-  const { garage, shops, projects } = data;
+  const { settings, shops, projects } = data;
   const usedIn = (id) => projects.filter(({ project: p }) => p.shops.includes(id) || p.orders?.some((o) => o.shop === id)).length;
   const save = (id, key, parse) => (typed) =>
     act(() =>
@@ -63,12 +63,12 @@ export function ShopsPage() {
     });
   const homeTax = (
     <EditCell
-      value={pct(garage.homeTaxRate ?? 0)}
+      value={pct(settings.homeTaxRate ?? 0)}
       inputClass="stat-input"
       aria-label="Home tax rate"
       onCommit={(typed) =>
         act(() =>
-          api.edit('garage', (g) => {
+          api.edit('settings', (g) => {
             const r = parseTax(typed);
             if (typeof r !== 'number') throw new Error('Enter a rate such as 9.1%.');
             g.homeTaxRate = r;

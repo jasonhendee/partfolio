@@ -1,12 +1,12 @@
-// Loading the whole garage, and adding a shop, for the pages that need them.
-import { slug } from '../../lib/garage.mjs';
+// Loading all your data, and adding a shop, for the pages that need them.
+import { slug } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { parseTax, taxText } from './format.js';
 
 export async function loadAll() {
-  const [garage, shops, groups] = await Promise.all([api.load('garage'), api.load('shops'), api.load('list')]);
+  const [settings, shops, groups] = await Promise.all([api.load('settings'), api.load('shops'), api.load('list')]);
   const projects = await Promise.all(groups.flatMap((g) => g.projects.map(async (p) => ({ group: g, id: p.id, project: await api.load(`projects/${g.id}/${p.id}`) }))));
-  return { garage, shops, groups, projects: projects.filter((p) => p.project) };
+  return { settings, shops, groups, projects: projects.filter((p) => p.project) };
 }
 
 export const shopFields = (shop = {}) => [

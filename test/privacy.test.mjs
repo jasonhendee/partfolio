@@ -35,14 +35,14 @@ test('the agent guard refuses commands that skip the hooks', () => {
   assert.equal(guard('npm test'), 0);
 });
 
-test('names from the garage folder are blocked wherever they appear', () => {
-  const data = mkdtempSync(join(tmpdir(), 'garage-privacy-'));
-  writeFileSync(join(data, 'garage.json'), '{"currency":"USD","homeTaxRate":0.09}');
+test('names from the data folder are blocked wherever they appear', () => {
+  const data = mkdtempSync(join(tmpdir(), 'partfolio-privacy-'));
+  writeFileSync(join(data, 'settings.json'), '{"currency":"USD","homeTaxRate":0.09}');
   writeFileSync(join(data, 'shops.json'), '{"valley-toyota":{"name":"Valley Toyota","tax":0.08}}');
   mkdirSync(join(data, 'tacoma', 'front-end-refresh'), { recursive: true });
   writeFileSync(join(data, 'tacoma', 'group.json'), '{"name":"2004 Toyota Tacoma"}');
   writeFileSync(join(data, 'tacoma', 'front-end-refresh', 'project.json'), '{"name":"Front end refresh"}');
-  const r = run('node', ['tools/privacy-check.mjs', '--all'], undefined, { GARAGE_PRIVACY_DATA: data });
+  const r = run('node', ['tools/privacy-check.mjs', '--all'], undefined, { PARTFOLIO_PRIVACY_DATA: data });
   rmSync(data, { recursive: true });
   assert.equal(r.code, 1);
   assert.match(r.out, /example\/tacoma\/group\.json: one of your group names \("2004 Toyota Tacoma"\)/);
@@ -51,7 +51,7 @@ test('names from the garage folder are blocked wherever they appear', () => {
 });
 
 test('commit messages with a co-author trailer are blocked', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'garage-message-'));
+  const dir = mkdtempSync(join(tmpdir(), 'partfolio-message-'));
   const message = join(dir, 'MSG');
   const service = ['noreply', 'anthropic.com'].join('@');
   writeFileSync(message, `Add next steps\n\nCo-Authored-By: Someone <${service}>\n`);

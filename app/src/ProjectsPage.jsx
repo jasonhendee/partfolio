@@ -1,7 +1,7 @@
 import { ActionIcon, Button, Group, Table, Text } from '@mantine/core';
 import { IconArrowRight, IconPlus, IconTrash } from '@tabler/icons-react';
 import { Fragment } from 'react';
-import { allParts, plan, round, slug } from '../../lib/garage.mjs';
+import { allParts, plan, round, slug } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { day, money, plural, today, when } from './format.js';
 import { loadAll } from './records.js';
@@ -23,10 +23,10 @@ const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true
 export function ProjectsPage() {
   const { data, error, act } = usePage(loadAll);
   if (!data) return <Problem error={error} />;
-  const { garage, shops, groups, projects } = data;
-  const $ = (n) => money(n, garage.currency);
+  const { settings, shops, groups, projects } = data;
+  const $ = (n) => money(n, settings.currency);
   const rows = projects.map(({ group, id, project }) => {
-    const result = plan(garage, shops, project);
+    const result = plan(settings, shops, project);
     const parts = allParts(project).filter((p) => p.qty > 0);
     const modified = group.projects.find((p) => p.id === id)?.modified;
     return { group, id, name: project.name, added: project.added, modified, parts: parts.length, toBuy: Object.keys(result.best).length + result.unpriced.length, shops: project.shops.length, remaining: result.remaining, spent: result.spent };

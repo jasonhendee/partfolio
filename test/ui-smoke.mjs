@@ -1,5 +1,5 @@
-// Drives the real app in headless Chrome against a copy of the example garage, then checks the files
-// it wrote and that the grid's totals match `garage plan --json`. Serves the built app, so build first
+// Drives the real app in headless Chrome against a copy of the example data, then checks the files
+// it wrote and that the grid's totals match `partfolio plan --json`. Serves the built app, so build first
 // (npm run test:ui does).
 // Run: node test/ui-smoke.mjs [workDir]   (the copy and screenshots go in workDir; default a temp folder)
 import { execFileSync, spawn } from 'node:child_process';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const work = process.argv[2] ? resolve(process.argv[2]) : mkdtempSync(join(tmpdir(), 'garage-smoke-'));
+const work = process.argv[2] ? resolve(process.argv[2]) : mkdtempSync(join(tmpdir(), 'partfolio-smoke-'));
 const copy = join(work, 'smoke-data');
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 4300 + Math.floor(Math.random() * 500);
@@ -22,7 +22,7 @@ rmSync(copy, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 cpSync(join(appRoot, 'example'), copy, { recursive: true });
 
-const cli = (...args) => execFileSync('node', [join(appRoot, 'bin/garage.mjs'), ...args, '--data', copy], { encoding: 'utf8' });
+const cli = (...args) => execFileSync('node', [join(appRoot, 'bin/partfolio.mjs'), ...args, '--data', copy], { encoding: 'utf8' });
 const planJson = () => JSON.parse(cli('plan', P, '--json'));
 const project = () => JSON.parse(readFileSync(join(copy, P, 'project.json'), 'utf8'));
 const part = (id) => project().sections.flatMap((s) => s.parts).find((p) => p.id === id);
@@ -30,8 +30,8 @@ const num = (n) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, max
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shopsFile = () => JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'));
 
-const server = spawn('node', [join(appRoot, 'bin/garage.mjs'), 'ui', '--no-open', '--port', String(PORT), '--data', copy], { stdio: 'ignore' });
-const profile = mkdtempSync(join(tmpdir(), 'garage-chrome-'));
+const server = spawn('node', [join(appRoot, 'bin/partfolio.mjs'), 'ui', '--no-open', '--port', String(PORT), '--data', copy], { stdio: 'ignore' });
+const profile = mkdtempSync(join(tmpdir(), 'partfolio-chrome-'));
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, '--window-size=1500,1000', 'about:blank'], { stdio: 'ignore' });
 
 let ws;
@@ -128,12 +128,12 @@ try {
   await send('Runtime.enable');
   await send('Page.enable');
 
-  const api = (path, headers = { 'X-Garage': '1' }) => fetch(`http://localhost:${PORT}/api/${path}`, { headers }).then((r) => r.status);
-  assert.equal(await api('shops', {}), 403, 'API refuses requests without the Garage header');
-  assert.equal(await api('groups/..%2Fx'), 400, 'API refuses names outside the garage');
+  const api = (path, headers = { 'X-Partfolio': '1' }) => fetch(`http://localhost:${PORT}/api/${path}`, { headers }).then((r) => r.status);
+  assert.equal(await api('shops', {}), 403, 'API refuses requests without the Partfolio header');
+  assert.equal(await api('groups/..%2Fx'), 400, 'API refuses names outside the data folder');
   assert.equal(await api('projects/tacoma'), 400, 'API refuses incomplete names');
   const rebound = await new Promise((ok, bad) =>
-    httpGet({ host: '127.0.0.1', port: PORT, path: '/api/shops', headers: { 'X-Garage': '1', Host: 'evil.example' } }, (r) => ok(r.statusCode)).on('error', bad),
+    httpGet({ host: '127.0.0.1', port: PORT, path: '/api/shops', headers: { 'X-Partfolio': '1', Host: 'evil.example' } }, (r) => ok(r.statusCode)).on('error', bad),
   );
   assert.equal(rebound, 403, 'API refuses other host names');
 

@@ -15,9 +15,9 @@ export async function remove(path) {
 }
 
 // Tells the page a file changed, so the Back up button can look again.
-const saved = () => window.dispatchEvent(new Event('garage:saved'));
+const saved = () => window.dispatchEvent(new Event('partfolio:saved'));
 
-// True when Garage was updated after it started, so it needs a restart.
+// True when Partfolio was updated after it started, so it needs a restart.
 export async function appStale() {
   const { status, json } = await call('GET', 'app');
   return status === 200 ? json.stale : status === 404;
@@ -43,7 +43,7 @@ const done = [];
 async function call(method, path, body) {
   const res = await fetch(`/api/${path}`, {
     method,
-    headers: { 'X-Garage': '1', 'content-type': 'application/json' },
+    headers: { 'X-Partfolio': '1', 'content-type': 'application/json' },
     body: body && JSON.stringify(body),
   });
   return { status: res.status, json: await res.json() };

@@ -1,24 +1,24 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Garage
+# Partfolio
 
-Garage is a parts list that works like a spreadsheet. Each project has parts down the side and one column per shop with that shop's price. A shop is anywhere you pay for parts or services: a dealer, a website, a machine shop. For each part, Garage highlights the cheapest shop once sales tax, or an overseas shop's duties and taxes, are counted. It totals each shop's column with its shipping and keeps track of what you have ordered. It works for anything with parts: a truck, a mower, a 3D printer.
+Partfolio is a parts list that works like a spreadsheet. Each project has parts down the side and one column per shop with that shop's price. A shop is anywhere you pay for parts or services: a dealer, a website, a machine shop. For each part, Partfolio highlights the cheapest shop once sales tax, or an overseas shop's duties and taxes, are counted. It totals each shop's column with its shipping and keeps track of what you have ordered. It works for anything with parts: a truck, a mower, a 3D printer.
 
 ## Run it
 
 1. Install [Node.js](https://nodejs.org) (the LTS version).
 2. Download this repo: green **Code** button, then **Download ZIP**, and unzip it.
-3. Double-click **Start Garage.command** (Mac) or **Start Garage.bat** (Windows). On a Mac, if it says it can't verify the developer, right-click the file and choose **Open**.
+3. Double-click **Start Partfolio.command** (Mac) or **Start Partfolio.bat** (Windows). On a Mac, if it says it can't verify the developer, right-click the file and choose **Open**.
 
-The first start downloads what Garage needs, which takes a minute. Garage then opens in your browser and saves to the `data` folder. Keep the small window open while you use it. To look around with made-up data first, run `npm install`, then `node bin/garage.mjs ui --data example`.
+The first start downloads what Partfolio needs, which takes a minute. Partfolio then opens in your browser and saves to the `data` folder. Keep the small window open while you use it. To look around with made-up data first, run `npm install`, then `node bin/partfolio.mjs ui --data example`.
 
 ## Use it
 
 1. On **Shops**, set your home sales tax rate and add the shops you buy from. Switch on **International** for a shop that ships from abroad.
 2. On **Projects**, click **+ Project**, name it, such as "Front brakes", and say what it is for, such as your truck. Projects for the same truck are listed together.
-3. In the project, add shop columns and sections. Type parts into the last row of a section. Click **Columns** to add columns a project needs, such as a part name code for Toyota parts: text, number, date, link or Yes/No, each at a position you choose. Click the arrow beside a section to collapse it, or the one beside **Description** to collapse or expand them all; each browser remembers this per project. Click a price cell to enter a price and a link. If a shop sells a set, such as a pair of shocks for one price, enter the set's price and its size in **Sold as a set of**; Garage compares it with shops that sell single units. For an international shop, copy the duties and taxes its checkout shows for that line.
+3. In the project, add shop columns and sections. Type parts into the last row of a section. Click **Columns** to add columns a project needs, such as a part name code for Toyota parts: text, number, date, link or Yes/No, each at a position you choose. Click the arrow beside a section to collapse it, or the one beside **Description** to collapse or expand them all; each browser remembers this per project. Click a price cell to enter a price and a link. If a shop sells a set, such as a pair of shocks for one price, enter the set's price and its size in **Sold as a set of**; Partfolio compares it with shops that sell single units. For an international shop, copy the duties and taxes its checkout shows for that line.
 4. The cheapest shop for each part is highlighted green, and the **Best** column shows what that part costs there. The totals at the top of each shop column are what that shop's order should cost. Click **Totals** to see the parts, tax, duties and shipping in each, and type the shipping you expect from each shop into its Shipping row.
-5. When you buy, open the **...** menu on that shop's column and choose **Record order**. Tick the parts in that order; a shop can have several orders. Add tracking numbers and Garage links each to its carrier. The **Orders** button lists every order, where you can edit or delete one.
+5. When you buy, open the **...** menu on that shop's column and choose **Record order**. Tick the parts in that order; a shop can have several orders. Add tracking numbers and Partfolio links each to its carrier. The **Orders** button lists every order, where you can edit or delete one.
 
 Set a part's quantity to 0 to keep it in the list without buying it, such as a kit you might buy instead.
 
@@ -41,7 +41,7 @@ Open this folder in an assistant such as Claude Code. It reads [AGENTS.md](AGENT
 
 ```sh
 npm install
-node bin/garage.mjs --help
+node bin/partfolio.mjs --help
 npm test
 npm run test:ui
 ```

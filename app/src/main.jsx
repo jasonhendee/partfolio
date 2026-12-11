@@ -74,7 +74,7 @@ function App() {
       <AppShell.Header>
         <Group h="100%" px="md" gap="lg" wrap="nowrap">
           <Anchor href="#/" c="dark" fw={700} underline="never" className="brand">
-            <img src="/icon.svg" alt="" width="22" height="22" /> Garage
+            <img src="/icon.svg" alt="" width="22" height="22" /> Partfolio
           </Anchor>
           <Group gap={4} wrap="nowrap">
             {nav('#/', 'Projects', route === '' || route === undefined)}
@@ -93,7 +93,7 @@ function App() {
   );
 }
 
-// Garage's code can change while it runs, such as after an update. The pages then run new code
+// Partfolio's code can change while it runs, such as after an update. The pages then run new code
 // against the old server, so ask for a restart.
 function RestartNotice() {
   const [stale, setStale] = useState(false);
@@ -105,12 +105,12 @@ function RestartNotice() {
   if (!stale) return null;
   return (
     <Text size="xs" c="orange.8" fw={600} data-restart>
-      Garage was updated. Close its window and start it again.
+      Partfolio was updated. Close its window and start it again.
     </Text>
   );
 }
 
-// Every change is saved to the garage folder at once. This shows what is not on GitHub yet, and
+// Every change is saved to the data folder at once. This shows what is not on GitHub yet, and
 // backs it up in one click.
 function Backup() {
   const [state, setState] = useState(null);
@@ -119,7 +119,7 @@ function Backup() {
   useEffect(() => {
     check();
   }, [check]);
-  useWindowEvent('garage:saved', check);
+  useWindowEvent('partfolio:saved', check);
   useWindowEvent('focus', check);
   if (!state?.repo) return null;
   const pending = state.changed + state.ahead;
@@ -127,7 +127,7 @@ function Backup() {
     setBusy(true);
     try {
       setState(await api.backup());
-      notify(state.remote ? 'Backed up to GitHub.' : 'Saved a snapshot. This garage has no GitHub remote to push to.', 'info');
+      notify(state.remote ? 'Backed up to GitHub.' : 'Saved a snapshot. This data folder has no GitHub remote to push to.', 'info');
     } catch (e) {
       notify(e.message);
       await check();

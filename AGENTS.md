@@ -1,13 +1,13 @@
-# Garage: agent guide
+# Partfolio: agent guide
 
-Garage replaces a parts spreadsheet. Each project is a grid: parts down the side, one column per shop with that shop's unit price, and a Best column with the cheapest shop for each row once tax, duties and taxes count. Each shop column totals its best picks plus that shop's shipping. It works for anything with parts: a truck, a mower, a 3D printer. Projects sit under a heading for what they are for, such as "2004 Toyota Tacoma". The app shows these headings with no label; the files and commands call them groups. A shop is anywhere the owner pays for parts or services: a dealer, a website, a machine shop. The owner edits in the browser app. You read the files and talk the project through with the owner.
+Partfolio replaces a parts spreadsheet. Each project is a grid: parts down the side, one column per shop with that shop's unit price, and a Best column with the cheapest shop for each row once tax, duties and taxes count. Each shop column totals its best picks plus that shop's shipping. It works for anything with parts: a truck, a mower, a 3D printer. Projects sit under a heading for what they are for, such as "2004 Toyota Tacoma". The app shows these headings with no label; the files and commands call them groups. A shop is anywhere the owner pays for parts or services: a dealer, a website, a machine shop. The owner edits in the browser app. You read the files and talk the project through with the owner.
 
 ## What you may do
 
 - Read the project, its journal and the shops. Answer questions. Look things up when asked.
 - Add, change or remove parts, prices, shops or orders **only when the owner asks for that change in this conversation**. Put suggestions in your reply instead. Write them in `journal.md` only if the owner asks.
-- Never work out best prices, totals, tax or shipping by hand. Run `node bin/garage.mjs plan <group>/<project>`.
-- After any edit, run `node bin/garage.mjs validate` and fix every error.
+- Never work out best prices, totals, tax or shipping by hand. Run `node bin/partfolio.mjs plan <group>/<project>`.
+- After any edit, run `node bin/partfolio.mjs validate` and fix every error.
 - The app reloads files when the owner returns to its window, so keep the formats below exact.
 - The app's **Back up** button commits and pushes `data/` for the owner (`lib/backup.mjs`). If it reports a clash with GitHub, the owner may ask you to merge: pull in `data/`, keep both sides' changes, validate, then commit and push.
 
@@ -16,21 +16,21 @@ Garage replaces a parts spreadsheet. Each project is a grid: parts down the side
 Run from the repo root.
 
 ```sh
-node bin/garage.mjs list                               # groups and projects
-node bin/garage.mjs plan tacoma/front-end-refresh      # best shop per row, shop totals; add --json for data
-node bin/garage.mjs validate                           # exits 1 on errors
-node bin/garage.mjs                                    # open the app
+node bin/partfolio.mjs list                               # groups and projects
+node bin/partfolio.mjs plan tacoma/front-end-refresh      # best shop per row, shop totals; add --json for data
+node bin/partfolio.mjs validate                           # exits 1 on errors
+node bin/partfolio.mjs                                    # open the app
 ```
 
-`--data DIR` or `GARAGE_DATA` points at another garage. Try `--data example`.
+`--data DIR` or `PARTFOLIO_DATA` points at another data folder. Try `--data example`.
 
 ## Files
 
-The garage lives in `data/`. It is its own private git repo, ignored by this one. The owner may edit it elsewhere, so pull in `data/` before you start, and commit and push inside `data/` after an edit the owner asked for.
+Your data lives in `data/`. It is its own private git repo, ignored by this one. The owner may edit it elsewhere, so pull in `data/` before you start, and commit and push inside `data/` after an edit the owner asked for.
 
 ```
 data/
-  garage.json                      { "currency": "USD", "homeTaxRate": 0.091 }
+  settings.json                      { "currency": "USD", "homeTaxRate": 0.091 }
   shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "archived"?, "notes"? } }
   <group>/group.json               { "name": "Workshop 3D printer", "notes"? }
   <group>/<project>/project.json   the grid (below)
@@ -41,7 +41,7 @@ Folder names and ids are lowercase letters, digits and dashes.
 
 A shop is domestic unless `international` is `true`. `archived: true` hides a shop the owner no longer uses from the Shops list and from new shop columns; projects that use it keep it.
 
-- Domestic: `tax` is a number from 0 to 1 (that shop's rate; use the combined rate at the shop for local pickup; 0 means no tax), or `"home"` (the garage's `homeTaxRate`, for online shops that collect the buyer's state tax). Missing means unknown: estimated at the home rate with a warning.
+- Domestic: `tax` is a number from 0 to 1 (that shop's rate; use the combined rate at the shop for local pickup; 0 means no tax), or `"home"` (`homeTaxRate` in `settings.json`, for online shops that collect the buyer's state tax). Missing means unknown: estimated at the home rate with a warning.
 - International: no sales tax, so no `tax`. Each price carries its own `duties` and `taxes` instead.
 
 ```json
@@ -69,7 +69,7 @@ A shop is domestic unless `international` is `true`. `archived: true` hides a sh
 - `added`: the day the project was created. The app sets it; set it too when you create a project. The Projects page shows when the file last changed from the file itself.
 - `shops` lists the project's shop columns, in order. Each must exist in `shops.json`.
 - `shipping[shop]`: the shipping the owner expects to pay that shop for this project's order. It is typed into the Shipping row of the totals breakdown.
-- `columns`: the project's own columns, such as Part Name Code for Toyota and Lexus parts. Each has an `id` (lowercase letters, digits and dashes), a `name`, a `type` and `at`. Types: `text`, `number`, `date` (`YYYY-MM-DD`), `link` (a URL) and `check` (Yes/No). `at` is the column's zero-based place in the table: Description is 0, then Part Number, Qty, all the shop columns as one place, Best, Spent and Expected By, with custom columns placed among them (`columnOrder` in `lib/garage.mjs`). `at` starts at 1, and a number past the end puts the column last.
+- `columns`: the project's own columns, such as Part Name Code for Toyota and Lexus parts. Each has an `id` (lowercase letters, digits and dashes), a `name`, a `type` and `at`. Types: `text`, `number`, `date` (`YYYY-MM-DD`), `link` (a URL) and `check` (Yes/No). `at` is the column's zero-based place in the table: Description is 0, then Part Number, Qty, all the shop columns as one place, Best, Spent and Expected By, with custom columns placed among them (`columnOrder` in `lib/partfolio.mjs`). `at` starts at 1, and a number past the end puts the column last.
 - Part `id`: a short random base36 id, unique in the project. `name` is the Description column. `fields[column id]` holds the part's custom column values; a Yes/No column stores only `true`, and an empty value is left out. `expected` is an optional date the part should arrive or be available (Expected By).
 - `qty` is a whole number. 0 means not buying: the row stays visible as an alternative, such as a kit versus separate parts, and gets no best price.
 - `prices[shop]`: the current price of one listing before tax, with no history, and `url` for the listing. A listing is one unit unless `pack` (a whole number of 2 or more) says the shop sells a set, such as a pair of shocks for one price. The row then needs `ceil(qty / pack)` listings. At an international shop, `duties` and `taxes` are per listing. The app takes them as the shop's checkout shows them for the row and divides by the number of listings.
@@ -88,7 +88,7 @@ The plan is simple on purpose:
 
 ## Keep personal data out of this repo
 
-This repo is private for now, but it is built to be shared later. Personal information never goes in it: names, emails, street addresses, ZIP codes, VINs, accounts, the owner's groups and projects, or the shops near them. All of that belongs in `data/`. Use the fictional garage in `example/` for docs, tests and examples.
+This repo is private for now, but it is built to be shared later. Personal information never goes in it: names, emails, street addresses, ZIP codes, VINs, accounts, the owner's groups and projects, or the shops near them. All of that belongs in `data/`. Use the fictional data in `example/` for docs, tests and examples.
 
 Git hooks in `.githooks/` check every commit, commit message and push for personal data, using the real values in `data/` and patterns such as emails, VINs and tokens. A GitHub check repeats this on every push.
 
@@ -99,9 +99,9 @@ Git hooks in `.githooks/` check every commit, commit message and push for person
 
 ## For developers
 
-All business logic is pure, in `lib/garage.mjs`: validation and the buy plan. All storage sits behind `createStore()` in `lib/store.mjs`, which the CLI and the server use, and the browser app talks only to the server's JSON API (`lib/server.mjs`). A hosted version would swap in a store with the same methods and leave the rest alone.
+All business logic is pure, in `lib/partfolio.mjs`: validation and the buy plan. All storage sits behind `createStore()` in `lib/store.mjs`, which the CLI and the server use, and the browser app talks only to the server's JSON API (`lib/server.mjs`). A hosted version would swap in a store with the same methods and leave the rest alone.
 
-The browser app is React with Mantine (`@mantine/core`, `hooks`, `modals`, `notifications`) and Tabler icons, in plain JavaScript with JSX under `app/src`. It imports the plan from `lib/garage.mjs`, so the grid and the CLI always agree. Vite builds it into `app/dist`, which the server serves. `garage ui` builds it first when `app/dist` is missing or older than the source. Use Mantine components and theme props before adding CSS; `app/src/styles.css` holds only the window layout, sticky table parts and cell states. Keep the `data-*` attributes; `test/ui-smoke.mjs` finds things by them.
+The browser app is React with Mantine (`@mantine/core`, `hooks`, `modals`, `notifications`) and Tabler icons, in plain JavaScript with JSX under `app/src`. It imports the plan from `lib/partfolio.mjs`, so the grid and the CLI always agree. Vite builds it into `app/dist`, which the server serves. `partfolio ui` builds it first when `app/dist` is missing or older than the source. Use Mantine components and theme props before adding CSS; `app/src/styles.css` holds only the window layout, sticky table parts and cell states. Keep the `data-*` attributes; `test/ui-smoke.mjs` finds things by them.
 
 ```sh
 npm install         # once, and after package.json changes

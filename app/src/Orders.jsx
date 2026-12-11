@@ -4,7 +4,7 @@ import { ActionIcon, Alert, Anchor, Button, Checkbox, Drawer, Group, Paper, Simp
 import { modals } from '@mantine/modals';
 import { IconAlertTriangle, IconPencil, IconTrash, IconTruckDelivery } from '@tabler/icons-react';
 import { useState } from 'react';
-import { allParts, listings, newId, orderEstimate, orderedParts, round } from '../../lib/garage.mjs';
+import { allParts, listings, newId, orderEstimate, orderedParts, round } from '../../lib/partfolio.mjs';
 import { trackingLinks } from '../../lib/tracking.mjs';
 import { day, parseMoney, today } from './format.js';
 import { askConfirm, notify } from './ui.jsx';
@@ -61,7 +61,7 @@ function OrderForm({ g, shop, order, close }) {
   // Parts this placed order had that are now unticked, such as one the shop cancelled.
   const dropped = (order?.items ?? []).filter((i) => !picked.includes(i.part)).map((i) => candidates.find((p) => p.id === i.part) ?? { name: i.part });
   const subtotal = round(lines.reduce((s, l) => s + l.qty * l.price, 0));
-  const estimate = orderEstimate(g.garage, g.shops, shop, candidates.filter((p) => picked.includes(p.id)));
+  const estimate = orderEstimate(g.settings, g.shops, shop, candidates.filter((p) => picked.includes(p.id)));
   const shown = { ...v, tax: v.tax ?? String(estimate.tax), fees: v.fees ?? String(estimate.fees) };
   const amount = (key) => Number(String(shown[key]).replace(/[$,]/g, '')) || 0;
   shown.total = v.total ?? String(round(subtotal + amount('shipping') + amount('tax') + amount('fees')));

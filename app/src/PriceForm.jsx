@@ -2,7 +2,7 @@
 // or as a set, plus duties and taxes at an international one.
 import { Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { useState } from 'react';
-import { allParts, listings, round } from '../../lib/garage.mjs';
+import { allParts, listings, round } from '../../lib/partfolio.mjs';
 import { parseMoney } from './format.js';
 
 const parsePack = (text) => {

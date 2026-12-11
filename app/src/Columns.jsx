@@ -5,7 +5,7 @@ import { DatePickerInput } from '@mantine/dates';
 import { modals } from '@mantine/modals';
 import { IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
-import { BUILT_IN_COLUMNS, COLUMN_TYPES, allParts, columnOrder, fieldFits, newId, slug } from '../../lib/garage.mjs';
+import { BUILT_IN_COLUMNS, COLUMN_TYPES, allParts, columnOrder, fieldFits, newId, slug } from '../../lib/partfolio.mjs';
 import { EditCell, notify } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);

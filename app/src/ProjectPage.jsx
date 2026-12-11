@@ -4,7 +4,7 @@ import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
 import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconColumns, IconChevronDown, IconChevronRight, IconDots, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { Fragment, useReducer, useState } from 'react';
-import { allParts, columnOrder, newId, orderedParts, plan, round } from '../../lib/garage.mjs';
+import { allParts, columnOrder, newId, orderedParts, plan, round } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { CustomCell, DateCell, openColumnsForm } from './Columns.jsx';
 import { OrdersDrawer, openOrderForm, orderableParts } from './Orders.jsx';
@@ -29,10 +29,10 @@ function partMatcher(query) {
 
 async function loadProject(groupId, projectId) {
   const path = `projects/${groupId}/${projectId}`;
-  const [garage, shops, project, group, list] = await Promise.all([api.load('garage'), api.load('shops'), api.load(path), api.load(`groups/${groupId}`), api.load('list')]);
+  const [settings, shops, project, group, list] = await Promise.all([api.load('settings'), api.load('shops'), api.load(path), api.load(`groups/${groupId}`), api.load('list')]);
   if (!project) throw new Error('This project does not exist.');
   const modified = list.find((g) => g.id === groupId)?.projects.find((p) => p.id === projectId)?.modified;
-  return { garage, shops, project, group, modified };
+  return { settings, shops, project, group, modified };
 }
 
 // What each part has cost so far, from every order it is in.
@@ -50,14 +50,14 @@ export function ProjectPage({ groupId, projectId }) {
   const [, redraw] = useReducer((n) => n + 1, 0);
   const phone = useMediaQuery('(max-width: 720px)');
   // Collapsed sections, by name, remembered per project in this browser.
-  const [collapsed, setCollapsed] = useLocalStorage({ key: `garage-collapsed:${groupId}/${projectId}`, defaultValue: [] });
+  const [collapsed, setCollapsed] = useLocalStorage({ key: `partfolio-collapsed:${groupId}/${projectId}`, defaultValue: [] });
   const [query, setQuery] = useState('');
   if (!data) return <Problem error={error} />;
 
-  const { garage, shops, project, group, modified } = data;
-  const result = plan(garage, shops, project);
+  const { settings, shops, project, group, modified } = data;
+  const result = plan(settings, shops, project);
   const g = {
-    garage,
+    settings,
     shops,
     project,
     result,
@@ -70,7 +70,7 @@ export function ProjectPage({ groupId, projectId }) {
     order: columnOrder(project),
     custom: new Map((project.columns ?? []).map((c) => [c.id, c])),
     edit: (change) => act(() => api.edit(path, change)),
-    $: (n) => money(n, garage.currency),
+    $: (n) => money(n, settings.currency),
     showOrders: () => setOrdersOpen(true),
   };
   const { columns } = g;
@@ -127,7 +127,7 @@ export function ProjectPage({ groupId, projectId }) {
   const matches = partMatcher(query);
   const searching = Boolean(matches);
   const shownParts = (section) => (matches ? section.parts.filter(matches) : collapsed.includes(section.name) ? [] : section.parts);
-  const $ = (n) => money(n, garage.currency);
+  const $ = (n) => money(n, settings.currency);
   return (
     <Page
       crumb={
@@ -373,7 +373,7 @@ function ShopHead({ g, shop }) {
     });
   };
   return (
-    <Table.Th className="col-shop num" data-shop={shop} title={taxLabel(v, g.garage)}>
+    <Table.Th className="col-shop num" data-shop={shop} title={taxLabel(v, g.settings)}>
       {v.name}
       <Menu position="bottom-end" width={220} withinPortal>
         <Menu.Target>
@@ -382,7 +382,7 @@ function ShopHead({ g, shop }) {
           </ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
-          <Menu.Label>{taxLabel(v, g.garage)}</Menu.Label>
+          <Menu.Label>{taxLabel(v, g.settings)}</Menu.Label>
           {orderableParts(project, shop).length > 0 && <Menu.Item onClick={() => openOrderForm(g, shop)}>Record order…</Menu.Item>}
           {v.url && (
             <Menu.Item component="a" href={v.url} target="_blank" rel="noreferrer" rightSection={<IconExternalLink size={14} />}>
@@ -442,7 +442,7 @@ function spentPieces(project) {
 // column's parts, tax, duties and shipping.
 function Totals({ g }) {
   const { columns, result } = g;
-  const [open, setOpen] = useLocalStorage({ key: 'garage-totals-open', defaultValue: false });
+  const [open, setOpen] = useLocalStorage({ key: 'partfolio-totals-open', defaultValue: false });
   const best = Object.fromEntries(PIECES.map(([key]) => [key, round(Object.values(result.shops).reduce((s, t) => s + t[key], 0))]));
   const spent = spentPieces(g.project);
   const cell = (value, props = {}) => (

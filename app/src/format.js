@@ -1,5 +1,5 @@
 // Number formats and the parsers for what the owner types into tax and money fields.
-import { round } from '../../lib/garage.mjs';
+import { round } from '../../lib/partfolio.mjs';
 
 export const num = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const money = (n, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(n);
@@ -9,9 +9,9 @@ export const when = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { mont
 export const today = () => new Date().toLocaleDateString('en-CA');
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export function taxLabel(shop, garage) {
+export function taxLabel(shop, settings) {
   if (shop.international) return 'international';
-  if (shop.tax === 'home') return `home tax ${pct(garage.homeTaxRate ?? 0)}`;
+  if (shop.tax === 'home') return `home tax ${pct(settings.homeTaxRate ?? 0)}`;
   if (shop.tax === 0) return 'no tax';
   if (typeof shop.tax === 'number') return `tax ${pct(shop.tax)}`;
   return 'tax unknown';
