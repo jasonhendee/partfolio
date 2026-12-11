@@ -104,6 +104,10 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .grid tr.is-ordered .cell { color: var(--mantine-color-dimmed); }
 /* Price cells open an editor, like selecting a spreadsheet cell, so they keep the arrow; their ↗ link shows the hand. */
 .grid button.cell { cursor: default; }
+/* Room for the date picker's clear button, which shows only on the row being pointed at or used. */
+.grid .cell.date { padding-right: 28px; white-space: nowrap; }
+.grid tr .mantine-DatePickerInput-section { opacity: 0; }
+.grid tr:hover .mantine-DatePickerInput-section, .grid tr:focus-within .mantine-DatePickerInput-section { opacity: 1; }
 .grid .cell[data-locked]:hover { background: transparent; }
 .grid tr.add-row .cell { color: var(--mantine-color-dimmed); }
 .grid tr.add-row .cell:focus { color: inherit; }

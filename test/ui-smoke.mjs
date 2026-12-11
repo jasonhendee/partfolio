@@ -322,15 +322,22 @@ try {
   assert.equal(await js(`document.querySelector('tr[data-part=u6b2]').classList.contains('zero')`), true, 'a qty 0 row is dimmed');
   await footerMatchesPlan('after qty 0');
 
-  await type('[data-key="p7a2:expected"]', '2026-12-24');
-  await press('Enter');
-  await until(() => part('p7a2').expected === '2026-12-24', 'expected date saved');
+  assert.equal(await js(`document.querySelector('th.col-date').textContent`), 'Expected By');
+  await click('[data-key="p7a2:expected"]');
+  await until(() => js(`!!document.querySelector('.mantine-DatePickerInput-day')`), 'the expected by cell opens a calendar');
+  await js(`[...document.querySelectorAll('.mantine-DatePickerInput-day:not([data-outside])')].find((d) => d.textContent === '24').click()`);
+  await until(() => /^\d{4}-\d{2}-24$/.test(part('p7a2').expected ?? ''), 'a picked date is saved as YYYY-MM-DD');
   await idle();
-  await type('[data-key="s4n8:expected"]', 'soon');
-  await press('Enter');
-  await until(() => js(`!!document.querySelector('[data-notify=error]')`), 'a bad date is refused');
-  assert.equal(part('s4n8').expected, undefined, 'a bad date is not saved');
-  await js(`document.querySelectorAll('.mantine-Notification-root button').forEach((b) => b.click())`);
+  assert.match(await textOf('[data-key="p7a2:expected"]'), /^[A-Z][a-z]{2} 24, \d{4}$/, 'the date shows like Dec 24, 2026');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await idle();
+  {
+    const at = await js(`(() => { const b = document.querySelector('[aria-label="Clear expected by date of Pad kit, front disc brake"]'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+  }
+
+  await until(() => part('p7a2').expected === undefined, 'the date can be cleared');
   await idle();
 
   await type('tbody[data-section="2"] tr.add-row input', 'Thermostat');

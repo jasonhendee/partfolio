@@ -1,5 +1,6 @@
 // The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
 import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Drawer, Group, List, Menu, Popover, Table, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { DatePickerInput } from '@mantine/dates';
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
 import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconDots, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
@@ -25,7 +26,6 @@ function partMatcher(query) {
     return words.every((w) => fields.some((f) => f.includes(w)));
   };
 }
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 async function loadProject(groupId, projectId) {
   const path = `projects/${groupId}/${projectId}`;
@@ -195,7 +195,7 @@ export function ProjectPage({ groupId, projectId }) {
             ))}
             <Table.Th className="col-best num">Best</Table.Th>
             <Table.Th className="col-spent num">Spent</Table.Th>
-            <Table.Th className="col-date">Expected</Table.Th>
+            <Table.Th className="col-date">Expected By</Table.Th>
             <Table.Th className="col-menu" />
           </Table.Tr>
         </Table.Thead>
@@ -505,7 +505,6 @@ function PartRow({ g, part, index, locked }) {
             if (!/^\d+$/.test(raw)) throw new Error('Quantity must be a whole number. Use 0 to keep a part as an alternative.');
             target.qty = Number(raw);
           } else if (key === 'name' && !raw) throw new Error('A part needs a description.');
-          else if (key === 'expected' && raw && !DATE.test(raw)) throw new Error('Use a date like 2026-12-24.');
           else if (raw) target[key] = raw;
           else delete target[key];
         })
@@ -535,7 +534,28 @@ function PartRow({ g, part, index, locked }) {
           ))}
           <BestCell g={g} part={part} />
           <Table.Td className="num pad spent">{g.spent[part.id] != null ? g.$(g.spent[part.id]) : ''}</Table.Td>
-          <Table.Td>{field('expected', 'Expected date', 'date')}</Table.Td>
+          <Table.Td>
+            <DatePickerInput
+              variant="unstyled"
+              classNames={{ input: 'cell date' }}
+              value={part.expected ?? null}
+              valueFormat="MMM D, YYYY"
+              clearable
+              clearButtonProps={{ 'aria-label': `Clear expected by date of ${part.name}` }}
+              placeholder=""
+              popoverProps={{ withinPortal: true }}
+              aria-label={`Expected by date of ${part.name}`}
+              data-col="expected"
+              data-key={`${part.id}:expected`}
+              onChange={(date) =>
+                g.edit((p) => {
+                  const target = findPart(p, part.id);
+                  if (date) target.expected = date;
+                  else delete target.expected;
+                })
+              }
+            />
+          </Table.Td>
           <Table.Td className="col-menu">
             {ordered.has(part.id) ? null : (
               <ActionIcon variant="subtle" color="gray" aria-label={`Delete ${part.name}`} title={`Delete ${part.name}`} onClick={remove}>

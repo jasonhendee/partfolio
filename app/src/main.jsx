@@ -1,5 +1,6 @@
 import '@mantine/core/styles.layer.css';
 import '@mantine/notifications/styles.layer.css';
+import '@mantine/dates/styles.layer.css';
 import './styles.css';
 import { Anchor, AppShell, Button, Group, MantineProvider, Text, createTheme } from '@mantine/core';
 import { useHash, useWindowEvent } from '@mantine/hooks';
