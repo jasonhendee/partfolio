@@ -3,6 +3,7 @@ import '@mantine/notifications/styles.layer.css';
 import '@mantine/dates/styles.layer.css';
 import './styles.css';
 import { Anchor, AppShell, Button, Group, MantineProvider, Text, createTheme } from '@mantine/core';
+import { DatesProvider } from '@mantine/dates';
 import { useHash, useWindowEvent } from '@mantine/hooks';
 import { ModalsProvider, useModals } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
@@ -142,10 +143,12 @@ function Backup() {
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <MantineProvider theme={theme} forceColorScheme="light">
-      <ModalsProvider>
-        <Notifications position="bottom-center" />
-        <App />
-      </ModalsProvider>
+      <DatesProvider settings={{ firstDayOfWeek: 0 }}>
+        <ModalsProvider>
+          <Notifications position="bottom-center" />
+          <App />
+        </ModalsProvider>
+      </DatesProvider>
     </MantineProvider>
   </StrictMode>,
 );

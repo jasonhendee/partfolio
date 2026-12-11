@@ -325,6 +325,7 @@ try {
   assert.equal(await js(`document.querySelector('th.col-date').textContent`), 'Expected By');
   await click('[data-key="p7a2:expected"]');
   await until(() => js(`!!document.querySelector('.mantine-DatePickerInput-day')`), 'the expected by cell opens a calendar');
+  assert.equal(await js(`document.querySelector('.mantine-DatePickerInput-weekday').textContent`), 'Su', 'calendars start on Sunday');
   await js(`[...document.querySelectorAll('.mantine-DatePickerInput-day:not([data-outside])')].find((d) => d.textContent === '24').click()`);
   await until(() => /^\d{4}-\d{2}-24$/.test(part('p7a2').expected ?? ''), 'a picked date is saved as YYYY-MM-DD');
   await idle();
