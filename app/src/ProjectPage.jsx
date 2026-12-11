@@ -710,7 +710,7 @@ function AddRow({ g, section, si }) {
     <CellInput value={v[key]} onChange={(e) => setV({ ...v, [key]: e.currentTarget.value })} data-dirty={v[key] !== blank[key] || undefined} {...props} />
   );
   // Saves the new part on Enter, when focus leaves the row with a description typed, or when a
-  // price spot is clicked. Gives the new part's id, or nothing if it wasn't added.
+  // shop's price cell is clicked. Gives the new part's id, or nothing if it wasn't added.
   const add = async () => {
     const name = v.name.trim();
     if (!name) return;
@@ -725,7 +725,7 @@ function AddRow({ g, section, si }) {
     if (!added) setV(v);
     return added ? id : undefined;
   };
-  // A price spot adds the part from what is typed, then opens that shop's price editor for it.
+  // Clicking a shop's empty price cell adds the part from what is typed, then opens that price's editor.
   const addPrice = async (shop, e) => {
     if (!v.name.trim()) return e.currentTarget.closest('tr').querySelector('input').focus();
     const id = await add();
@@ -753,15 +753,12 @@ function AddRow({ g, section, si }) {
           g.columns.map((shop) => (
             <Table.Td key={shop} className="price">
               <UnstyledButton
-                className="cell num add-price"
+                className="cell num"
                 aria-label={`Add this part with a ${g.shops[shop].name} price`}
-                title={v.name.trim() ? `Add this part and enter its ${g.shops[shop].name} price` : 'Type a description first'}
                 data-add-price={shop}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => addPrice(shop, e)}
-              >
-                + price
-              </UnstyledButton>
+              />
             </Table.Td>
           ))
         ) : null,

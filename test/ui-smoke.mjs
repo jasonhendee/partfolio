@@ -361,7 +361,7 @@ try {
     const count = project().sections[2].parts.length;
     await type('tbody[data-section="2"] tr.add-row input', 'Coolant');
     await click('tbody[data-section="2"] tr.add-row [data-add-price=amazon]');
-    await until(() => project().sections[2].parts.length === count + 1, 'a price spot adds the typed part');
+    await until(() => project().sections[2].parts.length === count + 1, 'clicking an empty price cell adds the typed part');
     const id = project().sections[2].parts.at(-1).id;
     assert.equal(project().sections[2].parts.at(-1).name, 'Coolant');
     await until(() => js(`document.querySelector('.mantine-Popover-dropdown')?.textContent.includes('Coolant')`), "the new part's price editor opens at once");
@@ -369,7 +369,7 @@ try {
     await submit();
     await until(() => part(id).prices.amazon?.price === 9, 'the price is saved on the new part');
     await idle();
-    await footerMatchesPlan('after adding a part from a price spot');
+    await footerMatchesPlan('after adding a part from its price cell');
   }
   {
     const heads = () => js(`[...document.querySelectorAll('tr.heads th')].map((th) => th.textContent.replace(/\\s*…$/, '').trim())`);

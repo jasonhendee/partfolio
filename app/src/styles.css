@@ -113,9 +113,7 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .grid .cell[data-locked]:hover { background: transparent; }
 .grid tr.add-row .cell { color: var(--mantine-color-dimmed); }
 .grid tr.add-row .cell:focus { color: inherit; }
-/* The add row's price spots show only on the row being pointed at or typed in. */
-.grid tr.add-row .add-price { visibility: hidden; cursor: pointer; }
-.grid tr.add-row:hover .add-price, .grid tr.add-row:focus-within .add-price { visibility: visible; }
+
 .grid tbody tr.part:hover > td, .grid tbody tr.row:hover > td { background-image: linear-gradient(rgb(127 127 127 / 0.05), rgb(127 127 127 / 0.05)); }
 [data-tag] { flex: none; }
 .price-form { width: 270px; }

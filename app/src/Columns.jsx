@@ -141,7 +141,7 @@ function ColumnsForm({ g, close }) {
     <form onSubmit={save} data-columns-form>
       <Stack gap="sm">
         <Text size="sm" c="dimmed">
-          Add columns this project needs, such as a part name code. Position is the column's place in the table, counting from 0. The shop columns count as one place.
+          Add columns this project needs. Position is the column's place in the table, counting from 0. The shop columns count as one place.
         </Text>
         {rows.map((r, i) => (
           <Group key={r.id ?? `new-${i}`} gap="xs" wrap="nowrap" align="flex-end" data-column-row={i}>
