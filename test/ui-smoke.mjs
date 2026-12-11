@@ -154,6 +154,21 @@ try {
   await idle();
   assert.equal(await js(`document.querySelectorAll('.mantine-Popover-dropdown').length`), 0, 'an ordered part has no price form');
   assert.equal(await js(`document.querySelector('tr[data-part=o2f4] [aria-label^="Delete"]')`), null, 'an ordered part has no delete button');
+
+  const rowsIn = (si) => js(`document.querySelectorAll('tbody[data-section="${si}"] tr.part').length`);
+  const shown = await rowsIn(0);
+  await click('[data-collapse="0"]');
+  await until(async () => (await rowsIn(0)) === 0, 'a section collapses');
+  await send('Page.reload');
+  await until(() => js(`document.querySelectorAll('tbody[data-section]').length > 1`), 'the grid reloads');
+  assert.equal(await rowsIn(0), 0, 'a collapsed section stays collapsed after a reload');
+  assert.ok((await rowsIn(1)) > 0, 'other sections stay open');
+  await click('[data-collapse-all]');
+  await until(() => js(`document.querySelectorAll('tr.part').length === 0`), 'collapse all hides every part');
+  assert.equal(await js(`document.querySelector('[data-collapse-all]').getAttribute('aria-label')`), 'Expand all sections');
+  await click('[data-collapse-all]');
+  await until(() => js(`document.querySelectorAll('tr.part').length === 12`), 'expand all shows every part');
+  assert.equal(await rowsIn(0), shown);
   assert.equal(await textOf('tr[data-part=g7w1] .best'), 'no price', 'unpriced row flagged');
   assert.equal(await js(`document.querySelector('tr[data-part=b2k6]').classList.contains('zero')`), true, 'a qty 0 alternative is dimmed');
   assert.equal(await textOf('tr[data-part=b2k6] .best'), '', 'a qty 0 alternative has no best');

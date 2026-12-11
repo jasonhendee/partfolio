@@ -37,6 +37,8 @@ export function ProjectPage({ groupId, projectId }) {
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [, redraw] = useReducer((n) => n + 1, 0);
   const phone = useMediaQuery('(max-width: 720px)');
+  // Collapsed sections, by name, remembered per project in this browser.
+  const [collapsed, setCollapsed] = useLocalStorage({ key: `garage-collapsed:${groupId}/${projectId}`, defaultValue: [] });
   if (!data) return <Problem error={error} />;
 
   const { garage, shops, project, group, modified } = data;
@@ -141,7 +143,21 @@ export function ProjectPage({ groupId, projectId }) {
         <Table.Thead>
           <Totals g={g} />
           <Table.Tr className="heads">
-            <Table.Th className="col-name">Description</Table.Th>
+            <Table.Th className="col-name">
+              <Group gap={4} wrap="nowrap">
+                {project.sections.length > 0 &&
+                  (() => {
+                    const allShut = project.sections.every((s) => collapsed.includes(s.name));
+                    const label = allShut ? 'Expand all sections' : 'Collapse all sections';
+                    return (
+                      <ActionIcon variant="subtle" color="gray" size="sm" aria-label={label} title={label} data-collapse-all onClick={() => setCollapsed(allShut ? [] : project.sections.map((s) => s.name))}>
+                        {allShut ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
+                      </ActionIcon>
+                    );
+                  })()}
+                Description
+              </Group>
+            </Table.Th>
             <Table.Th className="col-code">Part Name Code</Table.Th>
             <Table.Th className="col-pn">Part Number</Table.Th>
             <Table.Th className="col-qty num">Qty</Table.Th>
@@ -162,11 +178,27 @@ export function ProjectPage({ groupId, projectId }) {
                   <Table.Tr className="section">
                     <Table.Th colSpan={columns.length + 8}>
                       <Group gap="sm" wrap="nowrap" className="section-head">
+                        <ActionIcon
+                          variant="subtle"
+                          color="gray"
+                          size="sm"
+                          aria-label={`${collapsed.includes(section.name) ? 'Expand' : 'Collapse'} ${section.name}`}
+                          aria-expanded={!collapsed.includes(section.name)}
+                          data-collapse={si}
+                          onClick={() => setCollapsed(collapsed.includes(section.name) ? collapsed.filter((n) => n !== section.name) : [...collapsed, section.name])}
+                        >
+                          {collapsed.includes(section.name) ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
+                        </ActionIcon>
                         <EditCell
                           value={section.name}
                           inputClass="section-name"
                           aria-label="Section name"
-                          onCommit={(text) => text.trim() && g.edit((p) => void (p.sections[si].name = text.trim()))}
+                          onCommit={(text) => {
+                            const name = text.trim();
+                            if (!name) return;
+                            if (collapsed.includes(section.name)) setCollapsed(collapsed.map((n) => (n === section.name ? name : n)));
+                            return g.edit((p) => void (p.sections[si].name = name));
+                          }}
                         />
                         <Text size="xs" c="dimmed" className="nowrap">
                           {plural(section.parts.length, 'part')}
@@ -191,11 +223,9 @@ export function ProjectPage({ groupId, projectId }) {
                       </Group>
                     </Table.Th>
                   </Table.Tr>
-                  {section.parts.map((part, pi) => (
-                    <PartRow key={part.id} g={g} part={part} index={pi} />
-                  ))}
+                  {collapsed.includes(section.name) ? null : section.parts.map((part, pi) => <PartRow key={part.id} g={g} part={part} index={pi} />)}
                   {drop.placeholder}
-                  <AddRow g={g} section={section} si={si} />
+                  {collapsed.includes(section.name) ? null : <AddRow g={g} section={section} si={si} />}
                 </Table.Tbody>
               )}
             </Droppable>
