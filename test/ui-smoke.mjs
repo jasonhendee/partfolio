@@ -178,6 +178,7 @@ try {
   await idle();
   await footerMatchesPlan('after an international price');
 
+  assert.equal(await js(`!!document.querySelector('[data-restart]')`), false, 'no restart notice while the server runs the current code');
   assert.match(await textOf('[data-subtitle]'), /^Added Nov 28, 2026 · Modified [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/, 'the project page shows when it was added and last changed');
   assert.equal(await js(`document.querySelector('thead tr').classList.contains('totals')`), true, 'the totals line sits above the column headers');
   await click('[data-action=toggle-totals]');

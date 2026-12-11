@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { check, orderEstimate, plan } from '../lib/garage.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
+import { startServer } from '../lib/server.mjs';
 
 const garage = { currency: 'USD', homeTaxRate: 0.1 };
 
@@ -147,4 +148,24 @@ test('an order estimate counts sales tax at a domestic shop and duties and taxes
   const parts = [part('a', { home: { price: 10 }, japan: { price: 8, duties: 1, taxes: 0.5 } }, { qty: 3 }), part('b', { home: { price: 5 }, japan: { price: 4 } })];
   assert.deepEqual(orderEstimate(garage, shops, 'home', parts), { subtotal: 35, tax: 3.5, fees: 0 });
   assert.deepEqual(orderEstimate(garage, shops, 'japan', parts), { subtotal: 28, tax: 1.5, fees: 3 });
+});
+
+test('the server says when its own code changed since it started', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'garage-app-'));
+  for (const dir of ['lib', 'bin']) mkdirSync(join(root, dir));
+  writeFileSync(join(root, 'lib', 'a.mjs'), 'export {};\n');
+  writeFileSync(join(root, 'bin', 'b.mjs'), '\n');
+  const port = 4900 + Math.floor(Math.random() * 90);
+  const server = await new Promise((ok) => {
+    const s = startServer({ appRoot: root, store: createStore(join(root, 'data')), port, onListening: () => ok(s) });
+  });
+  const stale = async () => (await (await fetch(`http://localhost:${port}/api/app`, { headers: { 'X-Garage': '1' } })).json()).stale;
+  try {
+    assert.equal(await stale(), false);
+    writeFileSync(join(root, 'lib', 'a.mjs'), 'export const changed = true;\n');
+    assert.equal(await stale(), true);
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true });
+  }
 });

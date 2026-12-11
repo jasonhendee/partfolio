@@ -61,13 +61,33 @@ function App() {
             {nav('#/', 'Projects', route === '' || route === undefined)}
             {nav('#/shops', 'Shops', route === 'shops')}
           </Group>
-          <Backup />
+          <Group ml="auto" gap="md" wrap="nowrap">
+            <RestartNotice />
+            <Backup />
+          </Group>
         </Group>
       </AppShell.Header>
       <AppShell.Main className="main">
         <Refresh.Provider value={rev}>{page}</Refresh.Provider>
       </AppShell.Main>
     </AppShell>
+  );
+}
+
+// Garage's code can change while it runs, such as after an update. The pages then run new code
+// against the old server, so ask for a restart.
+function RestartNotice() {
+  const [stale, setStale] = useState(false);
+  const check = useCallback(async () => setStale(await api.appStale()), []);
+  useEffect(() => {
+    check();
+  }, [check]);
+  useWindowEvent('focus', check);
+  if (!stale) return null;
+  return (
+    <Text size="xs" c="orange.8" fw={600} data-restart>
+      Garage was updated. Close its window and start it again.
+    </Text>
   );
 }
 
@@ -97,14 +117,13 @@ function Backup() {
   };
   if (!pending)
     return (
-      <Group gap={4} ml="auto" c="dimmed" wrap="nowrap" data-backup="clean" title="Everything is on GitHub">
+      <Group gap={4} c="dimmed" wrap="nowrap" data-backup="clean" title="Everything is on GitHub">
         <IconCloudCheck size={16} />
         <Text size="xs">Backed up</Text>
       </Group>
     );
   return (
     <Button
-      ml="auto"
       size="compact-sm"
       variant="light"
       color="orange"

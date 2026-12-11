@@ -17,6 +17,12 @@ export async function remove(path) {
 // Tells the page a file changed, so the Back up button can look again.
 const saved = () => window.dispatchEvent(new Event('garage:saved'));
 
+// True when Garage was updated after it started, so it needs a restart.
+export async function appStale() {
+  const { status, json } = await call('GET', 'app');
+  return status === 200 ? json.stale : status === 404;
+}
+
 // What is not on GitHub yet, and backing it up. See lib/backup.mjs.
 export async function backupStatus() {
   const { status, json } = await call('GET', 'backup');
