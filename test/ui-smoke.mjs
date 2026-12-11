@@ -148,7 +148,7 @@ try {
   await shot('phone.png');
   await send('Emulation.clearDeviceMetricsOverride');
   await idle();
-  assert.equal(await textOf('tr[data-part=o2f4] .best'), 'ordered', 'ordered row is marked');
+  assert.equal(await textOf('tr[data-part=o2f4] .best'), 'RockAutoordered', 'an ordered row shows where it was ordered');
   assert.equal(await textOf('tr[data-part=o2f4] .spent'), '$6.20', 'ordered row shows what it cost');
   await click('[data-key="o2f4:v:amazon"]');
   await idle();

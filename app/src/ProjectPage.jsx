@@ -567,11 +567,17 @@ function PriceCell({ g, part, shop }) {
 function BestCell({ g, part }) {
   const best = g.result.best[part.id];
   let content = null;
-  if (g.ordered.has(part.id))
+  const order = g.ordered.get(part.id);
+  if (order)
     content = (
-      <Tag color="blue" component="button" onClick={g.showOrders} style={{ cursor: 'pointer' }} title="See the order">
-        ordered
-      </Tag>
+      <Group justify="space-between" gap="sm" wrap="nowrap" preventGrowOverflow={false}>
+        <Text span size="xs" c="dimmed" truncate data-ordered-at>
+          {g.shops[order.shop]?.name ?? order.shop}
+        </Text>
+        <Tag color="blue" component="button" onClick={g.showOrders} style={{ cursor: 'pointer' }} title={`Ordered ${day(order.date)}${order.order ? `, order ${order.order}` : ''}. See the order.`}>
+          ordered
+        </Tag>
+      </Group>
     );
   else if (g.result.unpriced.includes(part.id)) content = <Tag color="orange">no price</Tag>;
   else if (best)
