@@ -195,12 +195,45 @@ try {
   await click('[data-action=toggle-totals]');
   await until(() => js(`document.querySelectorAll('tr.breakdown').length === 0`), 'the breakdown closes');
 
+  const layout = () => project().sections.map((sec) => `${sec.name}: ${sec.parts.map((x) => x.id).join(' ')}`);
+  const before = layout();
+  await click('[aria-label="Move Brakes down"]');
+  await until(() => project().sections[1].name === 'Brakes', 'a section moves down');
+  assert.deepEqual(layout(), [before[1], before[0], before[2]], 'moving a section keeps its parts');
+  await idle();
+  await click('[aria-label="Move Brakes up"]');
+  await until(() => project().sections[0].name === 'Brakes', 'a section moves back up');
+  await idle();
+  const drag = async (fromSel, toSel) => {
+    await js(`document.querySelector('.table-wrap').scrollTop = 0; document.querySelector(${JSON.stringify(fromSel)}).scrollIntoView({ block: 'center' })`);
+    await sleep(100);
+    const at = (sel) => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const [x, y] = await at(fromSel);
+    const [, ty] = await at(toSel);
+    const mouse = (type, mx, my) => send('Input.dispatchMouseEvent', { type, x: mx, y: my, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    await mouse('mousePressed', x, y);
+    for (let i = 1; i <= 12; i++) {
+      await mouse('mouseMoved', x, y + ((ty - y) * i) / 12);
+      await sleep(30);
+    }
+    await sleep(200);
+    await mouse('mouseReleased', x, ty);
+  };
+  await drag('tr[data-part=k3f9] .grip', 'tr[data-part=s4n8]');
+  await until(() => project().sections[0].parts.findIndex((x) => x.id === 'k3f9') === 2, 'dragging a part reorders it within its section');
+  await idle();
+  await drag('tr[data-part=v3e5] .grip', 'tr[data-part=c1p7]');
+  await until(() => project().sections[1].parts.some((x) => x.id === 'v3e5'), 'dragging a part moves it to another section');
+  assert.equal(project().sections[2].parts.some((x) => x.id === 'v3e5'), false, 'the moved part leaves its old section');
+  await idle();
+  await footerMatchesPlan('after moving parts');
+
   writeFileSync(join(copy, P, 'project.json'), JSON.stringify({ ...project(), name: 'Front end refresh (edited by an agent)' }, null, 2) + '\n');
   await type('[data-key="k3f9:qty"]', '4');
   await press('Enter');
   await until(() => part('k3f9').qty === 4, 'qty saved');
   await idle();
-  assert.equal(await js(`document.activeElement.dataset.key`), `${project().sections[0].parts[1].id}:qty`, 'Enter saves and moves down the column');
+  assert.equal(await js(`document.activeElement.dataset.key`), `${(({ parts }) => parts[parts.findIndex((x) => x.id === 'k3f9') + 1].id)(project().sections[0])}:qty`, 'Enter saves and moves down the column');
   assert.equal(project().name, 'Front end refresh (edited by an agent)', 'an edit made on disk meanwhile is kept, not clobbered');
   writeFileSync(join(copy, P, 'project.json'), JSON.stringify({ ...project(), name: 'Front end refresh (seen on focus)' }, null, 2) + '\n');
   await js(`window.dispatchEvent(new Event('focus'))`);
@@ -226,9 +259,9 @@ try {
   await js(`document.querySelectorAll('.mantine-Notification-root button').forEach((b) => b.click())`);
   await idle();
 
-  await type('tr.add-row:nth-last-child(1) input', 'Thermostat');
-  await type('tr.add-row:nth-last-child(1) td:nth-child(2) input', '90916');
-  await type('tr.add-row:nth-last-child(1) td:nth-child(3) input', '90916-03100');
+  await type('tbody[data-section="2"] tr.add-row input', 'Thermostat');
+  await type('tbody[data-section="2"] tr.add-row td:nth-child(2) input', '90916');
+  await type('tbody[data-section="2"] tr.add-row td:nth-child(3) input', '90916-03100');
   await press('Enter');
   await until(() => project().sections[2].parts.some((p) => p.name === 'Thermostat'), 'part added');
   assert.deepEqual(
@@ -237,9 +270,9 @@ try {
     'new part saved at the end of its section',
   );
   await idle();
-  assert.equal(await js(`document.querySelector('tr.add-row:nth-last-child(1) input').value`), '', 'the add row clears after adding');
+  assert.equal(await js(`document.querySelector('tbody[data-section="2"] tr.add-row input').value`), '', 'the add row clears after adding');
 
-  await type('tr.add-row:nth-last-child(1) input', 'Radiator cap');
+  await type('tbody[data-section="2"] tr.add-row input', 'Radiator cap');
   await js(`document.activeElement.blur()`);
   await until(() => project().sections[2].parts.some((p) => p.name === 'Radiator cap'), 'part added when focus leaves the add row');
   await idle();

@@ -22,6 +22,8 @@ The first start downloads what Garage needs, which takes a minute. Garage then o
 
 Set a part's quantity to 0 to keep it in the list without buying it, such as a kit you might buy instead.
 
+Drag a part by the handle at the left of its row to reorder it, or drop it into another section. Use the arrows beside a section's name to move the whole section up or down.
+
 The Projects page shows when each project was added and last changed. To delete a project, open the **...** menu at the end of its row.
 
 Every change saves to the `data` folder the moment you make it. Press **Cmd+Z** (Ctrl+Z on Windows) to undo the last change, and **Cmd+Shift+Z** to redo it.

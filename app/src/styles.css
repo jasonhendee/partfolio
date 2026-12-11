@@ -64,6 +64,11 @@ body { background: var(--mantine-color-gray-0); }
 .col-when { min-width: 170px; width: 1%; }
 .col-switch { width: 1%; }
 .col-menu { width: 36px; text-align: center; }
+.grip { display: inline-flex; align-items: center; align-self: stretch; padding: 0 2px 0 6px; color: var(--mantine-color-gray-5); cursor: grab; }
+.grip:hover { color: var(--mantine-color-gray-8); }
+.grid td.col-name > div > .mantine-Input-wrapper { flex: 1; min-width: 0; }
+/* A row being dragged leaves the table, so it keeps its look with a shadow of its own. */
+.grid tr.dragging { display: table; table-layout: fixed; box-shadow: var(--mantine-shadow-md); }
 .col-actions { width: 72px; padding: 0 4px !important; }
 .grid tr.archived td > * { opacity: 0.55; }
 .list .col-name { min-width: 260px; }

@@ -1,8 +1,9 @@
 // The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
 import { ActionIcon, Alert, Anchor, Badge, Button, Collapse, Drawer, Group, List, Menu, Popover, Table, Text, UnstyledButton } from '@mantine/core';
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
-import { IconAlertTriangle, IconChevronDown, IconChevronRight, IconDots, IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
-import { Fragment, useState } from 'react';
+import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconDots, IconGripVertical, IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
+import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
+import { useReducer, useState } from 'react';
 import { allParts, newId, orderedParts, plan, round } from '../../lib/garage.mjs';
 import * as api from './api.js';
 import { PriceForm } from './PriceForm.jsx';
@@ -31,6 +32,7 @@ export function ProjectPage({ groupId, projectId }) {
   const path = `projects/${groupId}/${projectId}`;
   const { data, error, act } = usePage(() => loadProject(groupId, projectId));
   const [editing, setEditing] = useState(null);
+  const [, redraw] = useReducer((n) => n + 1, 0);
   const phone = useMediaQuery('(max-width: 720px)');
   if (!data) return <Problem error={error} />;
 
@@ -74,6 +76,30 @@ export function ProjectPage({ groupId, projectId }) {
     act(async () => {
       const v = await askForm({ title: 'New section', submit: 'Add', fields: [{ name: 'name', label: 'Name, such as Brakes or Engine', required: true }] });
       if (v?.name.trim()) await api.edit(path, (p) => void p.sections.push({ name: v.name.trim(), parts: [] }));
+    });
+
+  // A dragged row leaves the table's layout, so its cells keep the widths they had in place.
+  const cellsOf = (id) => [...document.querySelectorAll(`tr[data-part="${id}"] > td`)];
+  const onBeforeCapture = ({ draggableId }) => {
+    for (const td of cellsOf(draggableId)) td.style.width = td.style.minWidth = td.style.maxWidth = `${td.getBoundingClientRect().width}px`;
+  };
+  // Moves a part within or between sections. The page shows the new order at once, then saves it.
+  const onDragEnd = ({ draggableId, source, destination }) => {
+    for (const td of cellsOf(draggableId)) td.style.width = td.style.minWidth = td.style.maxWidth = '';
+    if (!destination || (source.droppableId === destination.droppableId && source.index === destination.index)) return;
+    const move = (p) => {
+      const [part] = p.sections[source.droppableId].parts.splice(source.index, 1);
+      p.sections[destination.droppableId].parts.splice(destination.index, 0, part);
+    };
+    move(structuredClone(project));
+    g.edit(move);
+    move(project);
+    redraw();
+  };
+  const moveSection = (si, by) =>
+    g.edit((p) => {
+      const [section] = p.sections.splice(si, 1);
+      p.sections.splice(si + by, 0, section);
     });
 
   const editingPart = editing && findPart(project, editing.part);
@@ -120,36 +146,49 @@ export function ProjectPage({ groupId, projectId }) {
             <Table.Th className="col-menu" />
           </Table.Tr>
         </Table.Thead>
-        <Table.Tbody>
+        <DragDropContext onBeforeCapture={onBeforeCapture} onDragEnd={onDragEnd}>
           {project.sections.map((section, si) => (
-            <Fragment key={si}>
-              <Table.Tr className="section">
-                <Table.Th colSpan={columns.length + 8}>
-                  <Group gap="sm" wrap="nowrap" className="section-head">
-                    <EditCell
-                      value={section.name}
-                      inputClass="section-name"
-                      aria-label="Section name"
-                      onCommit={(text) => text.trim() && g.edit((p) => void (p.sections[si].name = text.trim()))}
-                    />
-                    <Text size="xs" c="dimmed" className="nowrap">
-                      {plural(section.parts.length, 'part')}
-                    </Text>
-                    {section.parts.length ? null : (
-                      <Button size="compact-sm" variant="subtle" color="gray" onClick={() => g.edit((p) => void p.sections.splice(si, 1))}>
-                        Remove section
-                      </Button>
-                    )}
-                  </Group>
-                </Table.Th>
-              </Table.Tr>
-              {section.parts.map((part) => (
-                <PartRow key={part.id} g={g} part={part} />
-              ))}
-              <AddRow g={g} section={section} si={si} />
-            </Fragment>
+            <Droppable key={si} droppableId={String(si)}>
+              {(drop) => (
+                <Table.Tbody ref={drop.innerRef} {...drop.droppableProps} data-section={si}>
+                  <Table.Tr className="section">
+                    <Table.Th colSpan={columns.length + 8}>
+                      <Group gap="sm" wrap="nowrap" className="section-head">
+                        <EditCell
+                          value={section.name}
+                          inputClass="section-name"
+                          aria-label="Section name"
+                          onCommit={(text) => text.trim() && g.edit((p) => void (p.sections[si].name = text.trim()))}
+                        />
+                        <Text size="xs" c="dimmed" className="nowrap">
+                          {plural(section.parts.length, 'part')}
+                        </Text>
+                        <Group gap={0} wrap="nowrap">
+                          <ActionIcon variant="subtle" color="gray" size="sm" disabled={si === 0} onClick={() => moveSection(si, -1)} aria-label={`Move ${section.name} up`} title="Move section up">
+                            <IconArrowUp size={14} />
+                          </ActionIcon>
+                          <ActionIcon variant="subtle" color="gray" size="sm" disabled={si === project.sections.length - 1} onClick={() => moveSection(si, 1)} aria-label={`Move ${section.name} down`} title="Move section down">
+                            <IconArrowDown size={14} />
+                          </ActionIcon>
+                        </Group>
+                        {section.parts.length ? null : (
+                          <Button size="compact-sm" variant="subtle" color="gray" onClick={() => g.edit((p) => void p.sections.splice(si, 1))}>
+                            Remove section
+                          </Button>
+                        )}
+                      </Group>
+                    </Table.Th>
+                  </Table.Tr>
+                  {section.parts.map((part, pi) => (
+                    <PartRow key={part.id} g={g} part={part} index={pi} />
+                  ))}
+                  {drop.placeholder}
+                  <AddRow g={g} section={section} si={si} />
+                </Table.Tbody>
+              )}
+            </Droppable>
           ))}
-        </Table.Tbody>
+        </DragDropContext>
       </Table>
       <Drawer
         opened={Boolean(editingPart) && phone}
@@ -395,7 +434,7 @@ const Tag = ({ color, children, ...props }) => (
   </Badge>
 );
 
-function PartRow({ g, part }) {
+function PartRow({ g, part, index }) {
   const { columns, ordered } = g;
   const cls = ['part', part.qty === 0 && 'zero', ordered.has(part.id) && 'is-ordered'].filter(Boolean).join(' ');
   const field = (key, label, inputClass) => (
@@ -426,23 +465,34 @@ function PartRow({ g, part }) {
     if (await askConfirm('Delete part', `Delete "${part.name}"?`, 'Delete')) g.edit((p) => p.sections.forEach((s) => (s.parts = s.parts.filter((x) => x.id !== part.id))));
   };
   return (
-    <Table.Tr className={cls} data-part={part.id}>
-      <Table.Td className="col-name">{field('name', 'Description')}</Table.Td>
-      <Table.Td>{field('nameCode', 'Part name code', 'mono')}</Table.Td>
-      <Table.Td>{field('partNumber', 'Part number', 'mono')}</Table.Td>
-      <Table.Td>{field('qty', 'Quantity', 'num')}</Table.Td>
-      {columns.map((v) => (
-        <PriceCell key={v} g={g} part={part} shop={v} />
-      ))}
-      <BestCell g={g} part={part} />
-      <Table.Td className="num pad spent">{g.spent[part.id] != null ? g.$(g.spent[part.id]) : ''}</Table.Td>
-      <Table.Td>{field('expected', 'Expected date', 'date')}</Table.Td>
-      <Table.Td className="col-menu">
-        <ActionIcon variant="subtle" color="gray" aria-label={`Delete ${part.name}`} title={`Delete ${part.name}`} onClick={remove}>
-          <IconTrash size={16} />
-        </ActionIcon>
-      </Table.Td>
-    </Table.Tr>
+    <Draggable draggableId={part.id} index={index}>
+      {(drag, snap) => (
+        <Table.Tr ref={drag.innerRef} {...drag.draggableProps} className={snap.isDragging ? `${cls} dragging` : cls} data-part={part.id}>
+          <Table.Td className="col-name">
+            <Group gap={0} wrap="nowrap">
+              <span {...drag.dragHandleProps} className="grip" aria-label={`Drag ${part.name} to move it`} title="Drag to move">
+                <IconGripVertical size={14} />
+              </span>
+              {field('name', 'Description')}
+            </Group>
+          </Table.Td>
+          <Table.Td>{field('nameCode', 'Part name code', 'mono')}</Table.Td>
+          <Table.Td>{field('partNumber', 'Part number', 'mono')}</Table.Td>
+          <Table.Td>{field('qty', 'Quantity', 'num')}</Table.Td>
+          {columns.map((v) => (
+            <PriceCell key={v} g={g} part={part} shop={v} />
+          ))}
+          <BestCell g={g} part={part} />
+          <Table.Td className="num pad spent">{g.spent[part.id] != null ? g.$(g.spent[part.id]) : ''}</Table.Td>
+          <Table.Td>{field('expected', 'Expected date', 'date')}</Table.Td>
+          <Table.Td className="col-menu">
+            <ActionIcon variant="subtle" color="gray" aria-label={`Delete ${part.name}`} title={`Delete ${part.name}`} onClick={remove}>
+              <IconTrash size={16} />
+            </ActionIcon>
+          </Table.Td>
+        </Table.Tr>
+      )}
+    </Draggable>
   );
 }
 
