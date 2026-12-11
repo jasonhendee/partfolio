@@ -91,8 +91,8 @@ test('validation reports bad files by field', () => {
     ],
   );
   assert.deepEqual(
-    check('shops', { 'Bad Id': { name: 'X', tax: 2 }, ok: { name: 'Ok' }, far: { name: 'Far', international: true, tax: 0 }, odd: { name: 'Odd', international: 'yes', tax: 0 } }).map((i) => `${i.level} ${i.field}`),
-    ['error Bad Id', 'error Bad Id.tax', 'warning ok.tax', 'error far.tax', 'error odd.international'],
+    check('shops', { 'Bad Id': { name: 'X', tax: 2 }, ok: { name: 'Ok' }, far: { name: 'Far', international: true, tax: 0 }, odd: { name: 'Odd', international: 'yes', archived: 1, tax: 0 } }).map((i) => `${i.level} ${i.field}`),
+    ['error Bad Id', 'error Bad Id.tax', 'warning ok.tax', 'error far.tax', 'error odd.international', 'error odd.archived'],
   );
   assert.deepEqual(check('garage', { currency: 'usd', homeTaxRate: 9 }).map((i) => i.field), ['currency', 'homeTaxRate']);
   assert.deepEqual(check('group', { name: 'Kart', notes: 5 }).map((i) => i.field), ['notes']);

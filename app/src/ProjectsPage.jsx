@@ -1,5 +1,5 @@
-import { ActionIcon, Anchor, Button, Group, Menu, Table, Text } from '@mantine/core';
-import { IconDots, IconPlus, IconTrash } from '@tabler/icons-react';
+import { ActionIcon, Button, Group, Table, Text } from '@mantine/core';
+import { IconArrowRight, IconPlus, IconTrash } from '@tabler/icons-react';
 import { Fragment } from 'react';
 import { allParts, plan, round, slug } from '../../lib/garage.mjs';
 import * as api from './api.js';
@@ -89,9 +89,18 @@ export function ProjectsPage() {
         {mine.sort(byName).map((r) => (
           <Table.Tr key={r.id} className="row" data-project={`${group.id}/${r.id}`}>
             <Table.Td className="col-name">
-              <Anchor href={`#/p/${group.id}/${r.id}`} className="cell link-cell" underline="never">
-                {r.name}
-              </Anchor>
+              <Group gap={0} wrap="nowrap">
+                <EditCell
+                  value={r.name}
+                  aria-label={`Name of ${r.name}`}
+                  data-key={`project:${group.id}/${r.id}:name`}
+                  style={{ flex: 1, minWidth: 0 }}
+                  onCommit={(typed) => typed.trim() && act(() => api.edit(`projects/${group.id}/${r.id}`, (p) => void (p.name = typed.trim())))}
+                />
+                <ActionIcon component="a" href={`#/p/${group.id}/${r.id}`} variant="subtle" aria-label={`Open ${r.name}`} title={`Open ${r.name}`} mx={4} data-action="open-project">
+                  <IconArrowRight size={16} />
+                </ActionIcon>
+              </Group>
             </Table.Td>
             <Table.Td className="num pad" fw={600}>
               {$(r.remaining)}
@@ -105,18 +114,9 @@ export function ProjectsPage() {
               {r.modified ? when(r.modified) : ''}
             </Table.Td>
             <Table.Td className="col-menu">
-              <Menu position="bottom-end" width={200} withinPortal>
-                <Menu.Target>
-                  <ActionIcon variant="subtle" color="gray" className="row-menu" aria-label={`Menu for ${r.name}`}>
-                    <IconDots size={16} />
-                  </ActionIcon>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => remove(r)} data-action="delete-project">
-                    Delete project
-                  </Menu.Item>
-                </Menu.Dropdown>
-              </Menu>
+              <ActionIcon variant="subtle" color="gray" aria-label={`Delete ${r.name}`} title={`Delete ${r.name}`} onClick={() => remove(r)}>
+                <IconTrash size={16} />
+              </ActionIcon>
             </Table.Td>
           </Table.Tr>
         ))}

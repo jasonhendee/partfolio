@@ -31,7 +31,7 @@ The garage lives in `data/`. It is its own private git repo, ignored by this one
 ```
 data/
   garage.json                      { "currency": "USD", "homeTaxRate": 0.091 }
-  shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "notes"? } }
+  shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "archived"?, "notes"? } }
   <group>/group.json               { "name": "Workshop 3D printer", "notes"? }
   <group>/<project>/project.json   the grid (below)
   <group>/<project>/journal.md     dated notes (append only)
@@ -39,7 +39,7 @@ data/
 
 Folder names and ids are lowercase letters, digits and dashes.
 
-A shop is domestic unless `international` is `true`.
+A shop is domestic unless `international` is `true`. `archived: true` hides a shop the owner no longer uses from the Shops list and from new shop columns; projects that use it keep it.
 
 - Domestic: `tax` is a number from 0 to 1 (that shop's rate; use the combined rate at the shop for local pickup; 0 means no tax), or `"home"` (the garage's `homeTaxRate`, for online shops that collect the buyer's state tax). Missing means unknown: estimated at the home rate with a warning.
 - International: no sales tax, so no `tax`. Each price carries its own `duties` and `taxes` instead.

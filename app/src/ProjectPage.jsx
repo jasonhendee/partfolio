@@ -53,7 +53,7 @@ export function ProjectPage({ groupId, projectId }) {
   const { columns } = g;
 
   const addShop = async () => {
-    const others = Object.entries(shops).filter(([id]) => !project.shops.includes(id));
+    const others = Object.entries(shops).filter(([id, v]) => !v.archived && !project.shops.includes(id));
     const values = await askForm({
       title: 'Add a shop column',
       submit: 'Add',
@@ -438,18 +438,9 @@ function PartRow({ g, part }) {
       <Table.Td className="num pad spent">{g.spent[part.id] != null ? g.$(g.spent[part.id]) : ''}</Table.Td>
       <Table.Td>{field('expected', 'Expected date', 'date')}</Table.Td>
       <Table.Td className="col-menu">
-        <Menu position="bottom-end" width={200} withinPortal>
-          <Menu.Target>
-            <ActionIcon variant="subtle" color="gray" className="row-menu" aria-label={`Menu for ${part.name}`}>
-              <IconDots size={16} />
-            </ActionIcon>
-          </Menu.Target>
-          <Menu.Dropdown>
-            <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={remove}>
-              Delete part
-            </Menu.Item>
-          </Menu.Dropdown>
-        </Menu>
+        <ActionIcon variant="subtle" color="gray" aria-label={`Delete ${part.name}`} title={`Delete ${part.name}`} onClick={remove}>
+          <IconTrash size={16} />
+        </ActionIcon>
       </Table.Td>
     </Table.Tr>
   );

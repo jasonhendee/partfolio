@@ -64,6 +64,8 @@ body { background: var(--mantine-color-gray-0); }
 .col-when { min-width: 170px; width: 1%; }
 .col-switch { width: 1%; }
 .col-menu { width: 36px; text-align: center; }
+.col-actions { width: 72px; padding: 0 4px !important; }
+.grid tr.archived td > * { opacity: 0.55; }
 .list .col-name { min-width: 260px; }
 .list .col-url { min-width: 220px; }
 .list .col-notes { min-width: 280px; }
@@ -77,7 +79,6 @@ body { background: var(--mantine-color-gray-0); }
 .cell:hover { background: var(--mantine-color-gray-0); }
 .cell:focus, .cell:focus-visible { background: var(--mantine-color-white); outline: 2px solid var(--mantine-color-blue-6); outline-offset: -2px; }
 button.cell { display: flex; align-items: center; justify-content: flex-end; gap: 3px; white-space: nowrap; }
-.link-cell { display: block; line-height: var(--row); font-weight: 550; overflow: hidden; white-space: nowrap; }
 
 .grid tr.section th { background: var(--mantine-color-gray-0); text-align: left; height: 36px; border-bottom-color: var(--line-strong); border-right: none; }
 .section-head { position: sticky; left: 0; display: inline-flex; padding: 0 8px; }

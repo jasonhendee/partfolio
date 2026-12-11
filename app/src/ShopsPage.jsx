@@ -1,9 +1,10 @@
-import { ActionIcon, Button, Switch, Table, Text } from '@mantine/core';
-import { IconPlus, IconTrash } from '@tabler/icons-react';
+import { ActionIcon, Button, Group, Switch, Table, Text, UnstyledButton } from '@mantine/core';
+import { useState } from 'react';
+import { IconArchive, IconArchiveOff, IconChevronDown, IconChevronRight, IconPlus, IconTrash } from '@tabler/icons-react';
 import * as api from './api.js';
 import { parseTax, pct, taxText } from './format.js';
 import { createShop, loadAll, shopFields } from './records.js';
-import { EditCell, Page, Problem, Stat, askConfirm, askForm, notify, usePage } from './ui.jsx';
+import { EditCell, Page, Problem, Stat, askConfirm, askForm, usePage } from './ui.jsx';
 
 const COLUMNS = [
   ['name', 'Shop', 'col-name'],
@@ -17,6 +18,7 @@ const text = (s) => s.trim();
 
 export function ShopsPage() {
   const { data, error, act } = usePage(loadAll);
+  const [showArchived, setShowArchived] = useState(false);
   if (!data) return <Problem error={error} />;
   const { garage, shops, projects } = data;
   const usedIn = (id) => projects.filter(({ project: p }) => p.shops.includes(id) || p.orders?.some((o) => o.shop === id)).length;
@@ -52,7 +54,6 @@ export function ShopsPage() {
     </Table.Td>
   );
   const remove = async (id) => {
-    if (usedIn(id)) return notify(`${shops[id].name} is used in ${usedIn(id)} project(s), as a column or in an order. Remove it there first.`);
     if (await askConfirm('Delete shop', `Delete ${shops[id].name}?`, 'Delete')) act(() => api.edit('shops', (all) => void delete all[id]));
   };
   const add = () =>
@@ -77,11 +78,61 @@ export function ShopsPage() {
     />
   );
   const entries = Object.entries(shops);
+  const active = entries.filter(([, v]) => !v.archived);
+  const archived = entries.filter(([, v]) => v.archived);
+  // Archived shops keep their prices and orders in old projects but leave the lists for new work.
+  const setArchived = (id, on) =>
+    act(() =>
+      api.edit('shops', (all) => {
+        if (on) all[id].archived = true;
+        else delete all[id].archived;
+      }),
+    );
+  const row = ([id, v]) => (
+            <Table.Tr key={id} className={v.archived ? 'row archived' : 'row'} data-shop={id}>
+              {cell(id, 'name', v.name, text)}
+              {cell(id, 'url', v.url, text)}
+              <Table.Td className="pad col-switch">
+                <Switch size="sm" checked={v.international === true} onChange={(e) => setInternational(id, e.currentTarget.checked)} aria-label={`${v.name} is international`} data-key={`shop:${id}:international`} />
+              </Table.Td>
+              {v.international ? (
+                <Table.Td className="num pad">
+                  <Text span size="xs" c="dimmed">
+                    per item
+                  </Text>
+                </Table.Td>
+              ) : (
+                cell(id, 'tax', taxText(v.tax), parseTax, 'num')
+              )}
+              <Table.Td className="num pad" data-used>
+                {usedIn(id)}
+              </Table.Td>
+              {cell(id, 'notes', v.notes, text)}
+              <Table.Td className="col-actions">
+                <Group gap={0} wrap="nowrap" justify="flex-end">
+                  {v.archived ? (
+                    <ActionIcon variant="subtle" color="gray" aria-label={`Restore ${v.name}`} title={`Restore ${v.name}`} onClick={() => setArchived(id, false)}>
+                      <IconArchiveOff size={16} />
+                    </ActionIcon>
+                  ) : usedIn(id) ? (
+                    <ActionIcon variant="subtle" color="gray" aria-label={`Archive ${v.name}`} title={`${v.name} is used in a project, so it can be archived but not deleted`} onClick={() => setArchived(id, true)}>
+                      <IconArchive size={16} />
+                    </ActionIcon>
+                  ) : null}
+                  {usedIn(id) ? null : (
+                    <ActionIcon variant="subtle" color="gray" aria-label={`Delete ${v.name}`} title={`Delete ${v.name}`} onClick={() => remove(id)}>
+                      <IconTrash size={16} />
+                    </ActionIcon>
+                  )}
+                </Group>
+              </Table.Td>
+            </Table.Tr>
+  );
 
   return (
     <Page
       title="Shops"
-      stats={[<Stat key="h" label="Home sales tax" value={homeTax} main />, <Stat key="n" label="Shops" value={String(entries.length)} />]}
+      stats={[<Stat key="h" label="Home sales tax" value={homeTax} main />, <Stat key="n" label="Shops" value={String(active.length)} />]}
       tools={[
         <Button key="add" leftSection={<IconPlus size={16} />} onClick={add} data-action="add-shop">
           Shop
@@ -100,37 +151,22 @@ export function ShopsPage() {
                   {label}
                 </Table.Th>
               ))}
-              <Table.Th className="col-menu" />
+              <Table.Th className="col-actions" />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {entries.map(([id, v]) => (
-              <Table.Tr key={id} className="row" data-shop={id}>
-                {cell(id, 'name', v.name, text)}
-                {cell(id, 'url', v.url, text)}
-                <Table.Td className="pad col-switch">
-                  <Switch size="sm" checked={v.international === true} onChange={(e) => setInternational(id, e.currentTarget.checked)} aria-label={`${v.name} is international`} data-key={`shop:${id}:international`} />
-                </Table.Td>
-                {v.international ? (
-                  <Table.Td className="num pad">
-                    <Text span size="xs" c="dimmed">
-                      per item
-                    </Text>
-                  </Table.Td>
-                ) : (
-                  cell(id, 'tax', taxText(v.tax), parseTax, 'num')
-                )}
-                <Table.Td className="num pad" data-used>
-                  {usedIn(id)}
-                </Table.Td>
-                {cell(id, 'notes', v.notes, text)}
-                <Table.Td className="col-menu">
-                  <ActionIcon variant="subtle" color="gray" aria-label={`Delete ${v.name}`} title={`Delete ${v.name}`} onClick={() => remove(id)}>
-                    <IconTrash size={16} />
-                  </ActionIcon>
-                </Table.Td>
+            {active.map(row)}
+            {archived.length ? (
+              <Table.Tr className="section" data-archived-toggle>
+                <Table.Th colSpan={COLUMNS.length + 1}>
+                  <UnstyledButton onClick={() => setShowArchived(!showArchived)} aria-expanded={showArchived} className="section-head totals-toggle" fz="sm" fw={600}>
+                    {showArchived ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+                    Archived ({archived.length})
+                  </UnstyledButton>
+                </Table.Th>
               </Table.Tr>
-            ))}
+            ) : null}
+            {showArchived && archived.map(row)}
           </Table.Tbody>
         </Table>
       ) : (

@@ -300,9 +300,14 @@ try {
   await idle();
   await shot('shops-phone.png');
   await send('Emulation.clearDeviceMetricsOverride');
-  await click('[aria-label="Delete RockAuto"]');
-  await until(() => js(`!!document.querySelector('[data-notify=error]')`), 'a shop in use is not deleted');
-  assert.ok(shopsFile().rockauto, 'the shop in use is still there');
+  assert.equal(await js(`!!document.querySelector('[aria-label="Delete RockAuto"]')`), false, 'a shop in use has no delete button');
+  await click('[aria-label="Archive RockAuto"]');
+  await until(() => shopsFile().rockauto?.archived === true, 'a shop in use can be archived');
+  await until(() => js(`!document.querySelector('tr[data-shop=rockauto]') && !!document.querySelector('[data-archived-toggle]')`), 'archived shops sit in a collapsed section');
+  await click('[data-archived-toggle] button');
+  await until(() => js(`!!document.querySelector('tr[data-shop=rockauto].archived')`), 'the archived section opens');
+  await click('[aria-label="Restore RockAuto"]');
+  await until(() => shopsFile().rockauto?.archived === undefined, 'an archived shop can be restored');
 
   await send('Page.navigate', { url: `http://localhost:${PORT}/#/` });
   await until(() => js(`document.querySelectorAll('tr[data-project]').length === 2`), 'projects page lists every project');
@@ -321,11 +326,20 @@ try {
   await until(() => js(`document.querySelectorAll('tr[data-project]').length === 3`), 'projects page lists the new project');
   assert.equal(await textOf('tr[data-project="tacoma/front-end-refresh"] td:nth-child(7)'), 'Nov 28, 2026', 'projects show the day they were added');
   assert.match(await textOf('tr[data-project="tacoma/front-end-refresh"] td:nth-child(8)'), /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/, 'projects show when they last changed');
-  await menuItem('tr[data-project="garden-mower/spring-tune-up"] .row-menu', 'Delete project');
+  await type('[data-key="project:tacoma/front-end-refresh:name"]', 'Front end, round 2');
+  await press('Enter');
+  await until(() => project().name === 'Front end, round 2', 'a project is renamed in the grid, like a shop');
+  await click('[aria-label="Delete Spring tune up"]');
   await until(() => js(`!!document.querySelector('.mantine-Modal-content [data-submit]')`), 'delete asks first');
   await click('.mantine-Modal-content [data-submit]');
   await until(() => !existsSync(join(copy, 'garden-mower', 'spring-tune-up')), 'the project folder is deleted');
   await until(() => js(`document.querySelectorAll('tr[data-project]').length === 2`), 'the deleted project leaves the list');
+  await click('[aria-label="Open Front end, round 2"]');
+  await until(() => js(`location.hash === '#/p/tacoma/front-end-refresh' && !!document.querySelector('tr[data-part]')`), 'the arrow opens the project');
+  await click('[aria-label="Delete Cotter pin"]');
+  await until(() => js(`!!document.querySelector('.mantine-Modal-content [data-submit]')`), 'deleting a part asks first');
+  await click('.mantine-Modal-content [data-submit]');
+  await until(() => !part('c1p7'), 'the trash can deletes a part');
 
   assert.match(cli('validate'), /OK\n$/, 'every file the app wrote is valid');
   assert.deepEqual(problems, [], 'no errors in the browser console');
