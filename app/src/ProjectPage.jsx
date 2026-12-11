@@ -1,7 +1,7 @@
 // The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
-import { ActionIcon, Alert, Anchor, Badge, Button, Collapse, Drawer, Group, List, Menu, Popover, Table, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Badge, Button, Collapse, Drawer, Group, List, Menu, Popover, Table, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
-import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconDots, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconDots, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { useReducer, useState } from 'react';
 import { allParts, newId, orderedParts, plan, round } from '../../lib/garage.mjs';
@@ -13,6 +13,18 @@ import { byShopName, createShop, shopFields } from './records.js';
 import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, usePage } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
+
+// A test for parts matching every word typed, in the description, part name code or part number.
+// Dashes and spaces are ignored, so 4851060121 finds 48510-60121. Null when nothing is typed.
+const squash = (text) => String(text ?? '').toLowerCase().replace(/[\s-]/g, '');
+function partMatcher(query) {
+  const words = query.split(/\s+/).map(squash).filter(Boolean);
+  if (!words.length) return null;
+  return (part) => {
+    const fields = [part.name, part.nameCode, part.partNumber].map(squash);
+    return words.every((w) => fields.some((f) => f.includes(w)));
+  };
+}
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 async function loadProject(groupId, projectId) {
@@ -39,6 +51,7 @@ export function ProjectPage({ groupId, projectId }) {
   const phone = useMediaQuery('(max-width: 720px)');
   // Collapsed sections, by name, remembered per project in this browser.
   const [collapsed, setCollapsed] = useLocalStorage({ key: `garage-collapsed:${groupId}/${projectId}`, defaultValue: [] });
+  const [query, setQuery] = useState('');
   if (!data) return <Problem error={error} />;
 
   const { garage, shops, project, group, modified } = data;
@@ -109,6 +122,9 @@ export function ProjectPage({ groupId, projectId }) {
     });
 
   const editingPart = editing && findPart(project, editing.part);
+  const matches = partMatcher(query);
+  const searching = Boolean(matches);
+  const shownParts = (section) => (matches ? section.parts.filter(matches) : collapsed.includes(section.name) ? [] : section.parts);
   const $ = (n) => money(n, garage.currency);
   return (
     <Page
@@ -130,12 +146,25 @@ export function ProjectPage({ groupId, projectId }) {
         <Button key="orders" variant="default" leftSection={<IconPackage size={16} />} onClick={() => setOrdersOpen(true)} data-action="orders">
           Orders ({project.orders?.length ?? 0})
         </Button>,
+        <TextInput
+          key="search"
+          type="search"
+          placeholder="Search parts"
+          aria-label="Search parts by description, part name code or part number"
+          leftSection={<IconSearch size={16} />}
+          value={query}
+          onChange={(e) => setQuery(e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+          w={220}
+          data-search
+        />,
         <Legend key="legend" />,
       ]}
       after={
         <>
           <Warnings warnings={result.warnings} />
           {columns.length ? null : <Text c="dimmed">Add a shop to start entering prices.</Text>}
+          {searching && !allParts(project).some(matches) ? <Text c="dimmed" data-no-match>No parts match "{query.trim()}".</Text> : null}
         </>
       }
     >
@@ -171,7 +200,7 @@ export function ProjectPage({ groupId, projectId }) {
           </Table.Tr>
         </Table.Thead>
         <DragDropContext onBeforeCapture={onBeforeCapture} onDragEnd={onDragEnd}>
-          {project.sections.map((section, si) => (
+          {project.sections.map((section, si) => searching && !shownParts(section).length ? null : (
             <Droppable key={si} droppableId={String(si)}>
               {(drop) => (
                 <Table.Tbody ref={drop.innerRef} {...drop.droppableProps} data-section={si}>
@@ -201,7 +230,7 @@ export function ProjectPage({ groupId, projectId }) {
                           }}
                         />
                         <Text size="xs" c="dimmed" className="nowrap">
-                          {plural(section.parts.length, 'part')}
+                          {searching ? `${shownParts(section).length} of ${plural(section.parts.length, 'part')}` : plural(section.parts.length, 'part')}
                         </Text>
                         <Group gap={0} wrap="nowrap">
                           {si > 0 && (
@@ -223,9 +252,11 @@ export function ProjectPage({ groupId, projectId }) {
                       </Group>
                     </Table.Th>
                   </Table.Tr>
-                  {collapsed.includes(section.name) ? null : section.parts.map((part, pi) => <PartRow key={part.id} g={g} part={part} index={pi} />)}
+                  {shownParts(section).map((part, pi) => (
+                    <PartRow key={part.id} g={g} part={part} index={pi} locked={searching} />
+                  ))}
                   {drop.placeholder}
-                  {collapsed.includes(section.name) ? null : <AddRow g={g} section={section} si={si} />}
+                  {searching || collapsed.includes(section.name) ? null : <AddRow g={g} section={section} si={si} />}
                 </Table.Tbody>
               )}
             </Droppable>
@@ -346,14 +377,12 @@ function AllOrdered({ g, shop }) {
   if (!orders.length) return null;
   const spent = round(orders.reduce((s, o) => s + (o.total ?? 0), 0));
   return (
-    <Group justify="flex-end" gap={6} wrap="nowrap" data-foot-ordered={shop}>
-      <Tag color="blue" component="button" onClick={g.showOrders} style={{ cursor: 'pointer' }} title={`Everything planned here is ordered. ${plural(orders.length, 'order')} came to ${g.$(spent)}.`}>
-        all ordered
-      </Tag>
-      <Text span c="dimmed" className="tabular">
-        {g.$(spent)}
-      </Text>
-    </Group>
+    <UnstyledButton onClick={g.showOrders} title={`All ordered: ${plural(orders.length, 'order')} came to ${g.$(spent)}. Click to see them.`} aria-label={`All ordered at ${g.shops[shop].name}, ${g.$(spent)}`} data-foot-ordered={shop}>
+      <Group justify="flex-end" gap={4} wrap="nowrap" c="blue.7">
+        <IconCircleCheck size={15} />
+        <span className="tabular">{g.$(spent)}</span>
+      </Group>
+    </UnstyledButton>
   );
 }
 
@@ -456,7 +485,7 @@ const Tag = ({ color, children, ...props }) => (
   </Badge>
 );
 
-function PartRow({ g, part, index }) {
+function PartRow({ g, part, index, locked }) {
   const { columns, ordered } = g;
   const cls = ['part', part.qty === 0 && 'zero', ordered.has(part.id) && 'is-ordered'].filter(Boolean).join(' ');
   const field = (key, label, inputClass) => (
@@ -487,7 +516,7 @@ function PartRow({ g, part, index }) {
     if (await askConfirm('Delete part', `Delete "${part.name}"?`, 'Delete')) g.edit((p) => p.sections.forEach((s) => (s.parts = s.parts.filter((x) => x.id !== part.id))));
   };
   return (
-    <Draggable draggableId={part.id} index={index}>
+    <Draggable draggableId={part.id} index={index} isDragDisabled={locked}>
       {(drag, snap) => (
         <Table.Tr ref={drag.innerRef} {...drag.draggableProps} className={snap.isDragging ? `${cls} dragging` : cls} data-part={part.id}>
           <Table.Td className="col-name">

@@ -169,6 +169,23 @@ try {
   await click('[data-collapse-all]');
   await until(() => js(`document.querySelectorAll('tr.part').length === 12`), 'expand all shows every part');
   assert.equal(await rowsIn(0), shown);
+
+  const visibleParts = () => js(`[...document.querySelectorAll('tr.part')].map((r) => r.dataset.part)`);
+  await type('[data-search]', '3529');
+  await until(async () => (await visibleParts()).length === 3, 'search filters as you type');
+  assert.deepEqual(await visibleParts(), ['k3f9', 'p7a2', 'b2k6'], 'search finds part numbers');
+  assert.equal(await js(`document.querySelectorAll('tbody[data-section]').length`), 1, 'sections without a match are hidden');
+  assert.equal(await js(`document.querySelectorAll('tr.add-row').length`), 0, 'no add rows while searching');
+  await type('[data-search]', 'front disc');
+  await until(async () => (await visibleParts()).length === 2, 'every word must match');
+  assert.deepEqual(await visibleParts(), ['k3f9', 'p7a2']);
+  await type('[data-search]', '4504639535');
+  await until(async () => (await visibleParts()).join() === 't5r3', 'search ignores dashes');
+  await type('[data-search]', 'zzz');
+  await until(() => js(`!!document.querySelector('[data-no-match]')`), 'search says when nothing matches');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await until(() => js(`document.querySelectorAll('tr.part').length === 12`), 'Escape clears the search');
   assert.equal(await textOf('tr[data-part=g7w1] .best'), 'no price', 'unpriced row flagged');
   assert.equal(await js(`document.querySelector('tr[data-part=b2k6]').classList.contains('zero')`), true, 'a qty 0 alternative is dimmed');
   assert.equal(await textOf('tr[data-part=b2k6] .best'), '', 'a qty 0 alternative has no best');
@@ -380,7 +397,7 @@ try {
   await idle();
   {
     const amazonSpent = project().orders.filter((o) => o.shop === 'amazon').reduce((t, o) => t + o.total, 0);
-    assert.equal(await textOf('[data-foot-ordered=amazon]'), `all ordered$${amazonSpent.toFixed(2)}`, 'a column with everything ordered says so and shows what it cost');
+    assert.equal(await textOf('[data-foot-ordered=amazon]'), `$${amazonSpent.toFixed(2)}`, 'a column with everything ordered says so and shows what it cost');
   }
 
   await click('[data-action=orders]');
