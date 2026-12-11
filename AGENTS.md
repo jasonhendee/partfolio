@@ -50,10 +50,11 @@ A shop is domestic unless `international` is `true`. `archived: true` hides a sh
   "added": "2026-11-28",
   "shops": ["rockauto", "valley-toyota", "overseas-parts"],
   "shipping": { "overseas-parts": 35 },
+  "columns": [ { "id": "name-code", "name": "Part Name Code", "type": "text", "at": 1 } ],
   "sections": [
     { "name": "Brakes", "parts": [
-      { "id": "k3f9", "name": "Disc, front", "nameCode": "43512", "partNumber": "43512-60151", "qty": 2,
-        "expected": "2026-12-18", "notes": "",
+      { "id": "k3f9", "name": "Disc, front", "partNumber": "43512-60151", "qty": 2,
+        "fields": { "name-code": "43512" }, "expected": "2026-12-18", "notes": "",
         "prices": { "rockauto": { "price": 87.32, "url": "https://..." },
                     "valley-toyota": { "price": 99.5 },
                     "overseas-parts": { "price": 61.0, "duties": 3.2, "taxes": 3.3 } } }
@@ -68,7 +69,8 @@ A shop is domestic unless `international` is `true`. `archived: true` hides a sh
 - `added`: the day the project was created. The app sets it; set it too when you create a project. The Projects page shows when the file last changed from the file itself.
 - `shops` lists the project's shop columns, in order. Each must exist in `shops.json`.
 - `shipping[shop]`: the shipping the owner expects to pay that shop for this project's order. It is typed into the Shipping row of the totals breakdown.
-- Part `id`: a short random base36 id, unique in the project. `name` is the Description column and `nameCode` the Part Name Code column, free text such as `48510(RH)/48520(LH)`. `expected` is an optional date the part should arrive or be available.
+- `columns`: the project's own columns, such as Part Name Code for Toyota and Lexus parts. Each has an `id` (lowercase letters, digits and dashes), a `name`, a `type` and `at`. Types: `text`, `number`, `date` (`YYYY-MM-DD`), `link` (a URL) and `check` (Yes/No). `at` is the column's zero-based place in the table: Description is 0, then Part Number, Qty, all the shop columns as one place, Best, Spent and Expected By, with custom columns placed among them (`columnOrder` in `lib/garage.mjs`). `at` starts at 1, and a number past the end puts the column last.
+- Part `id`: a short random base36 id, unique in the project. `name` is the Description column. `fields[column id]` holds the part's custom column values; a Yes/No column stores only `true`, and an empty value is left out. `expected` is an optional date the part should arrive or be available (Expected By).
 - `qty` is a whole number. 0 means not buying: the row stays visible as an alternative, such as a kit versus separate parts, and gets no best price.
 - `prices[shop]`: the current price of one listing before tax, with no history, and `url` for the listing. A listing is one unit unless `pack` (a whole number of 2 or more) says the shop sells a set, such as a pair of shocks for one price. The row then needs `ceil(qty / pack)` listings. At an international shop, `duties` and `taxes` are per listing. The app takes them as the shop's checkout shows them for the row and divides by the number of listings.
 

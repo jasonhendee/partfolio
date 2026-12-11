@@ -56,8 +56,10 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 /* The name column stays put while shop columns scroll sideways. */
 .grid .col-name { position: sticky; left: 0; z-index: 1; min-width: var(--name-w); box-shadow: 1px 0 0 var(--line-strong); }
 /* Width 1% keeps these columns at their minimum, so spare width goes to the name column. */
-.col-code { min-width: 110px; width: 1%; }
 .col-pn { min-width: 130px; width: 1%; }
+.col-custom { min-width: 110px; width: 1%; }
+.grid td.col-custom.check { text-align: center; }
+.grid td.col-custom.check .mantine-Checkbox-root { display: inline-block; vertical-align: middle; }
 .col-qty { min-width: 52px; width: 1%; }
 .col-shop { min-width: 112px; width: 1%; }
 .col-best { min-width: 170px; width: 1%; }
@@ -91,11 +93,11 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .section-head { position: sticky; left: 0; display: inline-flex; padding: 0 8px; }
 .cell.section-name { width: 220px; height: 28px; padding: 0 4px; font-weight: 650; }
 
-.grid td.price { position: relative; }
-.grid td.price .cell { padding-right: 18px; }
+.grid td.price, .grid td.linked { position: relative; }
+.grid td.price .cell, .grid td.linked .cell { padding-right: 18px; }
 .extra { color: var(--mantine-color-dimmed); font-size: 10px; }
-.grid td.price .link { position: absolute; right: 4px; top: calc(50% - 6px); color: var(--mantine-color-dimmed); line-height: 0; }
-.grid td.price .link:hover { color: var(--mantine-color-blue-6); }
+.grid td.price .link, .grid td.linked .link { position: absolute; right: 4px; top: calc(50% - 6px); color: var(--mantine-color-dimmed); line-height: 0; }
+.grid td.price .link:hover, .grid td.linked .link:hover { color: var(--mantine-color-blue-6); }
 .grid td.chosen { background: var(--mantine-color-green-0); }
 .grid td.chosen .cell { color: var(--mantine-color-green-9); font-weight: 650; }
 .grid td.bought { background: var(--mantine-color-blue-0); }
@@ -123,8 +125,8 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
   .page-head { align-items: flex-start; }
   .stats { width: 100%; }
   .stat { flex: 1; min-width: 0; }
-  .col-code, .col-pn, .col-qty, .col-shop, .col-best, .col-spent, .col-date { width: auto; }
-  .col-code { min-width: 84px; }
+  .col-custom, .col-pn, .col-qty, .col-shop, .col-best, .col-spent, .col-date { width: auto; }
+  .col-custom { min-width: 84px; }
   .col-pn { min-width: 96px; }
   .col-qty { min-width: 40px; width: 44px; }
   .col-shop { min-width: 96px; }

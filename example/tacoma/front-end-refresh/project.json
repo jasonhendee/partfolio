@@ -9,6 +9,14 @@
   "shipping": {
     "overseas-parts": 35
   },
+  "columns": [
+    {
+      "id": "name-code",
+      "name": "Part Name Code",
+      "type": "text",
+      "at": 1
+    }
+  ],
   "sections": [
     {
       "name": "Brakes",
@@ -16,9 +24,11 @@
         {
           "id": "k3f9",
           "name": "Disc, front",
-          "nameCode": "43512",
           "partNumber": "43512-35290",
           "qty": 2,
+          "fields": {
+            "name-code": "43512"
+          },
           "expected": "2026-12-18",
           "prices": {
             "valley-toyota": {
@@ -35,9 +45,11 @@
         {
           "id": "p7a2",
           "name": "Pad kit, front disc brake",
-          "nameCode": "04465",
           "partNumber": "04465-35290",
           "qty": 1,
+          "fields": {
+            "name-code": "04465"
+          },
           "prices": {
             "valley-toyota": {
               "price": 79.95
@@ -52,9 +64,11 @@
         {
           "id": "s4n8",
           "name": "Shim kit, anti squeal",
-          "nameCode": "04945",
           "partNumber": "04945-35110",
           "qty": 1,
+          "fields": {
+            "name-code": "04945"
+          },
           "prices": {
             "valley-toyota": {
               "price": 28.5
@@ -81,9 +95,11 @@
         {
           "id": "f9d1",
           "name": "Brake fluid, DOT 3",
-          "nameCode": "08823",
           "partNumber": "08823-80114",
           "qty": 2,
+          "fields": {
+            "name-code": "08823"
+          },
           "prices": {
             "amazon": {
               "price": 9.49
@@ -101,9 +117,11 @@
         {
           "id": "t5r3",
           "name": "Tie rod end, outer",
-          "nameCode": "45046(RH)/45047(LH)",
           "partNumber": "45046-39535",
           "qty": 2,
+          "fields": {
+            "name-code": "45046(RH)/45047(LH)"
+          },
           "prices": {
             "valley-toyota": {
               "price": 58.2
@@ -118,9 +136,11 @@
         {
           "id": "l8m4",
           "name": "Stabilizer link, front",
-          "nameCode": "48820",
           "partNumber": "48820-35070",
           "qty": 2,
+          "fields": {
+            "name-code": "48820"
+          },
           "prices": {
             "amazon": {
               "price": 21.99
@@ -135,9 +155,11 @@
         {
           "id": "c1p7",
           "name": "Cotter pin",
-          "nameCode": "90249",
           "partNumber": "90249-02036",
           "qty": 2,
+          "fields": {
+            "name-code": "90249"
+          },
           "prices": {
             "valley-toyota": {
               "price": 1.1
@@ -152,9 +174,11 @@
         {
           "id": "u6b2",
           "name": "Bushing, stabilizer",
-          "nameCode": "48815",
           "partNumber": "48815-35090",
           "qty": 2,
+          "fields": {
+            "name-code": "48815"
+          },
           "prices": {
             "valley-toyota": {
               "price": 14.6
@@ -174,9 +198,11 @@
         {
           "id": "v3e5",
           "name": "V-ribbed belt",
-          "nameCode": "90916",
           "partNumber": "90916-02510",
           "qty": 1,
+          "fields": {
+            "name-code": "90916"
+          },
           "notes": "Dealer part for the warranty.",
           "prices": {
             "valley-toyota": {
@@ -187,9 +213,11 @@
         {
           "id": "o2f4",
           "name": "Oil filter",
-          "nameCode": "90915",
           "partNumber": "90915-YZZD5",
           "qty": 1,
+          "fields": {
+            "name-code": "90915"
+          },
           "prices": {
             "amazon": {
               "price": 7.49
@@ -202,9 +230,11 @@
         {
           "id": "g7w1",
           "name": "Gasket, water outlet",
-          "nameCode": "16325",
           "partNumber": "16325-62030",
           "qty": 1,
+          "fields": {
+            "name-code": "16325"
+          },
           "prices": {}
         }
       ]

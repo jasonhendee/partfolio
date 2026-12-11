@@ -342,15 +342,57 @@ try {
   await idle();
 
   await type('tbody[data-section="2"] tr.add-row input', 'Thermostat');
-  await type('tbody[data-section="2"] tr.add-row td:nth-child(2) input', '90916');
-  await type('tbody[data-section="2"] tr.add-row td:nth-child(3) input', '90916-03100');
+  await type('tbody[data-section="2"] tr.add-row [aria-label^="New part number"]', '90916-03100');
   await press('Enter');
   await until(() => project().sections[2].parts.some((p) => p.name === 'Thermostat'), 'part added');
   assert.deepEqual(
-    (({ name, nameCode, partNumber, qty, prices }) => ({ name, nameCode, partNumber, qty, prices }))(project().sections[2].parts.at(-1)),
-    { name: 'Thermostat', nameCode: '90916', partNumber: '90916-03100', qty: 1, prices: {} },
+    (({ name, partNumber, qty, prices }) => ({ name, partNumber, qty, prices }))(project().sections[2].parts.at(-1)),
+    { name: 'Thermostat', partNumber: '90916-03100', qty: 1, prices: {} },
     'new part saved at the end of its section',
   );
+  {
+    const id = project().sections[2].parts.at(-1).id;
+    await idle();
+    await type(`[data-key="${id}:col:name-code"]`, '90916');
+    await press('Enter');
+    await until(() => project().sections[2].parts.at(-1).fields?.['name-code'] === '90916', 'a custom text column saves into fields');
+  }
+  {
+    const heads = () => js(`[...document.querySelectorAll('tr.heads th')].map((th) => th.textContent.replace(/\\s*…$/, '').trim())`);
+    await click('[data-action=columns]');
+    await until(() => js(`!!document.querySelector('[data-columns-form]')`), 'the columns editor opens');
+    await click('[data-add-column]');
+    await until(() => js(`document.querySelectorAll('[data-column-row]').length === 2`), 'a new column row');
+    await type('[data-column-row="1"] [aria-label="Column name"]', 'Installed');
+    // Mantine's select opens and picks on real mouse events, not element.click().
+    const mouse = async (find) => {
+      const at = await js(`(() => { const el = ${find}; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+    };
+    await mouse(`document.querySelector('[data-column-row="1"] [aria-label="Column type"]')`);
+    await until(() => js(`[...document.querySelectorAll('[role=option]')].some((o) => o.textContent === 'Yes/No' && o.getBoundingClientRect().height > 0)`), 'the type list opens');
+    await idle();
+    await mouse(`[...document.querySelectorAll('[role=option]')].find((o) => o.textContent === 'Yes/No' && o.getBoundingClientRect().height > 0)`);
+    await until(() => js(`document.querySelector('[data-column-row="1"] [aria-label="Column type"]').value === 'Yes/No'`), 'the type is picked');
+    await type('[data-column-row="1"] [aria-label="Column position"]', '4');
+    await until(() => js(`document.querySelector('[data-column-preview]').textContent.includes('4 Installed · 5 Shops')`), 'the preview numbers the columns');
+    assert.match(await textOf('[data-column-preview]'), /^0 Description · 1 Part Name Code · 2 Part Number · 3 Qty · 4 Installed/);
+    await click('[data-columns-form] [data-submit]');
+    await until(() => project().columns?.length === 2, 'a new column is saved');
+    assert.deepEqual(project().columns[1], { id: 'installed', name: 'Installed', type: 'check', at: 4 });
+    await idle();
+    assert.deepEqual((await heads()).slice(0, 5), ['Description', 'Part Name Code', 'Part Number', 'Qty', 'Installed'], 'the column sits at its position');
+    await click('[data-key="k3f9:col:installed"]');
+    await until(() => part('k3f9').fields?.installed === true, 'a Yes/No column saves a tick');
+    await idle();
+    await click('[data-action=columns]');
+    await until(() => js(`document.querySelectorAll('[data-column-row]').length === 2`), 'the columns editor lists both');
+    await click('[data-column-row="1"] [aria-label="Remove Installed"]');
+    await until(() => js(`document.querySelector('[data-column-loss]')?.textContent === 'Removing Installed clears 1 value.'`), 'the editor says what removing a column clears');
+    await click('[data-columns-form] [data-submit]');
+    await until(() => project().columns.length === 1 && part('k3f9').fields?.installed === undefined, 'removing a column clears its values');
+    await idle();
+  }
   await idle();
   assert.equal(await js(`document.querySelector('tbody[data-section="2"] tr.add-row input').value`), '', 'the add row clears after adding');
 

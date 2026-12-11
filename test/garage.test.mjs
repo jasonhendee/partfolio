@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check, orderEstimate, plan } from '../lib/garage.mjs';
+import { check, columnOrder, orderEstimate, plan } from '../lib/garage.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
 import { startServer } from '../lib/server.mjs';
@@ -184,5 +184,28 @@ test('a shop selling a set is compared by what the row needs in whole sets', () 
   assert.deepEqual(
     check('project', project(['pair'], [part('x', { pair: { price: 5, pack: 1 } })]), { shops }).map((i) => `${i.field}: ${i.message}`),
     ['sections[0].parts[0].prices.pair.pack: must be a whole number of 2 or more'],
+  );
+});
+
+test('custom columns sit at their zero-based place, and their values must fit their type', () => {
+  const columns = [
+    { id: 'code', name: 'Part Name Code', type: 'text', at: 1 },
+    { id: 'done', name: 'Installed', type: 'check', at: 5 },
+    { id: 'kg', name: 'Weight', type: 'number', at: 99 },
+  ];
+  assert.deepEqual(columnOrder({ columns }), ['name', 'col:code', 'partNumber', 'qty', 'shops', 'col:done', 'best', 'spent', 'expected', 'col:kg']);
+  assert.deepEqual(columnOrder({}), ['name', 'partNumber', 'qty', 'shops', 'best', 'spent', 'expected']);
+  const shops = { a: { name: 'A', tax: 0 } };
+  const errors = (parts, extra) => check('project', project(['a'], parts, { columns, ...extra }), { shops }).filter((i) => i.level !== 'warning').map((i) => `${i.field}: ${i.message}`);
+  assert.deepEqual(errors([part('x', {}, { fields: { code: '43512', done: true, kg: 1.5 } })]), []);
+  assert.deepEqual(errors([part('x', {}, { fields: { done: false, kg: '2', gone: 'x' } })]), [
+    'sections[0].parts[0].fields.done: does not fit a Yes/No column',
+    'sections[0].parts[0].fields.kg: does not fit a Number column',
+    'sections[0].parts[0].fields.gone: "gone" is not one of this project\'s columns',
+  ]);
+  assert.deepEqual(errors([part('x', {}, { nameCode: '43512' })]), ['sections[0].parts[0].nameCode: Part Name Code is a custom column now: add it to columns and move the value into fields']);
+  assert.deepEqual(
+    check('project', project(['a'], [], { columns: [{ id: 'd', name: 'D', type: 'colour', at: 0 }] }), { shops }).map((i) => i.field),
+    ['columns[0].type', 'columns[0].at'],
   );
 });
