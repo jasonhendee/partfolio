@@ -104,13 +104,16 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .grid td.best { white-space: nowrap; }
 .grid tr.zero td:not(:last-child) > * { opacity: 0.45; }
 .grid tr.is-ordered .cell { color: var(--mantine-color-dimmed); }
-/* Price cells open an editor, like selecting a spreadsheet cell, so they keep the arrow; their ↗ link shows the hand. */
-.grid button.cell { cursor: default; }
+/* Every editable cell shows the text cursor, prices and dates too; a locked price keeps the arrow. */
+.grid button.cell { cursor: text; }
+.grid .cell[data-locked] { cursor: default; }
 /* Room for the date picker's clear button, which shows only on the row being pointed at or used. */
 .grid .cell.date { padding-right: 28px; white-space: nowrap; }
 .grid tr .mantine-DatePickerInput-section { opacity: 0; }
 .grid tr:hover .mantine-DatePickerInput-section, .grid tr:focus-within .mantine-DatePickerInput-section { opacity: 1; }
-.grid .cell[data-locked]:hover { background: transparent; }
+/* The hover shade covers the whole cell, so a coloured cell doesn't show strips above and below. */
+.grid .cell:hover { background: transparent; }
+.grid tr > td:has(.cell:hover:not([data-locked])) { background-image: linear-gradient(rgb(127 127 127 / 0.09), rgb(127 127 127 / 0.09)); }
 .grid tr.add-row .cell { color: var(--mantine-color-dimmed); }
 .grid tr.add-row .cell:focus { color: inherit; }
 
