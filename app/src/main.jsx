@@ -74,7 +74,7 @@ function App() {
       <AppShell.Header>
         <Group h="100%" px="md" gap="lg" wrap="nowrap">
           <Anchor href="#/" c="dark" fw={700} underline="never" className="brand">
-            <img src="/icon.svg" alt="" width="22" height="22" /> Partfolio
+            <img src="/partfolio.svg" alt="" width="22" height="22" /> Partfolio
           </Anchor>
           <Group gap={4} wrap="nowrap">
             {nav('#/', 'Projects', route === '' || route === undefined)}
