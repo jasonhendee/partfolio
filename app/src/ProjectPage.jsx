@@ -164,12 +164,16 @@ export function ProjectPage({ groupId, projectId }) {
                           {plural(section.parts.length, 'part')}
                         </Text>
                         <Group gap={0} wrap="nowrap">
-                          <ActionIcon variant="subtle" color="gray" size="sm" disabled={si === 0} onClick={() => moveSection(si, -1)} aria-label={`Move ${section.name} up`} title="Move section up">
-                            <IconArrowUp size={14} />
-                          </ActionIcon>
-                          <ActionIcon variant="subtle" color="gray" size="sm" disabled={si === project.sections.length - 1} onClick={() => moveSection(si, 1)} aria-label={`Move ${section.name} down`} title="Move section down">
-                            <IconArrowDown size={14} />
-                          </ActionIcon>
+                          {si > 0 && (
+                            <ActionIcon variant="subtle" color="gray" size="sm" onClick={() => moveSection(si, -1)} aria-label={`Move ${section.name} up`} title="Move section up">
+                              <IconArrowUp size={14} />
+                            </ActionIcon>
+                          )}
+                          {si < project.sections.length - 1 && (
+                            <ActionIcon variant="subtle" color="gray" size="sm" onClick={() => moveSection(si, 1)} aria-label={`Move ${section.name} down`} title="Move section down">
+                              <IconArrowDown size={14} />
+                            </ActionIcon>
+                          )}
                         </Group>
                         {section.parts.length ? null : (
                           <Button size="compact-sm" variant="subtle" color="gray" onClick={() => g.edit((p) => void p.sections.splice(si, 1))}>

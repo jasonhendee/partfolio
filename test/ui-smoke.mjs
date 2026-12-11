@@ -197,6 +197,11 @@ try {
 
   const layout = () => project().sections.map((sec) => `${sec.name}: ${sec.parts.map((x) => x.id).join(' ')}`);
   const before = layout();
+  assert.deepEqual(
+    await js(`[...document.querySelectorAll('tr.section [aria-label^="Move "]')].map((b) => b.getAttribute('aria-label'))`),
+    ['Move Brakes down', 'Move Suspension & Steering up', 'Move Suspension & Steering down', 'Move Engine up'],
+    'a section shows only the arrows it can use',
+  );
   await click('[aria-label="Move Brakes down"]');
   await until(() => project().sections[1].name === 'Brakes', 'a section moves down');
   assert.deepEqual(layout(), [before[1], before[0], before[2]], 'moving a section keeps its parts');
