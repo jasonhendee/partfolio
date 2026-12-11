@@ -210,6 +210,15 @@ try {
   assert.equal(await js(`document.querySelector('tr[data-part=b2k6]').classList.contains('zero')`), true, 'a qty 0 alternative is dimmed');
   assert.equal(await textOf('tr[data-part=b2k6] .best'), '', 'a qty 0 alternative has no best');
   assert.equal(await textOf('[data-key="k3f9:v:overseas-parts"]'), '$64.10+$6.50', 'an international price shows its duties and taxes');
+  {
+    const hover = async (sel) => {
+      const at = await js(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+      return js(`document.querySelector('${sel}').title`);
+    };
+    assert.equal(await hover('[data-key="t5r3:col:name-code"]'), '45046(RH)/45047(LH)', 'cut-off text shows in full on hover');
+    assert.equal(await hover('[data-key="k3f9:col:name-code"]'), '', 'text that fits gets no tooltip');
+  }
 
   const scrolled = await js(`(() => { const el = document.querySelector('.table-wrap'); el.scrollTop = 60; return el.scrollTop; })()`);
   assert.ok(scrolled > 0, 'the grid scrolls inside itself');

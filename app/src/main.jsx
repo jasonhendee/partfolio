@@ -18,7 +18,24 @@ import { Refresh, notify } from './ui.jsx';
 
 const theme = createTheme({ primaryColor: 'blue', defaultRadius: 'md', cursorType: 'pointer' });
 
+// Text cut off with an ellipsis shows in full as a tooltip on hover. A tooltip set here is marked so
+// it can be taken away when the text fits again; tooltips the app sets itself are left alone.
+function showFullText(e) {
+  const el = e.target;
+  if (!(el instanceof HTMLElement)) return;
+  const cut = el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === 'ellipsis';
+  const text = (el instanceof HTMLInputElement ? el.value : el.textContent).trim();
+  if (cut && text && (!el.title || el.dataset.fullText)) {
+    el.title = text;
+    el.dataset.fullText = '1';
+  } else if (!cut && el.dataset.fullText) {
+    el.removeAttribute('title');
+    delete el.dataset.fullText;
+  }
+}
+
 function App() {
+  useWindowEvent('mouseover', showFullText);
   const [hash] = useHash();
   const [rev, setRev] = useState(0);
   const { modals: open } = useModals();
