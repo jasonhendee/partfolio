@@ -238,6 +238,22 @@ try {
     await click('[data-phone-legend] [data-legend-clear]');
     await until(async () => (await partLines()) === 12, 'Show all shows every row again');
     await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    {
+      // A tap away from an open menu only closes it; the part under the finger doesn't open.
+      if (!(await js(`!!document.querySelector('[data-phone-legend]')`))) await click('[data-action=legend]');
+      await until(() => js(`!!document.querySelector('[data-phone-legend]')`), 'the chips are open');
+      const [x, y] = await js(`(() => { const el = document.querySelector('.phone-part[data-part=k3f9]'); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; })()`);
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await until(() => js(`!document.querySelector('[data-phone-legend]')`), 'tapping away closes the chips');
+      await sleep(300);
+      assert.equal(await js(`!!document.querySelector('[data-part-sheet] .sheet-header')`), false, 'without opening the part under the finger');
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await until(() => js(`!!document.querySelector('[data-part-sheet] .sheet-header')`), 'and the next tap opens it');
+      await js(`document.querySelector('[data-part-sheet] .mantine-Modal-close').click()`);
+      await until(() => js(`!document.querySelector('[data-part-sheet] .sheet-header')`), 'the part sheet closes');
+    }
     // A finger holds a part's grip, then drags it, as on a phone.
     const touchDrag = async (fromSel, toSel) => {
       await js(`document.querySelector(${JSON.stringify(fromSel)}).scrollIntoView({ block: 'center' })`);

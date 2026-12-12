@@ -106,3 +106,22 @@ document.addEventListener('pointerdown', (down) => {
   header.addEventListener('pointerup', end);
   header.addEventListener('pointercancel', end);
 });
+
+// On a touch screen, a tap outside an open menu or popup only closes it: the click that follows is
+// dropped, so the row or button under the finger doesn't act too. A tap on the menu's own button
+// still toggles it.
+document.addEventListener(
+  'pointerdown',
+  (down) => {
+    if (down.pointerType !== 'touch') return;
+    const open = [...document.querySelectorAll('.mantine-Menu-dropdown, .mantine-Popover-dropdown')].filter((d) => d.getClientRects().length);
+    if (!open.length || open.some((d) => d.contains(down.target) || (d.id && down.target.closest?.(`[aria-controls="${d.id}"]`)))) return;
+    const drop = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener('click', drop, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener('click', drop, true), 700);
+  },
+  true,
+);
