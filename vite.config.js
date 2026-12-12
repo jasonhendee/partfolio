@@ -22,7 +22,7 @@ const CSP = [
   "base-uri 'none'",
 ].join('; ');
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   root: 'app',
   base: './',
   publicDir: '../assets',
@@ -33,5 +33,10 @@ export default defineConfig({
   ],
   define: { 'import.meta.env.VITE_BUILD': JSON.stringify(build) },
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 2000 },
-  server: { proxy: { '/api': { target: `http://localhost:${process.env.PARTFOLIO_PORT ?? 4141}`, changeOrigin: true } } },
-});
+  // The web app's dev server (`npm run dev:web`) has no API to reach, so `npm run tunnel` may open
+  // it to a phone (tools/tunnel.mjs). The local app's dev server forwards /api to your data, so it
+  // answers only localhost, Vite's default.
+  server: mode === 'web'
+    ? { port: 5173, strictPort: true, allowedHosts: ['.devtunnels.ms'] }
+    : { proxy: { '/api': { target: `http://localhost:${process.env.PARTFOLIO_PORT ?? 4141}`, changeOrigin: true } } },
+}));

@@ -2,18 +2,19 @@ import '@mantine/core/styles.layer.css';
 import '@mantine/notifications/styles.layer.css';
 import '@mantine/dates/styles.layer.css';
 import './styles.css';
-import { ActionIcon, Anchor, AppShell, Button, Center, Group, List, Loader, MantineProvider, Menu, Modal, Stack, Text, createTheme } from '@mantine/core';
+import { ActionIcon, Anchor, AppShell, Button, Center, Container, Group, List, Loader, MantineProvider, Menu, Modal, Stack, Text, createTheme } from '@mantine/core';
 import { DatesProvider } from '@mantine/dates';
 import { useHash, useWindowEvent } from '@mantine/hooks';
 import { ModalsProvider, useModals } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
-import { IconCloudCheck, IconCloudUpload, IconDots, IconLogout, IconRobot } from '@tabler/icons-react';
+import { IconCloudCheck, IconCloudUpload, IconDots, IconLock, IconLogout, IconRobot } from '@tabler/icons-react';
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as api from './api.js';
 import { ConnectPage } from './Connect.jsx';
 import { connection, disconnect } from './github.js';
 import { AgentsPage } from './AgentsPage.jsx';
+import { PrivacyPage } from './PrivacyPage.jsx';
 import { ProjectPage } from './ProjectPage.jsx';
 import { ProjectsPage } from './ProjectsPage.jsx';
 import { ShopsPage } from './ShopsPage.jsx';
@@ -71,6 +72,8 @@ function App() {
       <ShopsPage key="shops" />
     ) : route === 'agents' ? (
       <AgentsPage key="agents" />
+    ) : route === 'privacy' ? (
+      <PrivacyPage key="privacy" />
     ) : (
       <ProjectsPage key="projects" />
     );
@@ -242,6 +245,9 @@ function AccountMenu() {
         <Menu.Item component="a" href="#/agents" leftSection={<IconRobot size={16} />}>
           Use your own AI agent
         </Menu.Item>
+        <Menu.Item component="a" href="#/privacy" leftSection={<IconLock size={16} />}>
+          Privacy
+        </Menu.Item>
         <Menu.Item color="red" leftSection={<IconLogout size={16} />} onClick={leave} data-disconnect>
           Disconnect
         </Menu.Item>
@@ -264,6 +270,16 @@ function Root() {
   useEffect(() => {
     if (api.HOSTED && connected && !ready) start();
   }, [connected, ready, start]);
+  const [hash] = useHash();
+  if (!connected && hash.startsWith('#/privacy'))
+    return (
+      <Container size={720} py="xl">
+        <Anchor href="#/" size="sm">
+          Back to connecting
+        </Anchor>
+        <PrivacyPage />
+      </Container>
+    );
   if (!connected) return <ConnectPage onConnected={start} />;
   if (!ready)
     return (

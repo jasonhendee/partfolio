@@ -111,6 +111,9 @@ The browser app is React with Mantine (`@mantine/core`, `hooks`, `modals`, `noti
 ```sh
 npm install         # once, and after package.json changes
 npm run dev         # live-reloading app; run `npm start` alongside it for the API
+npm run dev:web     # live-reloading web app, which uses a GitHub repo instead of the API
+npm run preview:web # the web app built as published, at http://localhost:4173
+npm run tunnel      # opens dev:web to a phone, with live reload; setup in tools/tunnel.mjs
 npm run build       # app/src to app/dist
 npm test            # logic, store, CLI and privacy tests; no browser needed
 npm run test:ui     # builds, then drives the app in headless Chrome

@@ -13,8 +13,11 @@
   },
   "scripts": {
     "start": "node bin/partfolio.mjs ui",
-    "dev": "vite",
+    "dev": "node tools/pin.mjs \"Local app, live reload\" Local -- vite",
+    "dev:web": "node tools/pin.mjs \"Web app, live reload\" Local -- vite --mode web",
     "build": "vite build",
+    "preview:web": "node tools/pin.mjs \"Web app, as published\" Local -- \"vite build --mode web --outDir dist-web && vite preview --mode web --outDir dist-web\"",
+    "tunnel": "node --env-file-if-exists=.env tools/tunnel.mjs",
     "test": "node --test test/*.test.mjs",
     "test:ui": "vite build && node test/ui-smoke.mjs",
     "test:github": "node test/github-live.mjs"
