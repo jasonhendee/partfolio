@@ -58,8 +58,8 @@ A shop is domestic unless `international` is `true`. `archived: true` hides a sh
   "sections": [
     { "name": "Brakes", "parts": [
       { "id": "k3f9", "name": "Disc, front", "partNumber": "43512-60151", "qty": 2,
-        "fields": { "name-code": "43512" }, "expected": "2026-12-18", "notes": "",
-        "prices": { "rockauto": { "price": 87.32, "seen": "2026-12-09", "url": "https://..." },
+        "fields": { "name-code": "43512" }, "notes": "",
+        "prices": { "rockauto": { "price": 87.32, "seen": "2026-12-09", "days": 3, "url": "https://..." },
                     "valley-toyota": { "price": 99.5 },
                     "overseas-parts": { "price": 61.0, "duties": 3.2, "taxes": 3.3 } } }
     ]}
@@ -72,8 +72,8 @@ Orders sit in `orders.json`, by id, so one order can cover parts in several proj
 ```json
 {
   "o1": { "shop": "rockauto", "date": "2026-12-10", "order": "W-1001", "tracking": "1Z999AA10123456784",
-          "items": [ { "project": "tacoma/front-brakes", "part": "k3f9", "qty": 2, "price": 87.32 } ],
-          "expected": "2026-12-15", "shipping": 9.95, "tax": 15.89, "fees": 0, "total": 200.48 }
+          "items": [ { "project": "tacoma/front-brakes", "part": "k3f9", "qty": 2, "price": 87.32, "expected": "2026-12-15" } ],
+          "shipping": 9.95, "tax": 15.89, "fees": 0, "total": 200.48 }
 }
 ```
 
@@ -83,10 +83,10 @@ Orders sit in `orders.json`, by id, so one order can cover parts in several proj
 - `shops` lists the project's shop columns, in order. Each must exist in `shops.json`.
 - `shipping[shop]`: the shipping the owner expects to pay that shop for this project's order. The owner sets it with **Estimate shipping** in that shop's menu.
 - `columns`: the project's own columns, which the app calls fields, such as Part Name Code for Toyota and Lexus parts. Each has an `id` (lowercase letters, digits and dashes), a `name`, a `type` and `at`. Types: `text`, `number`, `date` (`YYYY-MM-DD`), `link` (a URL) and `check` (Yes/No). `at` is the column's zero-based place in the table: Name is 0, then Part Number, Qty, all the shop columns as one place, Best Remaining, Spent and Expected By, with custom columns placed among them (`columnOrder` in `lib/partfolio.mjs`). `at` starts at 1, and a number past the end puts the column last.
-- Part `id`: a short random base36 id, unique in the project. `name` is the Name column. `fields[column id]` holds the part's custom column values; a Yes/No column stores only `true`, and an empty value is left out. `expected` is an optional date the part should arrive or be available (Expected By). An ordered part with no date of its own shows its order's `expected` (`expectedBy`). Setting an order's `expected` in the app clears the own dates of the order's parts.
+- Part `id`: a short random base36 id, unique in the project. `name` is the Name column. `fields[column id]` holds the part's custom column values; a Yes/No column stores only `true`, and an empty value is left out. A part has no date of its own: once it is ordered, its Expected By is its order item's `expected` (`expectedBy`).
 - `kind`: the row's kind id from `settings.json`. Missing means Part.
 - `qty` is a whole number. 0 means not buying: the row stays visible as an alternative, such as a kit versus separate parts, and gets no best price.
-- `prices[shop]`: the current price of one listing before tax, with no history, `url` for the listing, and `seen`, the day it was last set or confirmed (`YYYY-MM-DD`). The app sets `seen` on every save; when you set a price for the owner, set `seen` to today. A listing is one unit unless `pack` (a whole number of 2 or more) says the shop sells a set, such as a pair of shocks for one price. The row then needs `ceil(qty / pack)` listings. At an international shop, `duties` and `taxes` are per listing. The app takes them as the shop's checkout shows them for the row and divides by the number of listings.
+- `prices[shop]`: the current price of one listing before tax, with no history, `url` for the listing, and `seen`, the day it was last set or confirmed (`YYYY-MM-DD`), and `days`, how many days the shop says it takes to arrive (a whole number, optional). The app sets `seen` on every save; when you set a price for the owner, set `seen` to today. A listing is one unit unless `pack` (a whole number of 2 or more) says the shop sells a set, such as a pair of shocks for one price. The row then needs `ceil(qty / pack)` listings. At an international shop, `duties` and `taxes` are per listing. The app takes them as the shop's checkout shows them for the row and divides by the number of listings.
 
 The plan is simple on purpose:
 
@@ -97,7 +97,7 @@ The plan is simple on purpose:
 - A section's total: its rows' best amounts, before shipping, plus its ordered rows at their order prices (`qty * price`) (`sections` in the plan).
 - What a shop's column shows in the app: what this project's orders there cost (`ordered` in the plan, an order shared with other projects counted by its share) plus what is left to buy there.
 - A shop's total: its best amounts plus the project's `shipping` for that shop when it has any, plus `shipping * rate` when the shop taxes shipping. Remaining is the sum of shop totals.
-- Orders: an order item's `qty` counts listings and `price` is per listing; an item bought as a set carries the same `pack`. A part in any order counts as ordered and leaves remaining. A project's Spent is the sum of its orders' totals; for an order that also covers other projects, it is the project's own items plus its share of the order's shipping, tax and fees, shared out by item cost (`projectOrders` in `lib/partfolio.mjs`). Order ids are unique across `orders.json`. Older versions kept orders in `project.json`; the app moves them into `orders.json` when it opens, and `validate` warns until then. A shop can have any number of orders, each with the parts it covered. `tracking` holds one or more tracking numbers separated by spaces; the app links each to its carrier (`lib/tracking.mjs`). `created` is when the order was entered (an ISO time the app sets), so orders placed the same day keep their order. `expected` is the date the order should arrive and `received` the date it did. When parts of an order came separately, each item carries its own `received` instead, and an item without one is still on its way (`receivedOn`). A part is late when its Expected By date has passed and it hasn't been received (`delivery`, `orderDelivery`).
+- Orders: an order item's `qty` counts listings and `price` is per listing; an item bought as a set carries the same `pack`. A part in any order counts as ordered and leaves remaining. A project's Spent is the sum of its orders' totals; for an order that also covers other projects, it is the project's own items plus its share of the order's shipping, tax and fees, shared out by item cost (`projectOrders` in `lib/partfolio.mjs`). Order ids are unique across `orders.json`. Older versions kept orders in `project.json`; the app moves them into `orders.json` when it opens, and `validate` warns until then. A shop can have any number of orders, each with the parts it covered. `tracking` holds one or more tracking numbers separated by spaces; the app links each to its carrier (`lib/tracking.mjs`). `created` is when the order was entered (an ISO time the app sets), so orders placed the same day keep their order. Each item's `expected` is the date that part should arrive (Expected By); the order has no date of its own. When a new order is recorded, each part starts at the order date plus its price's `days`. `received` is the date the order arrived. Older versions kept `expected` on parts and on orders; the app moves them onto the items when it opens (a part's own date wins), drops dates on parts not ordered, and `validate` warns until then. When parts of an order came separately, each item carries its own `received` instead, and an item without one is still on its way (`receivedOn`). A part is late when its Expected By date has passed and it hasn't been received (`delivery`, `orderDelivery`).
 
 ## Journal
 

@@ -1,11 +1,19 @@
 // What a price cell opens: price and link for one part at one shop, whether the shop sells it singly
-// or as a set, plus duties and taxes at an international one. Left blank, those are estimated from the
-// shop's rates; typed from the cart, they are checked against the rates.
+// or as a set, how many days it takes to arrive, plus duties and taxes at an international one. Left
+// blank, those are estimated from the shop's rates; typed from the cart, they are checked against the rates.
 import { Alert, Anchor, Button, Group, Stack, Text, TextInput } from '@mantine/core';
-import { IconClock } from '@tabler/icons-react';
+import { IconClock, IconReceipt } from '@tabler/icons-react';
 import { useState } from 'react';
 import { allParts, isTaxed, kindOf, listings, round, staleDays, taxRate, webUrl } from '../../lib/partfolio.mjs';
 import { ago, day, isStale, parseMoney, pct, today } from './format.js';
+import { openOrderForm } from './Orders.jsx';
+
+const parseDays = (text) => {
+  const t = String(text ?? '').trim();
+  if (!t) return undefined;
+  if (!/^\d+$/.test(t)) throw new Error('Arrives in takes a whole number of days, such as 2.');
+  return Number(t);
+};
 
 const parsePack = (text) => {
   const t = String(text ?? '').trim();
@@ -22,7 +30,7 @@ export function PriceForm({ g, part, shop }) {
   // listing so they still hold when the quantity changes.
   const lineCount = (pack) => listings(rowQty, { pack });
   const asLine = (each) => (each == null ? '' : round(each * lineCount(current.pack)));
-  const [v, setV] = useState({ price: current.price ?? '', pack: current.pack ?? '', url: current.url ?? '', duties: asLine(current.duties), taxes: asLine(current.taxes) });
+  const [v, setV] = useState({ price: current.price ?? '', pack: current.pack ?? '', days: current.days ?? '', url: current.url ?? '', duties: asLine(current.duties), taxes: asLine(current.taxes) });
   const field = (name, props) => <TextInput name={name} value={v[name]} onChange={(e) => setV({ ...v, [name]: e.currentTarget.value })} size="sm" {...props} />;
   const pack = (() => {
     try {
@@ -75,6 +83,12 @@ export function PriceForm({ g, part, shop }) {
   const old = isStale(current.seen, staleDays(g.settings, shopInfo));
   const confirm = () => editPrice((prices) => (prices[shop].seen = today()));
   const remove = () => editPrice((prices) => delete prices[shop]);
+  // A priced row still to buy can be ordered from here, with the rest of what's cheapest at this shop.
+  const orderable = current.price !== undefined && part.qty > 0 && !g.ordered.has(part.id);
+  const record = () => {
+    g.setEditing(null);
+    openOrderForm(g, shop, null, part);
+  };
 
   const save = () => {
     g.setEditing(null);
@@ -86,6 +100,8 @@ export function PriceForm({ g, part, shop }) {
       const next = { price, seen: today() };
       const size = parsePack(v.pack);
       if (size) next.pack = size;
+      const days = parseDays(v.days);
+      if (days !== undefined) next.days = days;
       const url = webUrl(v.url);
       if (url) next.url = url;
       if (intl)
@@ -151,6 +167,14 @@ export function PriceForm({ g, part, shop }) {
             })
           : null}
         {field('url', { label: 'Link', type: 'url', placeholder: 'https://' })}
+        <Group gap="xs" justify="space-between" align="flex-end" wrap="nowrap">
+          {field('days', { label: 'Arrives in', placeholder: '–', inputMode: 'numeric', w: 110, rightSection: <Text size="xs" c="dimmed">days</Text>, rightSectionWidth: 44, 'data-days': true })}
+          {orderable ? (
+            <Button size="xs" variant="light" leftSection={<IconReceipt size={14} />} onClick={record} data-record-order>
+              Record order
+            </Button>
+          ) : null}
+        </Group>
         <Group gap="xs" mt={4} justify="space-between" wrap="nowrap">
           <Text size="xs" c="dimmed" title={current.seen ? day(current.seen) : undefined} data-seen>
             {current.seen && !old ? `Seen ${ago(current.seen)}` : ''}

@@ -210,7 +210,10 @@ export function ProjectPage({ groupId, projectId }) {
   const kept = only.length > 0 && ((part) => only.includes(legendKind(part, g)));
   const matches = typed && kept ? (part, section) => typed(part, section) && kept(part) : typed || kept;
   const searching = Boolean(matches);
-  const shownParts = (section) => (matches ? section.parts.filter((part) => matches(part, section.name)) : collapsed.includes(section.name) ? [] : section.parts);
+  // A section's parts that pass the search and the legend. Its rows show them unless it is folded; a
+  // search typed into the box opens every section with a match, but the legend keeps the folding.
+  const matching = (section) => (matches ? section.parts.filter((part) => matches(part, section.name)) : section.parts);
+  const shownParts = (section) => (!typed && collapsed.includes(section.name) ? [] : matching(section));
   const $ = (n) => money(n, settings.currency);
   return (
     <Page
@@ -281,6 +284,7 @@ export function ProjectPage({ groupId, projectId }) {
           <PhoneParts
             g={g}
             shownParts={shownParts}
+            matching={matching}
             searching={searching}
             collapsed={collapsed}
             toggle={toggleSection}
@@ -330,7 +334,7 @@ export function ProjectPage({ groupId, projectId }) {
           </Table.Thead>
           <DragDropContext onBeforeCapture={onBeforeCapture} onDragEnd={onDragEnd}>
             {project.sections.map((section, si) =>
-              searching && !shownParts(section).length ? null : (
+              searching && !matching(section).length ? null : (
                 <Droppable key={si} droppableId={String(si)}>
                   {(drop) => (
                     <Table.Tbody ref={drop.innerRef} {...drop.droppableProps} data-section={si}>
@@ -351,7 +355,7 @@ export function ProjectPage({ groupId, projectId }) {
                             </ActionIcon>
                             <EditCell value={section.name} inputClass="section-name" style={{ '--chars': section.name.length }} aria-label="Section name" onCommit={(text) => renameSection(si, text)} />
                             <Text size="xs" c="dimmed" className="nowrap">
-                              {searching ? `${shownParts(section).length} of ${g.term.count(section.parts.length)}` : g.term.count(section.parts.length)}
+                              {searching ? `${matching(section).length} of ${g.term.count(section.parts.length)}` : g.term.count(section.parts.length)}
                               <SectionTotal g={g} total={result.sections[si]} />
                             </Text>
                             <Group gap={0} wrap="nowrap" className="section-tools">
@@ -499,7 +503,8 @@ const LEGEND_ROWS = { best: 'still to buy', ordered: 'on order', received: 'rece
 function legendKind(part, g) {
   const d = delivery(part, g.ordered, today());
   if (d) return d.state === 'received' ? 'received' : 'ordered';
-  return g.result.best[part.id] ? 'best' : null;
+  // Needed: still to buy, priced or not yet. A row with qty 0 is an alternative, so it is none of these.
+  return g.result.best[part.id] || g.result.unpriced.includes(part.id) ? 'best' : null;
 }
 
 // The legend says what each shade means. Clicking entries narrows the grid to those rows, one kind
@@ -914,31 +919,24 @@ function PartRow({ g, part, index, locked }) {
             if (key === 'best') return <BestCell g={g} part={part} />;
             if (key === 'spent') return <Table.Td className="num pad spent">{g.spent[part.id] != null ? g.$(g.spent[part.id]) : ''}</Table.Td>;
             if (key === 'expected') {
-              // A row's own date wins; an ordered row without one shows its order's, which only the order changes.
-              // Once received, the cell says when.
-              const fromOrder = !part.expected && ordered.get(part.id)?.expected;
+              // Only an ordered row has a date: the day its line in the order should arrive. Once received, the cell says when.
               const d = delivery(part, ordered, today());
-              if (d?.state === 'received')
+              if (!d) return <Table.Td data-key={`${part.id}:expected`} />;
+              if (d.state === 'received')
                 return (
                   <Table.Td className="pad received-on" data-key={`${part.id}:expected`} title={`Received ${day(d.date)}. Change it in the order.`}>
                     ✓ {day(d.date)}
                   </Table.Td>
                 );
               return (
-                <Table.Td className={[fromOrder && 'from-order', d?.state === 'late' && 'late'].filter(Boolean).join(' ') || undefined} title={fromOrder ? "The order's date. Pick a date to give this row its own." : undefined}>
+                <Table.Td className={d.state === 'late' ? 'late' : undefined}>
                   <DateCell
                     value={expectedBy(part, ordered)}
                     label={`expected by date of ${part.name}`}
-                    clearable={Boolean(part.expected)}
+                    clearable={Boolean(d.date)}
                     data-col="expected"
                     data-key={`${part.id}:expected`}
-                    onChange={(date) =>
-                      g.edit((p) => {
-                        const target = findPart(p, part.id);
-                        if (date) target.expected = date;
-                        else delete target.expected;
-                      })
-                    }
+                    onChange={(date) => setExpected(g, part.id, date)}
                   />
                 </Table.Td>
               );
@@ -1145,19 +1143,32 @@ function BestCell({ g, part }) {
       </Group>
     );
   else if (g.result.unpriced.includes(part.id)) content = <Tag color="orange">no price</Tag>;
-  else if (best)
+  else if (best) {
+    // How soon it would come, when the shop says, so a slower cheap shop can lose to a quicker one.
+    const days = part.prices?.[best.shop]?.days;
     content = (
-      <Group justify="space-between" gap="sm" wrap="nowrap" preventGrowOverflow={false}>
+      <Group justify="space-between" gap="sm" wrap="nowrap" preventGrowOverflow={false} title={days != null ? `${g.shops[best.shop].name}: arrives in ${plural(days, 'day')}` : undefined} data-arrives={days}>
         <Text span size="xs" c="dimmed">
           {g.shops[best.shop].name}
         </Text>
         <span className="tabular">{g.$(best.amount)}</span>
       </Group>
     );
+  }
   return <Table.Td className="best pad">{content}</Table.Td>;
 }
 
 // Adds a part to a section from typed text. Gives the new part's id, or nothing if it wasn't added.
+// The day an ordered part should arrive, kept on its line in the order.
+export const setExpected = (g, partId, date) =>
+  g.editOrders((all) => {
+    const id = g.ordered.get(partId)?.id;
+    const item = all[id]?.items.find((i) => i.project === g.ref && i.part === partId);
+    if (!item) return;
+    if (date) item.expected = date;
+    else delete item.expected;
+  });
+
 // A row's kind, saved only when it isn't a part.
 export const setKind = (g, partId, kind) =>
   g.edit((p) => {
@@ -1294,10 +1305,12 @@ function ProjectTitle({ g, groupId, projectId, list }) {
   );
 }
 
-// A row's menu: its kind, when there is a choice, and Delete, which an ordered row doesn't offer.
+// A row's menu: recording an order at its cheapest shop, its kind when there is a choice, and Delete,
+// which an ordered row doesn't offer.
 function RowMenu({ g, part, onDelete }) {
   const kinds = g.kinds.some((k) => k.id === kindOf(part)) ? g.kinds : [...g.kinds, { id: kindOf(part), name: g.kindName(kindOf(part)) }];
-  if (kinds.length < 2 && !onDelete) return null;
+  const best = g.result.best[part.id]?.shop;
+  if (kinds.length < 2 && !onDelete && !best) return null;
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
@@ -1306,6 +1319,12 @@ function RowMenu({ g, part, onDelete }) {
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
+        {best ? (
+          <Menu.Item onClick={() => openOrderForm(g, best, null, part)} rightSection={<IconReceipt size={14} />} data-row-order={part.id}>
+            Record order at {g.shops[best].name}
+          </Menu.Item>
+        ) : null}
+        {best && kinds.length > 1 ? <Menu.Divider /> : null}
         {kinds.length > 1 ? (
           <>
             <Menu.Label>Kind</Menu.Label>
@@ -1316,7 +1335,7 @@ function RowMenu({ g, part, onDelete }) {
             ))}
           </>
         ) : null}
-        {kinds.length > 1 && onDelete ? <Menu.Divider /> : null}
+        {(best || kinds.length > 1) && onDelete ? <Menu.Divider /> : null}
         {onDelete ? (
           <Menu.Item color="red" onClick={onDelete} rightSection={<IconTrash size={14} />} aria-label={`Delete ${part.name}`}>
             Delete

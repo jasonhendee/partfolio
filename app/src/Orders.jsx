@@ -1,10 +1,10 @@
 // Orders: recording or editing one order and the parts it covers, and the list of a project's orders
 // with links to track each shipment.
-import { Alert, Anchor, Button, Checkbox, CloseButton, Collapse, Drawer, FocusTrap, Group, Input, Paper, Select, SimpleGrid, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { Alert, Anchor, Box, Button, Checkbox, CloseButton, Collapse, Drawer, FocusTrap, Group, Input, Paper, Select, SimpleGrid, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { IconAlertTriangle, IconChevronDown, IconChevronRight, IconSearch, IconTruckDelivery } from '@tabler/icons-react';
 import { useState } from 'react';
-import { allParts, listings, newId, orderDelivery, orderEstimate, orderedParts, round } from '../../lib/partfolio.mjs';
+import { allParts, arrivesBy, listings, newId, orderDelivery, orderEstimate, orderedParts, round } from '../../lib/partfolio.mjs';
 import { trackingLinks } from '../../lib/tracking.mjs';
 import { day, dayRange, parseMoney, partMatcher, today } from './format.js';
 import { DateField } from './Columns.jsx';
@@ -31,15 +31,19 @@ const LineText = ({ line, g }) => (
 );
 
 let seq = 0;
-export function openOrderForm(g, shop, order) {
+// `part`, for a new order, is the row it was recorded from, ticked even when it is cheaper elsewhere.
+export function openOrderForm(g, shop, order, part) {
   const modalId = `order-${++seq}`;
   modals.open({
     modalId,
     size: 'lg',
     title: order ? `${g.shops[shop].name} order` : `Record an order at ${g.shops[shop].name}`,
-    children: <OrderForm g={g} shop={shop} order={order} close={() => modals.close(modalId)} />,
+    children: <OrderForm g={g} shop={shop} order={order} part={part} close={() => modals.close(modalId)} />,
   });
 }
+
+// The same day for every one of `days`, or '' when they differ or there are none.
+const together = (days) => (new Set(days).size === 1 ? days[0] : '');
 
 // Only an international order pays duties; a domestic one may still have fees.
 const feesLabel = (shop) => (shop?.international ? 'Duties and fees' : 'Fees');
@@ -49,15 +53,24 @@ const amounts = (shop) => [
   ['fees', feesLabel(shop)],
 ];
 
-function OrderForm({ g, shop, order, close }) {
+function OrderForm({ g, shop, order, part, close }) {
   const candidates = orderableParts(g, shop, order);
-  const [picked, setPicked] = useState(() => (order ? order.items.map((i) => i.part) : (g.result.shops[shop]?.parts ?? [])));
+  // A new order starts with the rows cheapest at this shop, and the row it was recorded from.
+  const [picked, setPicked] = useState(() => {
+    if (order) return order.items.map((i) => i.part);
+    const best = g.result.shops[shop]?.parts ?? [];
+    return part && !best.includes(part.id) ? [...best, part.id] : best;
+  });
   // A field the owner has not typed in follows the parts picked; null means "work it out".
   const [v, setV] = useState(() =>
     order
-      ? { order: order.order ?? '', date: order.date, expected: order.expected ?? '', received: order.received ?? '', tracking: order.tracking ?? '', shipping: String(order.shipping ?? 0), tax: String(order.tax ?? 0), fees: String(order.fees ?? 0), total: String(order.total ?? 0) }
-      : { order: '', date: today(), expected: '', received: '', tracking: '', shipping: String(g.project.shipping?.[shop] ?? 0), tax: null, fees: null, total: null },
+      ? { order: order.order ?? '', date: order.date, expected: together(order.items.map((i) => i.expected ?? '')), received: order.received ?? '', tracking: order.tracking ?? '', shipping: String(order.shipping ?? 0), tax: String(order.tax ?? 0), fees: String(order.fees ?? 0), total: String(order.total ?? 0) }
+      : { order: '', date: today(), expected: null, received: '', tracking: '', shipping: String(g.project.shipping?.[shop] ?? 0), tax: null, fees: null, total: null },
   );
+  // Each part's Expected date, by part id, once the owner picks one for it.
+  const [due, setDue] = useState(() => Object.fromEntries((order?.items ?? []).map((i) => [i.part, i.expected ?? ''])));
+  // Whether parts come on different days: null follows the dates, true or false once the owner says.
+  const [dueSplitOn, setDueSplit] = useState(() => (order && order.items.length > 1 && !together(order.items.map((i) => i.expected ?? '')) && order.items.some((i) => i.expected) ? true : null));
   // When parts came separately, each has its own received date, by part id.
   const [splitOn, setSplit] = useState(() => Boolean(order?.items.some((i) => i.received)));
   const [got, setGot] = useState(() => Object.fromEntries((order?.items ?? []).map((i) => [i.part, i.received ?? order.received ?? ''])));
@@ -76,9 +89,17 @@ function OrderForm({ g, shop, order, close }) {
   const field = (name, label, props) => <TextInput name={name} label={label} value={shown[name]} onChange={(e) => setV({ ...v, [name]: e.currentTarget.value })} {...props} />;
   const date = (name, label, props) => <DateField name={name} label={label} value={shown[name]} onChange={(day) => setV({ ...v, [name]: day })} data-date={name} {...props} />;
 
-  // A part's own Expected By date shows beside it, until it's here or a new date for the whole order replaces it.
-  const ownDates = !(shown.expected && shown.expected !== order?.expected);
-  const ownDate = (p) => (ownDates && p.expected && !(split ? got[p.id] : shown.received) ? p.expected : null);
+  // When each part should come: the day picked for it, else its line's date in this order, else the
+  // order date plus the days its price says it takes to arrive.
+  const partOf = (id) => candidates.find((p) => p.id === id);
+  const arrives = (p) => (p ? (arrivesBy(p.prices?.[shop], shown.date) ?? '') : '');
+  const dueOf = (id) => (id in due ? due[id] : (order?.items.find((i) => i.part === id)?.expected ?? arrives(partOf(id))));
+  const dueDays = picked.map(dueOf);
+  shown.expected = v.expected ?? together(dueDays);
+  // Parts that should come on different days each get a date; a single part takes the order's.
+  const dueSplit = (dueSplitOn ?? new Set(dueDays).size > 1) && picked.length > 1;
+  // A part already here needs no Expected date beside it.
+  const here = (id) => Boolean(split ? got[id] : shown.received);
 
   const save = async (e) => {
     e.preventDefault();
@@ -92,11 +113,10 @@ function OrderForm({ g, shop, order, close }) {
         date: shown.date,
         // When the order was entered, so orders placed the same day keep the order they were placed in.
         created: order ? order.created : new Date().toISOString(),
-        expected: shown.expected || undefined,
         received: split ? undefined : shown.received || undefined,
         order: shown.order.trim() || undefined,
         tracking: shown.tracking.trim() || undefined,
-        items: [...others, ...lines.map(({ received, ...line }) => ({ project: g.ref, ...line, received: split ? got[line.part] || undefined : undefined }))],
+        items: [...others, ...lines.map(({ received, expected, ...line }) => ({ project: g.ref, ...line, expected: (dueSplit ? dueOf(line.part) : shown.expected) || undefined, received: split ? got[line.part] || undefined : undefined }))],
         shipping: parseMoney(shown.shipping) ?? 0,
         tax: parseMoney(shown.tax) ?? 0,
         fees: parseMoney(shown.fees) ?? 0,
@@ -104,14 +124,7 @@ function OrderForm({ g, shop, order, close }) {
       };
       all[id] = JSON.parse(JSON.stringify(next));
     });
-    if (!ok) return;
-    // Setting the order's date makes its parts follow it: their own dates, set before, are cleared.
-    const ids = lines.map((l) => l.part);
-    if (shown.expected && shown.expected !== order?.expected && allParts(g.project).some((p) => ids.includes(p.id) && p.expected))
-      await g.edit((p) => {
-        for (const part of allParts(p)) if (ids.includes(part.id)) delete part.expected;
-      });
-    close();
+    if (ok) close();
   };
 
   const remove = async () => {
@@ -144,7 +157,24 @@ function OrderForm({ g, shop, order, close }) {
       <Stack gap="sm">
         <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="sm">
           {date('date', 'Ordered', { required: true, clearable: false })}
-          {date('expected', 'Expected', { placeholder: picked.some((id) => ownDate(candidates.find((p) => p.id === id) ?? {})) ? `By ${g.term.word}, below` : undefined })}
+          <Stack gap={6}>
+            {dueSplit ? <TextInput label="Expected" value={`${g.term.one} by ${g.term.word}, below`} disabled /> : date('expected', 'Expected')}
+            {picked.length > 1 ? (
+              <Checkbox
+                size="xs"
+                label="Different days"
+                checked={dueSplit}
+                onChange={(e) => {
+                  const on = e.currentTarget.checked;
+                  // Switching on starts every part at the day it shows; switching off keeps the last day for them all.
+                  if (on) setDue(Object.fromEntries(picked.map((id) => [id, dueSplit ? dueOf(id) : shown.expected])));
+                  else setV({ ...v, expected: dueDays.filter(Boolean).sort().at(-1) ?? '' });
+                  setDueSplit(on);
+                }}
+                data-due-split
+              />
+            ) : null}
+          </Stack>
           <Stack gap={6}>
             {split ? <TextInput label="Received" value={`${g.term.one} by ${g.term.word}, below`} disabled /> : date('received', 'Received')}
             {picked.length > 1 ? (
@@ -181,24 +211,27 @@ function OrderForm({ g, shop, order, close }) {
               const all = ids.every((id) => picked.includes(id));
               return parts.length ? (
                 <Stack key={si} gap={6} data-order-section={section.name}>
-                  {/* Ticks or clears every row in the section. */}
-                  <Checkbox
-                    mt={4}
-                    checked={all}
-                    indeterminate={!all && ids.some((id) => picked.includes(id))}
-                    onChange={() => setPicked(all ? picked.filter((id) => !ids.includes(id)) : [...picked, ...ids.filter((id) => !picked.includes(id))])}
-                    aria-label={`All of ${section.name}`}
-                    label={
-                      <Text span size="xs" fw={600} c="dimmed" tt="uppercase">
-                        {section.name}
-                      </Text>
-                    }
-                    data-order-all={section.name}
-                  />
+                  {/* Ticks or clears every row in the section. A gray band, like the grid's section rows, sets it apart from the rows. */}
+                  <Box bg="gray.1" mx={-8} px={8} py={6} mt={4} style={{ borderRadius: 'var(--mantine-radius-sm)' }} data-order-band>
+                    <Checkbox
+                      checked={all}
+                      indeterminate={!all && ids.some((id) => picked.includes(id))}
+                      onChange={() => setPicked(all ? picked.filter((id) => !ids.includes(id)) : [...picked, ...ids.filter((id) => !picked.includes(id))])}
+                      aria-label={`All of ${section.name}`}
+                      label={
+                        <Text span size="xs" fw={600} c="dimmed" tt="uppercase">
+                          {section.name}
+                        </Text>
+                      }
+                      data-order-all={section.name}
+                    />
+                  </Box>
                   {parts.map((p) => {
                     const line = order?.items.find((i) => i.part === p.id) ?? newLine(p, shop);
-                    // A row with its own received date beside it cuts its name short rather than wrapping.
-                    const dated = split && picked.includes(p.id);
+                    // A row with its own dates beside it cuts its name short rather than wrapping.
+                    const dueDated = dueSplit && picked.includes(p.id) && !here(p.id);
+                    const gotDated = split && picked.includes(p.id);
+                    const dated = dueDated || gotDated;
                     return (
                       <Group key={p.id} justify="space-between" wrap="nowrap" gap="sm">
                         <Checkbox
@@ -221,21 +254,37 @@ function OrderForm({ g, shop, order, close }) {
                             </Group>
                           }
                         />
-                        {!dated && ownDate(p) ? (
-                          <Text size="xs" c={ownDate(p) < today() ? 'orange.7' : 'var(--ordered-text)'} ta="right" className="nowrap" data-line-expected={p.id}>
-                            Expected {day(ownDate(p))}
+                        {/* One Expected date for the whole order shows on each ticked row it covers. */}
+                        {!dated && picked.includes(p.id) && shown.expected && !here(p.id) ? (
+                          <Text size="xs" c="dimmed" className="nowrap" data-line-expected={p.id}>
+                            Expected {day(shown.expected)}
                           </Text>
                         ) : null}
                         {dated ? (
-                          <DateField
-                            size="xs"
-                            w={136}
-                            style={{ flex: 'none' }}
-                            aria-label={`${p.name} received`}
-                            value={got[p.id] ?? ''}
-                            onChange={(day) => setGot({ ...got, [p.id]: day })}
-                            data-item-received={p.id}
-                          />
+                          <Group gap={6} wrap="nowrap" style={{ flex: 'none' }}>
+                            {dueDated ? (
+                              <DateField
+                                size="xs"
+                                w={136}
+                                aria-label={`${p.name} expected`}
+                                placeholder="Expected"
+                                value={dueOf(p.id)}
+                                onChange={(day) => setDue({ ...due, [p.id]: day })}
+                                data-item-expected={p.id}
+                              />
+                            ) : null}
+                            {gotDated ? (
+                              <DateField
+                                size="xs"
+                                w={136}
+                                aria-label={`${p.name} received`}
+                                placeholder="Received"
+                                value={got[p.id] ?? ''}
+                                onChange={(day) => setGot({ ...got, [p.id]: day })}
+                                data-item-received={p.id}
+                              />
+                            ) : null}
+                          </Group>
                         ) : null}
                       </Group>
                     );
@@ -350,22 +399,18 @@ function OrderLines({ g, order, names }) {
   );
 }
 
-// The dates an order's parts still on their way are expected, earliest first: each part's own
-// Expected By if it has one, else the order's.
-function dueDates(o, project) {
-  const own = new Map(allParts(project).map((p) => [p.id, p.expected]));
-  return o.items.filter((i) => !(i.received ?? o.received)).map((i) => own.get(i.part) ?? o.expected).filter(Boolean).sort();
-}
+// The dates an order's parts still on their way are expected, earliest first.
+const dueDates = (o) => o.items.filter((i) => !(i.received ?? o.received)).map((i) => i.expected).filter(Boolean).sort();
 
 // Where an order stands, in words and a color: "Expected Dec 18", "1 late, rest expected Dec 18",
-// "✓ Received Dec 4". Each part still on its way counts by its own Expected By date if it has one,
-// else the order's, the same as its row, so the card is late whenever one of its rows is.
-export function orderStatus(o, project) {
+// "✓ Received Dec 4". Each part still on its way counts by its own Expected date, the same as its
+// row, so the card is late whenever one of its rows is.
+export function orderStatus(o) {
   const d = orderDelivery(o, today());
   // `parts` are the clauses of `text`, each kept on one line when the card wraps.
   const say = (parts, rest) => ({ ...d, ...rest, parts: parts.filter(Boolean), text: parts.filter(Boolean).join(', ') });
   if (d.state === 'received') return say([`✓ Received ${day(d.date)}`], { color: 'var(--received-text)' });
-  const dates = dueDates(o, project);
+  const dates = dueDates(o);
   const late = dates.filter((x) => x < today());
   const coming = dates.filter((x) => x >= today());
   // When the parts still to come are due, as a span when they differ: "Dec 12 – 13, 2026".
@@ -395,13 +440,13 @@ export function OrdersDrawer({ g, opened, onClose }) {
   const shown = g.orders.filter((o) => (!shop || o.shop === shop) && hit(o));
   // The first day the card says the order's parts should come; orders with no date go last. Ties
   // go by when the order was placed: its date, then when it was entered, then its place in the file.
-  const due = (o) => dueDates(o, g.project)[0] ?? '\uffff';
+  const due = (o) => dueDates(o)[0] ?? '\uffff';
   const at = new Map(g.orders.map((o, i) => [o.id, i]));
   const placed = (a, b) => a.date.localeCompare(b.date) || (a.created && b.created ? a.created.localeCompare(b.created) : 0) || at.get(a.id) - at.get(b.id);
   const open = shown.filter((o) => !done(o)).sort((a, b) => due(a).localeCompare(due(b)) || placed(a, b));
   const received = shown.filter(done).sort((a, b) => orderDelivery(b, today()).date.localeCompare(orderDelivery(a, today()).date) || b.date.localeCompare(a.date));
   const names = Object.fromEntries(allParts(g.project).map((p) => [p.id, p.name]));
-  const status = (o) => orderStatus(o, g.project);
+  const status = (o) => orderStatus(o);
   const card = (o) => (
     <Paper
       key={o.id}

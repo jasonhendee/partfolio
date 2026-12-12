@@ -26,7 +26,11 @@ const theme = createTheme({
   defaultRadius: 'md',
   cursorType: 'pointer',
   // Mantine's own scroll areas match the page's scroll bars: thin, and only while scrolling.
-  components: { ScrollArea: { defaultProps: { type: 'scroll', scrollbarSize: 4, scrollHideDelay: 900 } } },
+  // Every calendar marks today (styled in styles.css).
+  components: {
+    ScrollArea: { defaultProps: { type: 'scroll', scrollbarSize: 4, scrollHideDelay: 900 } },
+    DatePickerInput: { defaultProps: { highlightToday: true } },
+  },
 });
 
 // Text cut off with an ellipsis shows in full as a tooltip on hover. A tooltip set here is marked so

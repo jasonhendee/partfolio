@@ -8,7 +8,8 @@
         "project": "tacoma/front-end-refresh",
         "part": "o2f4",
         "qty": 1,
-        "price": 6.2
+        "price": 6.2,
+        "expected": "2026-12-15"
       }
     ],
     "shipping": 12.5,

@@ -92,6 +92,8 @@ async function fill(fields) {
 async function pickDate(selector, iso) {
   await click(selector);
   await until(() => js(`!!document.querySelector('.mantine-DatePickerInput-day')`), `the calendar of ${selector}`);
+  const today = await js(`(() => { const el = document.querySelector('.mantine-DatePickerInput-day[data-today]'); return el && [el.hasAttribute('data-highlight-today'), getComputedStyle(el).fontWeight]; })()`);
+  if (today) assert.deepEqual(today, [true, '700'], 'the calendar marks today');
   const [y, m, d] = iso.split('-').map(Number);
   for (let i = 0; i < 36; i++) {
     const shown = new Date(`${await js(`document.querySelector('.mantine-DatePickerInput-calendarHeaderLevel').textContent`)} 1`);
@@ -227,7 +229,7 @@ try {
     await click('[data-collapse-all]');
     await until(async () => (await partLines()) === 12, 'and unfolds them again');
     // On a phone the legend's chips sit behind a filter button.
-    const best = Object.keys(plan.best).length;
+    const best = Object.keys(plan.best).length + plan.unpriced.length;
     await click('[data-action=legend]');
     await until(() => js(`!!document.querySelector('[data-phone-legend] [data-legend=best]')`), 'the filter button opens the chips');
     await click('[data-phone-legend] [data-legend=best]');
@@ -327,7 +329,7 @@ try {
   }
   const cursor = (sel) => js(`getComputedStyle(document.querySelector('${sel}')).cursor`);
   assert.deepEqual(
-    [await cursor('[data-key="k3f9:v:amazon"]'), await cursor('[data-key="k3f9:expected"]'), await cursor('[data-key="k3f9:partNumber"]'), await cursor('tr[data-part=k3f9] a.link'), await cursor('[data-action=orders]')],
+    [await cursor('[data-key="k3f9:v:amazon"]'), await cursor('[data-key="o2f4:expected"]'), await cursor('[data-key="k3f9:partNumber"]'), await cursor('tr[data-part=k3f9] a.link'), await cursor('[data-action=orders]')],
     ['text', 'text', 'text', 'pointer', 'pointer'],
     'editable cells show the text cursor, links and buttons the hand',
   );
@@ -450,7 +452,7 @@ try {
   await footerMatchesPlan('after a set price');
 
   await openPrice('l8m4:v:overseas-parts');
-  assert.deepEqual(await js(`[...document.querySelectorAll('.mantine-Popover-dropdown label')].map((l) => l.textContent)`), ['Unit price', 'Sold as a set of', 'Duties for all 2', 'Taxes for all 2', 'Link'], 'international price form asks for duties and taxes for the row');
+  assert.deepEqual(await js(`[...document.querySelectorAll('.mantine-Popover-dropdown label')].map((l) => l.textContent)`), ['Unit price', 'Sold as a set of', 'Duties for all 2', 'Taxes for all 2', 'Link', 'Arrives in'], 'international price form asks for duties and taxes for the row');
   await fill({ price: '20', duties: '2.2', taxes: '2' });
   await submit();
   await until(() => part('l8m4').prices['overseas-parts']?.price === 20, 'international price saved');
@@ -612,19 +614,24 @@ try {
   await footerMatchesPlan('after qty 0');
 
   assert.equal(await js(`document.querySelector('th.col-date').textContent`), 'Expected By');
-  await click('[data-key="p7a2:expected"]');
-  await until(() => js(`!!document.querySelector('.mantine-DatePickerInput-day')`), 'the expected by cell opens a calendar');
-  assert.equal(await js(`document.querySelector('.mantine-DatePickerInput-weekday').textContent`), 'Su', 'calendars start on Sunday');
-  await js(`[...document.querySelectorAll('.mantine-DatePickerInput-day:not([data-outside])')].find((d) => d.textContent === '24').click()`);
-  await until(() => /^\d{4}-\d{2}-24$/.test(part('p7a2').expected ?? ''), 'a picked date is saved as YYYY-MM-DD');
-  await idle();
-  assert.match(await textOf('[data-key="p7a2:expected"]'), /^[A-Z][a-z]{2} 24, \d{4}$/, 'the date shows like Dec 24, 2026');
-  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  await idle();
+  assert.equal(await js(`document.querySelector('[data-key="p7a2:expected"]').children.length`), 0, 'a part not ordered has no Expected By date');
   {
+    // An ordered part's date lives on its line in the order.
+    const itemOf = (id) => orderList().flatMap((o) => o.items).find((i) => i.part === id);
+    assert.equal(await textOf('[data-key="o2f4:expected"]'), 'Dec 15, 2026', "an ordered part shows its line's date");
+    await click('[data-key="o2f4:expected"]');
+    await until(() => js(`!!document.querySelector('.mantine-DatePickerInput-day')`), 'the expected by cell opens a calendar');
+    assert.equal(await js(`document.querySelector('.mantine-DatePickerInput-weekday').textContent`), 'Su', 'calendars start on Sunday');
+    await js(`[...document.querySelectorAll('.mantine-DatePickerInput-day:not([data-outside])')].find((d) => d.textContent === '24').click()`);
+    await until(() => /^\d{4}-\d{2}-24$/.test(itemOf('o2f4').expected ?? ''), 'a picked date is saved on the order line as YYYY-MM-DD');
+    assert.equal(part('o2f4').expected, undefined, 'and not on the part');
+    await idle();
+    assert.match(await textOf('[data-key="o2f4:expected"]'), /^[A-Z][a-z]{2} 24, \d{4}$/, 'the date shows like Dec 24, 2026');
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await idle();
     await js(`document.activeElement.blur()`);
-    const clear = '[aria-label="Clear expected by date of Pad kit, front disc brake"]';
+    const clear = '[aria-label="Clear expected by date of Oil filter"]';
     const shown = () => js(`getComputedStyle(document.querySelector('${clear}').closest('.mantine-DatePickerInput-section')).opacity`);
     const point = async (sel) => {
       const p = await js(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
@@ -632,27 +639,14 @@ try {
       await sleep(100);
     };
     await js(`document.querySelector('${clear}').scrollIntoView({ block: 'center' })`);
-    await point('[data-key="p7a2:qty"]');
+    await point('[data-key="o2f4:qty"]');
     assert.equal(await shown(), '0', "a date's clear button stays hidden while pointing elsewhere in the row");
     const at = await js(`(() => { const b = document.querySelector('${clear}'); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
     await sleep(100);
     assert.equal(await shown(), '1', 'and shows on its own cell');
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
-  }
-
-  await until(() => part('p7a2').expected === undefined, 'the date can be cleared');
-  await idle();
-  {
-    // An ordered part whose order has no date shows its own, and clearing it there clears it.
-    const dated = project();
-    dated.sections.flatMap((s) => s.parts).find((x) => x.id === 'o2f4').expected = '2026-12-14';
-    writeFileSync(join(copy, P, 'project.json'), JSON.stringify(dated, null, 2) + '\n');
-    await js(`window.dispatchEvent(new Event('focus'))`);
-    await until(() => textOf('[data-key="o2f4:expected"]').then((t) => t === 'Dec 14, 2026'), "an ordered part with no order date shows its own");
-    const at = await js(`(() => { const b = document.querySelector('[aria-label="Clear expected by date of Oil filter"]'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
-    await until(() => part('o2f4').expected === undefined, "and clearing it on the ordered row clears it");
+    await until(() => itemOf('o2f4').expected === undefined, 'the date can be cleared');
     await idle();
     assert.equal(await textOf('[data-key="o2f4:expected"]'), '', 'the cell is empty');
   }
@@ -839,9 +833,43 @@ try {
   }
   assert.equal(await js(`[...document.querySelectorAll('tr.heads th')].every((th) => th.getBoundingClientRect().height < 64)`), true, 'column headers keep their names on one line');
 
+  {
+    // A price can say how many days it takes to arrive; the Best Remaining cell tells when pointed at.
+    const best = planJson().best.k3f9.shop;
+    await openPrice(`k3f9:v:${best}`);
+    await type('.mantine-Popover-dropdown [data-days]', '7');
+    await click('.mantine-Popover-dropdown [data-submit]');
+    await until(() => part('k3f9').prices[best].days === 7, 'Arrives in saves as whole days');
+    await idle();
+    assert.match(await js(`document.querySelector('tr[data-part=k3f9] [data-arrives]').title`), /: arrives in 7 days$/, 'Best Remaining says how soon it arrives');
+    // A row can be ordered from any shop's price, even one that isn't its cheapest.
+    const other = project().shops.find((v) => v !== best && part('k3f9').prices[v]);
+    await openPrice(`k3f9:v:${other}`);
+    await click('.mantine-Popover-dropdown [data-record-order]');
+    await until(() => js(`!!document.querySelector('[data-order-form] input[value=k3f9]')`), 'Record order in a price opens an order at that shop');
+    const ticked = await js(`[...document.querySelectorAll('[data-order-form] input[name=part]')].filter((c) => c.checked).map((c) => c.value).sort()`);
+    assert.deepEqual(ticked, [...(planJson().shops[other]?.parts ?? []), 'k3f9'].sort(), "with that row ticked, and the rows cheapest there");
+    await js(`[...document.querySelectorAll('[data-order-form] button')].find((b) => b.textContent === 'Cancel').click()`);
+    await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
+    await click('[data-row-menu=k3f9]');
+    await until(() => js(`!!document.querySelector('[data-row-order=k3f9]')`), "the row's menu offers to record an order");
+    assert.equal(await textOf('[data-row-order=k3f9]'), `Record order at ${planJson().shops[best] ? JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))[best].name : best}`, 'at its cheapest shop');
+    await click('[data-row-order=k3f9]');
+    await until(() => js(`document.querySelector('[data-order-form] input[value=k3f9]')?.checked === true`), 'which opens with the row ticked');
+    await js(`[...document.querySelectorAll('[data-order-form] button')].find((b) => b.textContent === 'Cancel').click()`);
+    await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
+  }
+
   const amazon = planJson().shops.amazon;
   const parts = Object.fromEntries(project().sections.flatMap((s) => s.parts).map((p) => [p.id, p]));
   const lineOf = (id) => ({ project: P, part: id, qty: parts[id].qty, price: parts[id].prices.amazon.price });
+  // A new order expects each part the days its price says after the order date.
+  const plusDays = (n) => {
+    const d = new Date(`${new Date().toLocaleDateString('en-CA')}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+  const arriving = (id) => (parts[id].prices.amazon.days != null ? { expected: plusDays(parts[id].prices.amazon.days) } : {});
   const cents = (n) => Math.round(n * 100) / 100;
   const firstIds = amazon.parts.filter((id) => id !== 'f9d1');
   await shopAction('amazon', 'Record an order');
@@ -879,7 +907,7 @@ try {
   await until(() => orderList().length === 2, 'order recorded');
   assert.ok(Math.abs(Date.parse(orderList()[1].created) - Date.now()) < 60000, 'a new order notes when it was entered');
   {
-    const items = firstIds.map(lineOf);
+    const items = firstIds.map((id) => ({ ...lineOf(id), ...arriving(id) }));
     const subtotal = cents(items.reduce((s, l) => s + l.qty * l.price, 0));
     const tax = cents(subtotal * 0.09);
     assert.deepEqual(
@@ -894,39 +922,46 @@ try {
   await until(() => js(`!!document.querySelector('[data-order-form]')`), 'a second order form opens');
   await fill({ order: 'A-2' });
   await pickDate('[data-order-form] [data-date=expected]', '2026-12-20');
+  assert.equal(await js(`!!document.querySelector('[data-order-form] [data-due-split]')`), false, 'a single part has no Different days');
+  assert.equal(await textOf('[data-order-form] [data-line-expected=f9d1]'), 'Expected Dec 20, 2026', "the order's Expected date shows on each ticked row");
   await submit();
   await until(() => orderList().length === 3, 'a second order at the same shop');
-  assert.deepEqual(orderList()[2].items, [lineOf('f9d1')], 'the second order takes the rest');
-  assert.equal(orderList()[2].expected, '2026-12-20', 'an order keeps when it should arrive');
+  assert.deepEqual(orderList()[2].items, [{ ...lineOf('f9d1'), expected: '2026-12-20' }], 'the second order takes the rest, with its Expected date on the line');
+  assert.equal(orderList()[2].expected, undefined, 'and none on the order itself');
   await idle();
-  await until(() => textOf('[data-key="f9d1:expected"]').then((t) => t === 'Dec 20, 2026'), "an ordered part's Expected By is its order's");
-  assert.equal(await js(`document.querySelector('[data-key="f9d1:expected"]').closest('td').classList.contains('from-order')`), true, 'and is marked as the order\'s');
-  {
-    const name = part('f9d1').name;
-    assert.equal(await js(`!!document.querySelector(${JSON.stringify(`[aria-label="Clear expected by date of ${name}"]`)})`), false, "the order's date can't be cleared from a row");
-  }
-  {
-    // A row's own date wins over its order's, until the order's date is set again.
-    const own = project();
-    own.sections.flatMap((s) => s.parts).find((x) => x.id === 'f9d1').expected = '2027-01-05';
-    writeFileSync(join(copy, P, 'project.json'), JSON.stringify(own, null, 2) + '\n');
-    await js(`window.dispatchEvent(new Event('focus'))`);
-    await until(() => textOf('[data-key="f9d1:expected"]').then((t) => t === 'Jan 5, 2027'), "a row's own date wins over its order's");
-  }
+  await until(() => textOf('[data-key="f9d1:expected"]').then((t) => t === 'Dec 20, 2026'), "an ordered part's Expected By is its line's");
   await click('[data-key="f9d1:v:amazon"]');
   await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'A-2'`), 'the price a part was bought at opens its order');
   assert.equal(await js(`getComputedStyle(document.querySelector('[data-key="f9d1:v:amazon"]')).cursor`), 'pointer', 'and shows the hand');
-  assert.equal(await textOf('[data-order-form] [data-line-expected=f9d1]'), 'Expected Jan 5, 2027', "the order form shows a part's own Expected By date");
   await js(`[...document.querySelectorAll('[data-order-form] button')].find((b) => b.textContent === 'Cancel').click()`);
   await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
   await click('[data-open-order=f9d1]');
   await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'A-2'`), "a row's ordered tag opens its order");
   await pickDate('[data-order-form] [data-date=expected]', '2026-12-22');
-  await until(() => js(`!document.querySelector('[data-order-form] [data-line-expected]')`), "a date for the whole order replaces the parts' own");
   await submit();
-  await until(() => orderList()[2].expected === '2026-12-22' && part('f9d1').expected === undefined, "setting the order's date clears its rows' own");
+  await until(() => orderList()[2].items[0].expected === '2026-12-22', 'a new Expected date saves on the line');
   await idle();
-  await until(() => textOf('[data-key="f9d1:expected"]').then((t) => t === 'Dec 22, 2026'), 'so the row follows the order again');
+  await until(() => textOf('[data-key="f9d1:expected"]').then((t) => t === 'Dec 22, 2026'), 'and the row shows it');
+  {
+    // Parts that come on different days each get their own Expected date.
+    const id = orderList()[1].id;
+    const items = orderList()[1].items;
+    await click(`[data-open-order="${items[0].part}"]`);
+    await until(() => js(`!!document.querySelector('[data-order-form] [data-due-split]')`), 'an order of several parts offers Different days');
+    assert.equal(await js(`document.querySelector('[data-order-form] [data-due-split]').checked`), false, 'off while they share a day');
+    await click('[data-order-form] [data-due-split]');
+    await until(() => js(`document.querySelectorAll('[data-order-form] [data-item-expected]').length === ${items.length}`), 'each part gets an Expected date');
+    await pickDate(`[data-item-expected="${items[0].part}"]`, '2027-01-08');
+    await submit();
+    await until(() => orderList().find((o) => o.id === id).items[0].expected === '2027-01-08', 'the part picked saves its own day');
+    assert.deepEqual(orderList().find((o) => o.id === id).items.slice(1).map((i) => i.expected), items.slice(1).map((i) => i.expected), 'and the rest keep theirs');
+    await idle();
+    await until(() => textOf(`[data-key="${items[0].part}:expected"]`).then((t) => t === 'Jan 8, 2027'), 'the row shows its own day');
+    await click(`[data-open-order="${items[0].part}"]`);
+    await until(() => js(`document.querySelector('[data-order-form] [data-due-split]')?.checked === true`), 'an order whose parts differ opens with Different days on');
+    await js(`[...document.querySelectorAll('[data-order-form] button')].find((b) => b.textContent === 'Cancel').click()`);
+    await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
+  }
   {
     const amazonSpent = orderList().filter((o) => o.shop === 'amazon').reduce((t, o) => t + o.total, 0);
     assert.equal(await textOf('[data-foot-ordered=amazon]'), `$${amazonSpent.toFixed(2)}`, 'a column with everything ordered says so and shows what it cost');
@@ -951,7 +986,7 @@ try {
     const ordered = orderList().flatMap((o) => o.items.map((i) => i.part)).filter((id) => all.includes(id)).sort();
     await until(async () => JSON.stringify(await rows()) === JSON.stringify(ordered), 'Ordered shows only ordered rows');
     assert.equal(await js(`document.querySelector('[data-legend=ordered]').getAttribute('aria-pressed')`), 'true', 'and stays pressed');
-    const best = Object.keys(planJson().best).sort();
+    const best = [...Object.keys(planJson().best), ...planJson().unpriced].sort();
     await click('[data-legend=best]');
     await until(async () => JSON.stringify(await rows()) === JSON.stringify([...ordered, ...best].sort()), 'picking Needed too shows both kinds');
     await click('[data-legend=ordered]');
@@ -961,6 +996,11 @@ try {
     await send('Page.reload');
     await until(() => js(`document.querySelector('[data-legend=best]')?.getAttribute('aria-pressed') === 'true'`), 'the picked chips survive a reload');
     await until(async () => JSON.stringify(await rows()) === JSON.stringify(best), 'and still narrow the grid');
+    await click('[data-collapse-all]');
+    await until(async () => (await rows()).length === 0, 'collapse all folds every section while chips are picked');
+    assert.ok(await js(`document.querySelectorAll('tbody[data-section] tr.section').length > 0`), 'and keeps the sections with picked rows');
+    await click('[data-collapse-all]');
+    await until(async () => JSON.stringify(await rows()) === JSON.stringify(best), 'expand all shows the picked rows again');
     await js(`location.hash = '#/p/printer/hotend-rebuild'`);
     await until(() => js(`location.hash === '#/p/printer/hotend-rebuild' && document.querySelector('[data-legend=best]')?.getAttribute('aria-pressed') === 'true'`), 'another project uses the same chips');
     await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
@@ -1060,8 +1100,7 @@ try {
     await until(() => js(`document.querySelector('[data-orders-received] [data-order="${second}"]').getBoundingClientRect().height > 0`), 'showing the received orders');
     await click('[data-orders-archive]');
     {
-      const expected = new Map(project().sections.flatMap((s) => s.parts).map((p) => [p.id, p.expected]));
-      const due = (o) => o.items.filter((i) => !(i.received ?? o.received)).map((i) => expected.get(i.part) ?? o.expected).filter(Boolean).sort()[0] ?? '￿';
+      const due = (o) => o.items.filter((i) => !(i.received ?? o.received)).map((i) => i.expected).filter(Boolean).sort()[0] ?? '￿';
       const open = await js(`[...document.querySelectorAll('[data-orders] [data-order]')].filter((el) => !el.closest('[data-orders-received]')).map((el) => el.dataset.order)`);
       const dues = open.map((id) => due(orderList().find((o) => o.id === id)));
       assert.deepEqual(dues, [...dues].sort(), 'orders on their way are listed by when their parts start to arrive');

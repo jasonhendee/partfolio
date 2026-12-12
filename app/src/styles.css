@@ -124,7 +124,6 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .col-best { min-width: 170px; width: 1%; }
 .col-spent { min-width: 80px; width: 1%; }
 /* An ordered part's Expected By comes from its order. */
-.grid tr td.from-order .cell { color: var(--ordered-text); }
 .grid tr td.late .cell { color: var(--mantine-color-orange-8); }
 .grid td.received-on { color: var(--received-text); white-space: nowrap; font-size: var(--mantine-font-size-sm); }
 .col-date { min-width: 104px; width: 1%; }
@@ -306,3 +305,6 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .title-input input { font: inherit; font-size: var(--mantine-h3-font-size); font-weight: 700; height: auto; min-height: 0; padding: 0 4px; margin-left: -1px; line-height: inherit; }
 .switch-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .kind-tag { flex: none; margin: 0 4px; }
+
+/* Today in a calendar: a blue ring and bold blue number, unless it is the picked day. */
+[data-today][data-highlight-today]:not([data-selected]) { border: 1.5px solid var(--mantine-color-blue-6); color: var(--mantine-color-blue-7); font-weight: 700; }

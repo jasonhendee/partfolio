@@ -4,11 +4,11 @@ import { Draggable, Droppable } from '@hello-pangea/dnd';
 import { ActionIcon, Anchor, Badge, Button, Checkbox, Drawer, Group, Menu, NativeSelect, ScrollArea, Stack, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
 import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconDotsVertical, IconPencil, IconPlus, IconTrash, IconGripVertical } from '@tabler/icons-react';
 import { useState } from 'react';
-import { PART, allParts, delivery, isWebUrl, kindOf, webUrl } from '../../lib/partfolio.mjs';
+import { PART, allParts, delivery, expectedBy, isWebUrl, kindOf, webUrl } from '../../lib/partfolio.mjs';
 import { DateField } from './Columns.jsx';
 import { openOrderForm } from './Orders.jsx';
 import { PriceForm } from './PriceForm.jsx';
-import { DELIVERY, KindTag, SectionTotal, ShopMenu, StaleMark, addPart, deliveryTitle, priceCharges, shopTotal, useShopDrag } from './ProjectPage.jsx';
+import { DELIVERY, KindTag, SectionTotal, ShopMenu, StaleMark, addPart, deliveryTitle, priceCharges, setExpected, shopTotal, useShopDrag } from './ProjectPage.jsx';
 import { day, taxLabel, today } from './format.js';
 import { askConfirm, askForm } from './ui.jsx';
 
@@ -62,7 +62,7 @@ function ShopAmount({ g, shop }) {
 }
 
 // The sections and their parts, one line each.
-export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename, moveSection }) {
+export function PhoneParts({ g, shownParts, matching, searching, collapsed, toggle, rename, moveSection }) {
   const { project } = g;
   const add = async (si) => {
     const values = await askForm({
@@ -82,7 +82,8 @@ export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename
     <div className="phone-parts">
       {project.sections.map((section, si) => {
         const parts = shownParts(section);
-        if (searching && !parts.length) return null;
+        const all = matching(section);
+        if (searching && !all.length) return null;
         const shut = collapsed.includes(section.name);
         return (
           <section key={si} data-section={si}>
@@ -93,7 +94,7 @@ export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename
                   {section.name}
                 </Text>
                 <Text size="xs" c="dimmed" className="nowrap">
-                  {searching ? `${parts.length} of ${g.term.count(section.parts.length)}` : g.term.count(section.parts.length)}
+                  {searching ? `${all.length} of ${g.term.count(section.parts.length)}` : g.term.count(section.parts.length)}
                   <SectionTotal g={g} total={g.result.sections[si]} />
                 </Text>
               </UnstyledButton>
@@ -366,7 +367,7 @@ function DetailsForm({ g, part }) {
     kind: kindOf(part),
     partNumber: part.partNumber ?? '',
     qty: String(part.qty),
-    expected: part.expected ?? '',
+    expected: expectedBy(part, g.ordered) ?? '',
     notes: part.notes ?? '',
     ...Object.fromEntries(custom.map((c) => [`col:${c.id}`, part.fields?.[c.id] ?? (c.type === 'check' ? false : '')])),
   };
@@ -376,8 +377,11 @@ function DetailsForm({ g, part }) {
   const text = (key, label, props) => <TextInput label={label} value={v[key]} onChange={set(key)} {...props} />;
 
   const order = g.ordered.get(part.id);
-  const save = (e) => {
+  // Only a part on its way has an Expected date, and it lives on its line in the order.
+  const coming = order && delivery(part, g.ordered, today()).state !== 'received';
+  const save = async (e) => {
     e.preventDefault();
+    if (coming && v.expected !== initial.expected) await setExpected(g, part.id, v.expected);
     g.edit((p) => {
       const target = findPart(p, part.id);
       const name = v.name.trim();
@@ -387,7 +391,7 @@ function DetailsForm({ g, part }) {
       target.qty = Number(v.qty.trim());
       if (v.kind === PART.id) delete target.kind;
       else target.kind = v.kind;
-      for (const key of ['partNumber', 'expected', 'notes']) {
+      for (const key of ['partNumber', 'notes']) {
         const raw = v[key].trim();
         if (raw) target[key] = raw;
         else delete target[key];
@@ -425,7 +429,7 @@ function DetailsForm({ g, part }) {
           {text('partNumber', 'Part number')}
           {text('qty', 'Qty', { inputMode: 'numeric', maw: 90 })}
         </Group>
-        <DateField label="Expected by" value={v.expected} onChange={(d) => setV({ ...v, expected: d })} description={order?.expected && !v.expected ? `Empty uses the order's date, ${day(order.expected)}` : undefined} data-date="expected" />
+        {coming ? <DateField label="Expected by" value={v.expected} onChange={(d) => setV({ ...v, expected: d })} data-date="expected" /> : null}
         {custom.map((c) =>
           c.type === 'check' ? (
             <Checkbox key={c.id} label={c.name} checked={v[`col:${c.id}`] === true} onChange={set(`col:${c.id}`)} />

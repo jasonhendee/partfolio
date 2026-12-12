@@ -29,7 +29,6 @@
           "fields": {
             "name-code": "43512"
           },
-          "expected": "2026-12-18",
           "prices": {
             "valley-toyota": {
               "price": 118.4
@@ -88,7 +87,8 @@
           "notes": "Alternative to the separate discs and pads above.",
           "prices": {
             "amazon": {
-              "price": 179.99
+              "price": 179.99,
+              "days": 1
             }
           }
         },
@@ -102,7 +102,8 @@
           },
           "prices": {
             "amazon": {
-              "price": 9.49
+              "price": 9.49,
+              "days": 1
             },
             "valley-toyota": {
               "price": 10.25
@@ -143,7 +144,8 @@
           },
           "prices": {
             "amazon": {
-              "price": 21.99
+              "price": 21.99,
+              "days": 1
             },
             "overseas-parts": {
               "price": 22.3,
@@ -220,7 +222,8 @@
           },
           "prices": {
             "amazon": {
-              "price": 7.49
+              "price": 7.49,
+              "days": 1
             },
             "valley-toyota": {
               "price": 9.8
