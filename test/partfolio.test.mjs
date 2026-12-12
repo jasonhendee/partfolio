@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check, columnOrder, defaultKind, isWebUrl, kindsOf, orderEstimate, plan, staleDays, webUrl } from '../lib/partfolio.mjs';
+import { check, columnOrder, defaultKind, isWebUrl, kindsOf, orderEstimate, plan, projectOrders, staleDays, webUrl } from '../lib/partfolio.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
 import { startServer } from '../lib/server.mjs';
@@ -43,8 +43,8 @@ test('sales tax counts toward the landed cost, and ties go to the first shop in 
 test('qty 0 and ordered rows get no best, and orders count as spent', () => {
   const shops = { a: { name: 'A', tax: 0 } };
   const parts = [part('x', { a: { price: 10 } }), part('kit', { a: { price: 99 } }, { qty: 0 }), part('done', { a: { price: 7 } })];
-  const orders = [{ id: 'o1', shop: 'a', date: '2026-12-01', items: [{ part: 'done', qty: 1, price: 7 }], shipping: 5, tax: 0, fees: 0, total: 12 }];
-  const result = plan(settings, shops, project(['a'], parts, { orders, shipping: { a: 5 } }));
+  const orders = { o1: { shop: 'a', date: '2026-12-01', items: [{ project: 't/p', part: 'done', qty: 1, price: 7 }], shipping: 5, tax: 0, fees: 0, total: 12 } };
+  const result = plan(settings, shops, project(['a'], parts, { shipping: { a: 5 } }), projectOrders(orders, 't/p'));
   assert.deepEqual(picks(result), ['x a 10']);
   assert.deepEqual([result.remaining, result.spent, result.unpriced], [15, 12, []]);
 });
@@ -73,7 +73,6 @@ test('validation reports bad files by field', () => {
       { id: 'x', name: 'X', qty: 1.5, expected: 'soon', prices: { a: { price: -1 } } },
       { id: 'x', name: 'Y', qty: -1, prices: { a: { price: 5, duties: 1 }, j: { price: 4, taxes: 'some' } } },
     ] }],
-    orders: [{ id: 'o', shop: 'a', date: 'today', items: [{ part: 'gone', qty: 1, price: 2 }] }],
   };
   assert.deepEqual(
     check('project', bad, { file: 's/p/project.json', shops }).map((i) => `${i.level} ${i.field}: ${i.message}`),
@@ -88,8 +87,6 @@ test('validation reports bad files by field', () => {
       'error sections[0].parts[1].qty: must be a whole number of 0 or more',
       'warning sections[0].parts[1].prices.a.duties: A is domestic, so duties are ignored',
       'error sections[0].parts[1].prices.j.taxes: must be a number of 0 or more',
-      'error orders[0].date: must be a date like 2026-12-10',
-      'warning orders[0].items[0].part: "gone" is not a part in this project',
     ],
   );
   assert.deepEqual(
@@ -221,7 +218,6 @@ test('links are web addresses only', () => {
   const project = {
     name: 'P', added: '2026-12-11', shops: ['a'], columns: [{ id: 'site', name: 'Site', type: 'link', at: 1 }],
     sections: [{ name: 'S', parts: [{ id: 'x', name: 'X', qty: 1, fields: { site: 'javascript:alert(1)' }, prices: { a: { price: 1, url: 'data:text/html,x' } } }] }],
-    orders: [],
   };
   assert.deepEqual(check('project', project, { shops: { a: { name: 'A', tax: 0 } } }).filter((i) => i.level === 'error').map((i) => i.field).sort(), ['sections[0].parts[0].fields.site', 'sections[0].parts[0].prices.a.url']);
 });
@@ -273,7 +269,7 @@ test('kinds, offers and shop tax rules are checked against settings', () => {
 
 test('a price may say the day it was last seen, as a date', () => {
   const shops = { a: { name: 'A', tax: 0 } };
-  const project = (seen) => ({ name: 'P', added: '2026-12-11', shops: ['a'], sections: [{ name: 'S', parts: [{ id: 'x', name: 'X', qty: 1, prices: { a: { price: 1, seen } } }] }], orders: [] });
+  const project = (seen) => ({ name: 'P', added: '2026-12-11', shops: ['a'], sections: [{ name: 'S', parts: [{ id: 'x', name: 'X', qty: 1, prices: { a: { price: 1, seen } } }] }] });
   assert.deepEqual(check('project', project('2026-12-11'), { shops }), []);
   assert.deepEqual(check('project', project('last week'), { shops }).map((i) => [i.level, i.field]), [['error', 'sections[0].parts[0].prices.a.seen']]);
   assert.deepEqual([undefined, 0, 30].map((staleDays) => check('settings', { currency: 'USD', homeTaxRate: 0.09, staleDays }).length), [0, 0, 0]);
@@ -281,4 +277,62 @@ test('a price may say the day it was last seen, as a date', () => {
   // A shop's own number of days wins, including 0 for never; otherwise the app's, then 90.
   assert.deepEqual([[{}, {}], [{ staleDays: 60 }, {}], [{ staleDays: 60 }, { staleDays: 14 }], [{ staleDays: 60 }, { staleDays: 0 }]].map(([settings, shop]) => staleDays(settings, shop)), [90, 60, 14, 0]);
   assert.deepEqual(check('shops', { a: { name: 'A', tax: 0, staleDays: -1 } }).map((i) => i.field), ['a.staleDays']);
+});
+
+test('one order can cover parts in several projects, and each project counts its share', () => {
+  const orders = {
+    big: { shop: 'a', date: '2026-12-01', items: [{ project: 't/one', part: 'x', qty: 1, price: 30 }, { project: 't/two', part: 'y', qty: 2, price: 5 }], shipping: 8, tax: 4, fees: 0, total: 52 },
+    solo: { shop: 'a', date: '2026-12-02', items: [{ project: 't/two', part: 'z', qty: 1, price: 9 }], total: 10 },
+  };
+  const one = projectOrders(orders, 't/one');
+  const two = projectOrders(orders, 't/two');
+  // $40 of items and $12 more: t/one has $30 of them, so it takes three quarters of the $12.
+  assert.deepEqual(one.map((o) => [o.id, o.items.map((i) => i.part), o.spent, o.shared]), [['big', ['x'], 39, true]]);
+  assert.deepEqual(two.map((o) => [o.id, o.spent, o.shared]), [['big', 13, true], ['solo', 10, false]]);
+  assert.equal(plan(settings, { a: { name: 'A', tax: 0 } }, project(['a'], [part('y', {}), part('z', {})]), two).spent, 23);
+  assert.deepEqual(projectOrders(orders, 't/three'), []);
+});
+
+test('orders.json is checked against the shops and the projects its items name', () => {
+  const shops = { a: { name: 'A', tax: 0 } };
+  const projects = new Map([['t/p', new Set(['x'])]]);
+  const orders = {
+    ok: { shop: 'a', date: '2026-12-01', items: [{ project: 't/p', part: 'x', qty: 1, price: 2 }] },
+    'Bad Id': { shop: 'zz', date: 'today', items: [{ project: 'nowhere', part: 'x', qty: 0, price: 2 }] },
+    lost: { shop: 'a', date: '2026-12-01', items: [{ project: 't/gone', part: 'x', qty: 1, price: 2 }, { project: 't/p', part: 'gone', qty: 1, price: 2 }] },
+  };
+  assert.deepEqual(check('orders', orders, { shops, projects }).map((i) => `${i.level} ${i.field}`), [
+    'error Bad Id',
+    'error Bad Id.shop',
+    'error Bad Id.date',
+    'error Bad Id.items[0].project',
+    'error Bad Id.items[0].qty',
+    'warning lost.items[0].project',
+    'warning lost.items[1].part',
+  ]);
+});
+
+test('opening the app moves orders an older Partfolio kept in project files into orders.json', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'partfolio-upgrade-'));
+  const store = createStore(dir);
+  store.init();
+  store.write('shops', [], { a: { name: 'A', tax: 0 } }, store.read('shops').version);
+  store.write('group', ['t'], { name: 'T' }, null);
+  const old = (name, orderId) => ({ name, shops: ['a'], sections: [{ name: 'S', parts: [part('x', { a: { price: 2 } })] }], orders: [{ id: orderId, shop: 'a', date: '2026-12-01', items: [{ part: 'x', qty: 1, price: 2 }], total: 2 }] });
+  // Each project numbered its own orders, so two can share an id.
+  for (const p of ['one', 'two']) {
+    mkdirSync(join(dir, 't', p), { recursive: true });
+    writeFileSync(join(dir, 't', p, 'project.json'), JSON.stringify(old(p, 'o1')));
+  }
+  assert.equal(store.loadAll().issues.filter((i) => i.field === 'orders').length, 2, 'validate says the old orders need moving');
+  assert.equal(Object.keys(store.loadAll().orders).length, 2, 'and still counts them until then');
+  assert.deepEqual(store.upgrade(), ['t/one', 't/two']);
+  const orders = store.read('orders').data;
+  assert.equal(Object.keys(orders).length, 2, 'both orders are kept');
+  assert.ok(orders.o1, 'the first keeps its id');
+  assert.deepEqual(Object.values(orders).map((o) => o.items[0].project).sort(), ['t/one', 't/two'], 'each item names its project');
+  assert.equal(store.read('project', 't', 'one').data.orders, undefined, 'the project files no longer hold orders');
+  assert.deepEqual(store.upgrade(), [], 'running it again changes nothing');
+  assert.deepEqual(store.loadAll().issues, []);
+  rmSync(dir, { recursive: true, force: true });
 });

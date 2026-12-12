@@ -4,9 +4,11 @@ import * as api from './api.js';
 import { parseTax, pct } from './format.js';
 
 export async function loadAll() {
-  const [settings, shops, groups] = await Promise.all([api.load('settings'), api.load('shops'), api.load('list')]);
-  const projects = await Promise.all(groups.flatMap((g) => g.projects.map(async (p) => ({ group: g, id: p.id, project: await api.load(`projects/${g.id}/${p.id}`) }))));
-  return { settings, shops, groups, projects: projects.filter((p) => p.project) };
+  // The list first: loading it moves any orders an older Partfolio left in project files.
+  const groups = await api.load('list');
+  const [settings, shops, orders] = await Promise.all([api.load('settings'), api.load('shops'), api.load('orders')]);
+  const projects = await Promise.all(groups.flatMap((g) => g.projects.map(async (p) => ({ group: g, id: p.id, ref: `${g.id}/${p.id}`, project: await api.load(`projects/${g.id}/${p.id}`) }))));
+  return { settings, shops, orders: orders ?? {}, groups, projects: projects.filter((p) => p.project) };
 }
 
 // How a shop is taxed, as one choice. "unset" is an old domestic shop with no tax saved, counted at

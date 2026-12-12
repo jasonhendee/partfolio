@@ -32,6 +32,7 @@ Your data lives in `data/`. It is its own private git repo, ignored by this one.
 data/
   settings.json                    { "currency": "USD", "homeTaxRate": 0.091, "kinds"?, "defaultKind"?, "taxShipping"?, "staleDays"? }
   shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "duty"?, "taxed"?, "offers"?, "taxShipping"?, "staleDays"?, "archived"?, "notes"? } }
+  orders.json                      { "<order-id>": the order (below) }
   <group>/group.json               { "name": "Workshop 3D printer", "notes"? }
   <group>/<project>/project.json   the grid (below)
   <group>/<project>/journal.md     dated notes (append only)
@@ -62,10 +63,17 @@ A shop is domestic unless `international` is `true`. `archived: true` hides a sh
                     "valley-toyota": { "price": 99.5 },
                     "overseas-parts": { "price": 61.0, "duties": 3.2, "taxes": 3.3 } } }
     ]}
-  ],
-  "orders": [ { "id": "o1", "shop": "rockauto", "date": "2026-12-10", "order": "W-1001", "tracking": "1Z999AA10123456784",
-                "items": [ { "part": "k3f9", "qty": 2, "price": 87.32 } ],
-                "shipping": 9.95, "tax": 15.89, "fees": 0, "total": 200.48 } ]
+  ]
+}
+```
+
+Orders sit in `orders.json`, by id, so one order can cover parts in several projects. Each item names its project as `<group>/<project>`:
+
+```json
+{
+  "o1": { "shop": "rockauto", "date": "2026-12-10", "order": "W-1001", "tracking": "1Z999AA10123456784",
+          "items": [ { "project": "tacoma/front-brakes", "part": "k3f9", "qty": 2, "price": 87.32 } ],
+          "shipping": 9.95, "tax": 15.89, "fees": 0, "total": 200.48 }
 }
 ```
 
@@ -85,7 +93,7 @@ The plan is simple on purpose:
 - A row's cost at a shop: landed listing cost times the listings the row needs (`qty`, or `ceil(qty / pack)` for a set).
 - Best for a row: the shop with the lowest row cost. A tie goes to the first shop in `shops`. Rows with `qty` 0, no price, or already ordered get no best.
 - A shop's total: its best amounts plus the project's `shipping` for that shop when it has any, plus `shipping * rate` when the shop taxes shipping. Remaining is the sum of shop totals.
-- `orders`: placed orders. An order item's `qty` counts listings and `price` is per listing; an item bought as a set carries the same `pack`. A part in any order counts as ordered and leaves remaining. Spent is the sum of order totals. A shop can have any number of orders, each with the parts it covered. `tracking` holds one or more tracking numbers separated by spaces; the app links each to its carrier (`lib/tracking.mjs`).
+- Orders: an order item's `qty` counts listings and `price` is per listing; an item bought as a set carries the same `pack`. A part in any order counts as ordered and leaves remaining. A project's Spent is the sum of its orders' totals; for an order that also covers other projects, it is the project's own items plus its share of the order's shipping, tax and fees, shared out by item cost (`projectOrders` in `lib/partfolio.mjs`). Order ids are unique across `orders.json`. Older versions kept orders in `project.json`; the app moves them into `orders.json` when it opens, and `validate` warns until then. A shop can have any number of orders, each with the parts it covered. `tracking` holds one or more tracking numbers separated by spaces; the app links each to its carrier (`lib/tracking.mjs`).
 
 ## Journal
 

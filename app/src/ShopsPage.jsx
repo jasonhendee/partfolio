@@ -30,8 +30,9 @@ export function ShopsPage() {
   const [open, setOpen] = useState(null);
   const phone = usePhone();
   if (!data) return <Problem error={error} />;
-  const { settings, shops, projects } = data;
-  const usedBy = (id) => projects.filter(({ project: p }) => p.shops.includes(id) || p.orders?.some((o) => o.shop === id));
+  const { settings, shops, projects, orders } = data;
+  const ordersAt = (id) => new Set(Object.values(orders).filter((o) => o.shop === id).flatMap((o) => (o.items ?? []).map((i) => i.project)));
+  const usedBy = (id) => projects.filter(({ ref, project: p }) => p.shops.includes(id) || ordersAt(id).has(ref));
   const edit = (id, change) => act(() => api.edit('shops', (all) => change(all[id])));
   const s = {
     settings,

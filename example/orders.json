@@ -1,0 +1,19 @@
+{
+  "r8q2": {
+    "shop": "rockauto",
+    "date": "2026-12-08",
+    "order": "W-1001",
+    "items": [
+      {
+        "project": "tacoma/front-end-refresh",
+        "part": "o2f4",
+        "qty": 1,
+        "price": 6.2
+      }
+    ],
+    "shipping": 12.5,
+    "tax": 0.56,
+    "fees": 0,
+    "total": 19.26
+  }
+}

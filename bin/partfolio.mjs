@@ -2,7 +2,7 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { PART, kindOf, kindsOf, orderedParts, plan } from '../lib/partfolio.mjs';
+import { PART, kindOf, kindsOf, orderedParts, plan, projectOrders } from '../lib/partfolio.mjs';
 import { appRoot, createStore, resolveDataDir } from '../lib/store.mjs';
 import { createBackup } from '../lib/backup.mjs';
 import { startServer } from '../lib/server.mjs';
@@ -89,12 +89,13 @@ const commands = {
     if (!project) fail(`No project "${ref}". Run: node bin/partfolio.mjs list`);
     const errors = loaded.issues.filter((i) => i.level === 'error');
     if (errors.length) fail(`Fix these first (node bin/partfolio.mjs validate):\n${errors.map((e) => `  ${e.file} ${e.field}: ${e.message}`).join('\n')}`);
-    const result = plan(loaded.settings, loaded.shops, project);
+    const orders = projectOrders(loaded.orders, ref);
+    const result = plan(loaded.settings, loaded.shops, project, orders);
     if (flags.json) return console.log(JSON.stringify(result, null, 2));
 
     const $ = (n) => money(n, loaded.settings.currency);
     const name = (id) => loaded.shops[id]?.name ?? id;
-    const ordered = orderedParts(project);
+    const ordered = orderedParts(orders);
     // A row that isn't a part says what it is, such as [Service].
     const kindTag = (p) => (kindOf(p) === PART.id ? '' : ` [${kindsOf(loaded.settings).find((k) => k.id === kindOf(p))?.name ?? kindOf(p)}]`);
     const rows = [['Part', 'Qty', 'Best at', 'Each', 'Amount'], ...project.sections.flatMap((section) => [

@@ -35,7 +35,7 @@ export function ShopTotals({ g }) {
 
 // What a shop comes to: its total, or once everything there is ordered, what its orders cost.
 function ShopAmount({ g, shop }) {
-  const { count, spent } = shopOrders(g.project, shop);
+  const { count, spent } = shopOrders(g, shop);
   if (g.result.shops[shop])
     return (
       <Group gap={4} wrap="nowrap">

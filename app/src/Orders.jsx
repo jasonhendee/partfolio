@@ -10,10 +10,10 @@ import { day, parseMoney, today } from './format.js';
 import { askConfirm, notify } from './ui.jsx';
 
 // Parts that can go in an order at this shop: priced there and not in another order.
-export function orderableParts(project, shop, order) {
-  const ordered = orderedParts(project);
+export function orderableParts(g, shop, order) {
+  const ordered = orderedParts(g.orders);
   const inOrder = new Set(order?.items.map((i) => i.part));
-  return allParts(project).filter((p) => inOrder.has(p.id) || (p.qty > 0 && p.prices?.[shop] && !ordered.has(p.id)));
+  return allParts(g.project).filter((p) => inOrder.has(p.id) || (p.qty > 0 && p.prices?.[shop] && !ordered.has(p.id)));
 }
 
 // One order line from a part's current price there: listings bought, and a set's size when it is one.
@@ -49,7 +49,7 @@ const amounts = (shop) => [
 ];
 
 function OrderForm({ g, shop, order, close }) {
-  const candidates = orderableParts(g.project, shop, order);
+  const candidates = orderableParts(g, shop, order);
   const [picked, setPicked] = useState(() => (order ? order.items.map((i) => i.part) : (g.result.shops[shop]?.parts ?? [])));
   // A field the owner has not typed in follows the parts picked; null means "work it out".
   const [v, setV] = useState(() =>
@@ -70,24 +70,22 @@ function OrderForm({ g, shop, order, close }) {
   const save = async (e) => {
     e.preventDefault();
     if (!lines.length) return notify('Tick at least one part for this order.');
-    const ok = await g.edit((p) => {
-      p.orders ??= [];
+    const ok = await g.editOrders((all) => {
+      const id = order?.id ?? newId(Object.keys(all));
+      // An order can hold other projects' parts too; this form only changes this project's.
+      const others = (all[id]?.items ?? []).filter((i) => i.project !== g.ref);
       const next = {
-        id: order?.id ?? newId(p.orders.map((o) => o.id)),
         shop,
         date: shown.date,
         order: shown.order.trim() || undefined,
         tracking: shown.tracking.trim() || undefined,
-        items: lines,
+        items: [...others, ...lines.map((line) => ({ project: g.ref, ...line }))],
         shipping: parseMoney(shown.shipping) ?? 0,
         tax: parseMoney(shown.tax) ?? 0,
         fees: parseMoney(shown.fees) ?? 0,
         total: parseMoney(shown.total) ?? 0,
       };
-      const clean = JSON.parse(JSON.stringify(next));
-      const at = p.orders.findIndex((o) => o.id === next.id);
-      if (at >= 0) p.orders[at] = clean;
-      else p.orders.push(clean);
+      all[id] = JSON.parse(JSON.stringify(next));
     });
     if (ok) close();
   };
@@ -181,10 +179,11 @@ export function TrackingLinks({ text }) {
 
 // Every order in the project, newest first.
 export function OrdersDrawer({ g, opened, onClose }) {
-  const orders = [...(g.project.orders ?? [])].sort((a, b) => b.date.localeCompare(a.date));
+  const orders = [...g.orders].sort((a, b) => b.date.localeCompare(a.date));
   const names = Object.fromEntries(allParts(g.project).map((p) => [p.id, p.name]));
   const remove = async (o) => {
-    if (await askConfirm('Delete order', `Delete this ${g.shops[o.shop]?.name ?? o.shop} order? Its parts go back to the buy list.`, 'Delete')) g.edit((p) => void (p.orders = p.orders.filter((x) => x.id !== o.id)));
+    const others = o.shared ? ' It also has parts in other projects, and they go back to their buy lists too.' : '';
+    if (await askConfirm('Delete order', `Delete this ${g.shops[o.shop]?.name ?? o.shop} order? Its parts go back to the buy list.${others}`, 'Delete')) g.editOrders((all) => void delete all[o.id]);
   };
   return (
     <Drawer opened={opened} onClose={onClose} position="right" size="md" title={`Orders (${orders.length})`}>
@@ -237,6 +236,11 @@ export function OrdersDrawer({ g, opened, onClose }) {
                 {g.$(o.total ?? 0)}
               </Text>
             </Group>
+            {o.shared ? (
+              <Text size="xs" c="dimmed" mt={4} data-order-shared>
+                This order also has parts in other projects. This project's share is {g.$(o.spent)}.
+              </Text>
+            ) : null}
           </Paper>
         ))}
       </Stack>

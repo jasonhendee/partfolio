@@ -29,6 +29,8 @@ const part = (id) => project().sections.flatMap((s) => s.parts).find((p) => p.id
 const num = (n) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shopsFile = () => JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'));
+// Every order, oldest first, with its id.
+const orderList = () => Object.entries(JSON.parse(readFileSync(join(copy, 'orders.json'), 'utf8'))).map(([id, o]) => ({ id, ...o }));
 
 const server = spawn('node', [join(appRoot, 'bin/partfolio.mjs'), 'ui', '--no-open', '--port', String(PORT), '--data', copy], { stdio: 'ignore' });
 const profile = mkdtempSync(join(tmpdir(), 'partfolio-chrome-'));
@@ -444,7 +446,7 @@ try {
   // Many old prices at once: confirm one shop's from its menu, then the rest from the legend.
   {
     const stale = project();
-    const inOrders = new Set((stale.orders ?? []).flatMap((o) => o.items.map((i) => i.part)));
+    const inOrders = new Set(orderList().flatMap((o) => o.items.map((i) => i.part)));
     const open = stale.sections.flatMap((s) => s.parts).filter((x) => !inOrders.has(x.id));
     const other = open.find((x) => x.prices?.['valley-toyota']);
     open.find((x) => x.id === 't5r3').prices.amazon.seen = old;
@@ -640,7 +642,7 @@ try {
 
   const amazon = planJson().shops.amazon;
   const parts = Object.fromEntries(project().sections.flatMap((s) => s.parts).map((p) => [p.id, p]));
-  const lineOf = (id) => ({ part: id, qty: parts[id].qty, price: parts[id].prices.amazon.price });
+  const lineOf = (id) => ({ project: P, part: id, qty: parts[id].qty, price: parts[id].prices.amazon.price });
   const cents = (n) => Math.round(n * 100) / 100;
   const firstIds = amazon.parts.filter((id) => id !== 'f9d1');
   await shopAction('amazon', 'Record an order');
@@ -661,13 +663,13 @@ try {
   await fill({ order: 'A-1', tracking: '1z999aa10123456784 1234567890' });
   await until(() => js(`document.querySelectorAll('[data-order-form] [data-tracking] a').length === 2`), 'tracking numbers become links as they are typed');
   await submit();
-  await until(() => project().orders.length === 2, 'order recorded');
+  await until(() => orderList().length === 2, 'order recorded');
   {
     const items = firstIds.map(lineOf);
     const subtotal = cents(items.reduce((s, l) => s + l.qty * l.price, 0));
     const tax = cents(subtotal * 0.09);
     assert.deepEqual(
-      { ...project().orders[1], id: 'x' },
+      { ...orderList()[1], id: 'x' },
       { id: 'x', shop: 'amazon', date: new Date().toLocaleDateString('en-CA'), order: 'A-1', tracking: '1z999aa10123456784 1234567890', items, shipping: 6.5, tax, fees: 0, total: cents(subtotal + 6.5 + tax) },
       'an order holds only the ticked parts, with tax worked out for them',
     );
@@ -678,11 +680,11 @@ try {
   await until(() => js(`!!document.querySelector('[data-order-form]')`), 'a second order form opens');
   await fill({ order: 'A-2' });
   await submit();
-  await until(() => project().orders.length === 3, 'a second order at the same shop');
-  assert.deepEqual(project().orders[2].items, [lineOf('f9d1')], 'the second order takes the rest');
+  await until(() => orderList().length === 3, 'a second order at the same shop');
+  assert.deepEqual(orderList()[2].items, [lineOf('f9d1')], 'the second order takes the rest');
   await idle();
   {
-    const amazonSpent = project().orders.filter((o) => o.shop === 'amazon').reduce((t, o) => t + o.total, 0);
+    const amazonSpent = orderList().filter((o) => o.shop === 'amazon').reduce((t, o) => t + o.total, 0);
     assert.equal(await textOf('[data-foot-ordered=amazon]'), `$${amazonSpent.toFixed(2)}`, 'a column with everything ordered says so and shows what it cost');
     const font = (sel) => js(`(() => { const s = getComputedStyle(document.querySelector('${sel}')); return s.fontSize + ' ' + s.fontWeight; })()`);
     assert.equal(await font('[data-foot-ordered=amazon]'), await font('[data-foot=best]'), 'an all-ordered total uses the same font as the other totals');
@@ -690,7 +692,7 @@ try {
 
   await click('[data-action=orders]');
   await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'the orders list shows every order');
-  const first = project().orders[1].id;
+  const first = orderList()[1].id;
   assert.deepEqual(
     await js(`[...document.querySelectorAll('[data-order="${first}"] [data-tracking] a')].map((a) => [a.textContent, a.href])`),
     [
@@ -702,7 +704,7 @@ try {
   await click(`[data-order="${first}"] [aria-label="Edit order"]`);
   await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'A-1'`), 'an order opens for editing');
   {
-    const id = project().orders[1].items[0].part;
+    const id = orderList()[1].items[0].part;
     await click(`[data-order-form] input[value=${id}]`);
     await until(() => js(`!!document.querySelector('[data-dropped]')`), 'unticking a placed part warns');
     assert.match(await textOf('[data-dropped]'), /goes back on your buy list when you save\. Lower the total if you were refunded\./);
@@ -711,16 +713,16 @@ try {
   }
   await fill({ order: 'A-1b', total: '99.99' });
   await submit();
-  await until(() => project().orders[1].order === 'A-1b', 'an edited order is saved');
-  assert.equal(project().orders[1].total, 99.99, 'the edited total is kept');
-  assert.equal(project().orders[1].id, first, 'editing keeps the same order');
+  await until(() => orderList()[1].order === 'A-1b', 'an edited order is saved');
+  assert.equal(orderList()[1].total, 99.99, 'the edited total is kept');
+  assert.equal(orderList()[1].id, first, 'editing keeps the same order');
   await idle();
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await idle();
   const finalPlan = await footerMatchesPlan('after recording orders');
   assert.equal(finalPlan.shops.amazon, undefined, 'ordered parts leave the plan');
-  assert.equal(finalPlan.spent, cents(project().orders.reduce((s, o) => s + o.total, 0)), 'orders count as spent');
+  assert.equal(finalPlan.spent, cents(orderList().reduce((s, o) => s + o.total, 0)), 'orders count as spent');
 
 
   await send('Page.navigate', { url: `http://localhost:${PORT}/#/shops` });

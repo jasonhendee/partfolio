@@ -23,17 +23,12 @@ A heading (a group in the files) can be a type of thing, such as a vehicle, with
 
 Select rows, ordered or not, and move them out to a new or existing project. This tidies up a project once the work is done, and it is the groundwork for sharing projects (item 5).
 
-**Decided: orders move out of projects into their own file.**
-
-- Orders live in one app-wide `orders.json`, and each order item points at a project and a part. One order can then cover parts in any number of projects, which also matches how the owner buys: one cart often covers several projects.
-- A project's Spent is the sum of its own items in orders, with each order's shipping, tax and fees shared out by item cost. The Orders list in a project shows every order that touches it, and says when an order also covers other projects.
-- Old files are upgraded on load: orders move out of `project.json` into `orders.json`, keeping their ids. Old web app users get the same upgrade, so the format change is safe for everyone at once (see AGENTS.md).
+**Done: orders have their own file.** Orders live in `orders.json`, and each item names its project, so one order can cover parts in several projects. A project's Spent counts its own items plus its share of the order's shipping, tax and fees, by item cost, and its Orders list says when an order also covers other projects. Older data is moved over when the app opens. Deleting a project takes its items out of orders, and `validate` warns about an item whose project or part is gone.
 
 Still to work out:
 
 - The selection UI on desktop and on phones.
 - Whether moving a section moves the whole section, or only its rows.
-- How Back up and validation handle an order whose project or part was deleted.
 
 ## 5. Share projects publicly
 

@@ -3,7 +3,7 @@
 import { ActionIcon, Button, Group, Menu, Progress, Table, Text, UnstyledButton } from '@mantine/core';
 import { IconDotsVertical, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { Fragment } from 'react';
-import { allParts, plan, round, slug } from '../../lib/partfolio.mjs';
+import { allParts, plan, projectOrders, round, slug } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { byName, day, money, plural, today, when } from './format.js';
 import { loadAll } from './records.js';
@@ -22,10 +22,10 @@ export function ProjectsPage() {
   const { data, error, act } = usePage(loadAll);
   const phone = usePhone();
   if (!data) return <Problem error={error} />;
-  const { settings, shops, groups, projects } = data;
+  const { settings, shops, groups, projects, orders } = data;
   const $ = (n) => money(n, settings.currency);
-  const rows = projects.map(({ group, id, project }) => {
-    const result = plan(settings, shops, project);
+  const rows = projects.map(({ group, id, ref, project }) => {
+    const result = plan(settings, shops, project, projectOrders(orders, ref));
     const parts = allParts(project).filter((p) => p.qty > 0);
     const modified = group.projects.find((p) => p.id === id)?.modified;
     return { group, id, name: project.name, added: project.added, modified, parts: parts.length, toBuy: Object.keys(result.best).length + result.unpriced.length, shops: project.shops.length, remaining: result.remaining, spent: result.spent };
@@ -58,7 +58,19 @@ export function ProjectsPage() {
 
   const remove = async (r) => {
     if (!(await askConfirm('Delete project', `Delete "${r.name}" with all its parts, prices and orders? This can't be undone here, but a backed up copy stays in GitHub's history.`, 'Delete'))) return;
-    act(() => api.remove(`projects/${r.group.id}/${r.id}`));
+    act(async () => {
+      await api.remove(`projects/${r.group.id}/${r.id}`);
+      // Its orders go too. An order that also has other projects' parts keeps those.
+      const ref = `${r.group.id}/${r.id}`;
+      if (!Object.values(orders).some((o) => o.items?.some((i) => i.project === ref))) return;
+      await api.edit('orders', (all) => {
+        for (const [id, o] of Object.entries(all)) {
+          const left = (o.items ?? []).filter((i) => i.project !== ref);
+          if (!left.length) delete all[id];
+          else if (left.length < o.items.length) o.items = left;
+        }
+      });
+    });
   };
   const rename = async (r) => {
     const v = await askForm({ title: 'Rename project', fields: [{ name: 'name', label: 'Name', value: r.name, required: true }] });

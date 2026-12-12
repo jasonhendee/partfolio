@@ -4,7 +4,7 @@ import { useLocalStorage } from '@mantine/hooks';
 import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconSquareMinus, IconSquarePlus, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck, IconCheck, IconClock, IconClockCheck } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { Fragment, useReducer, useState } from 'react';
-import { PART, allParts, columnOrder, defaultKind, importCharges, kindOf, kindsOf, newId, offers, orderedParts, plan, round, staleDays } from '../../lib/partfolio.mjs';
+import { PART, allParts, columnOrder, defaultKind, importCharges, kindOf, kindsOf, newId, offers, orderedParts, plan, projectOrders, round, staleDays } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { CustomCell, DateCell, openColumnsForm } from './Columns.jsx';
 import { OrdersDrawer, openOrderForm, orderableParts } from './Orders.jsx';
@@ -31,16 +31,18 @@ function partMatcher(query) {
 
 async function loadProject(groupId, projectId) {
   const path = `projects/${groupId}/${projectId}`;
-  const [settings, shops, project, group, list] = await Promise.all([api.load('settings'), api.load('shops'), api.load(path), api.load(`groups/${groupId}`), api.load('list')]);
+  // The list first: loading it moves any orders an older Partfolio left in project files.
+  const list = await api.load('list');
+  const [settings, shops, project, group, orders] = await Promise.all([api.load('settings'), api.load('shops'), api.load(path), api.load(`groups/${groupId}`), api.load('orders')]);
   if (!project) throw new Error('This project does not exist.');
   const modified = list.find((g) => g.id === groupId)?.projects.find((p) => p.id === projectId)?.modified;
-  return { settings, shops, project, group, modified, list };
+  return { settings, shops, project, group, modified, list, orders: orders ?? {} };
 }
 
 // What each part has cost so far, from every order it is in.
-function spentByPart(project) {
+function spentByPart(orders) {
   const spent = {};
-  for (const order of project.orders ?? []) for (const item of order.items) spent[item.part] = round((spent[item.part] ?? 0) + item.qty * item.price);
+  for (const order of orders) for (const item of order.items) spent[item.part] = round((spent[item.part] ?? 0) + item.qty * item.price);
   return spent;
 }
 
@@ -57,7 +59,9 @@ export function ProjectPage({ groupId, projectId }) {
   if (!data) return <Problem error={error} />;
 
   const { settings, shops, project, group, modified, list } = data;
-  const result = plan(settings, shops, project);
+  const ref = `${groupId}/${projectId}`;
+  const orders = projectOrders(data.orders, ref);
+  const result = plan(settings, shops, project, orders);
   const g = {
     settings,
     shops,
@@ -66,13 +70,17 @@ export function ProjectPage({ groupId, projectId }) {
     phone,
     editing,
     setEditing,
-    ordered: orderedParts(project),
-    spent: spentByPart(project),
+    ref,
+    orders,
+    ordered: orderedParts(orders),
+    spent: spentByPart(orders),
     columns: project.shops.filter((v) => shops[v]),
     order: columnOrder(project),
     custom: new Map((project.columns ?? []).map((c) => [c.id, c])),
     edit: (change) => act(() => api.edit(path, change)),
     editShops: (change) => act(() => api.edit('shops', change)),
+    // Every order, by id, in orders.json: one order can hold parts from several projects.
+    editOrders: (change) => act(() => api.edit('orders', (all) => (change(all ?? {}) ?? all ?? {}))),
     // The kinds a row here can be: those at least one of the project's shops sells.
     kinds: kindsOf(settings).filter((k) => !project.shops.some((id) => shops[id]) || project.shops.some((id) => shops[id] && offers(shops[id], k.id))),
     kindName: (id) => kindsOf(settings).find((k) => k.id === id)?.name ?? id,
@@ -171,7 +179,7 @@ export function ProjectPage({ groupId, projectId }) {
     },
     {
       key: 'orders',
-      label: `Orders (${project.orders?.length ?? 0})`,
+      label: `Orders (${g.orders.length})`,
       icon: <IconPackage size={16} />,
       onClick: () => setOrdersOpen(true),
     },
@@ -525,7 +533,7 @@ export function ShopMenu({ g, shop, children }) {
     });
     if (values) g.edit((p) => saveShipping(p, shop, values.amount));
   };
-  const orderable = orderableParts(project, shop).length > 0;
+  const orderable = orderableParts(g, shop).length > 0;
   const removeShop = async () => {
     const priced = allParts(project).filter((p) => p.prices?.[shop]).length;
     if (!(await askConfirm('Remove shop', `Remove ${v.name} from this project${priced ? ` and its ${priced} price(s)` : ''}?`, 'Remove'))) return;
@@ -561,7 +569,7 @@ export function ShopMenu({ g, shop, children }) {
           </Menu.Item>
         )}
         {(orderable || v.url || openPrices(g, shop).length > 0) && <Menu.Divider />}
-        {project.orders?.some((o) => o.shop === shop) ? (
+        {g.orders.some((o) => o.shop === shop) ? (
           <Menu.Item disabled rightSection={<IconLock size={14} />} title={`${v.name} has orders in this project, so it stays.`}>
             Remove from project
           </Menu.Item>
@@ -577,11 +585,11 @@ export function ShopMenu({ g, shop, children }) {
 
 // A column with nothing left to buy: if it has orders, say so and show what they cost.
 // A shop's orders in this project and what they cost.
-export function shopOrders(project, shop) {
-  const orders = (project.orders ?? []).filter((o) => o.shop === shop);
+export function shopOrders(g, shop) {
+  const orders = g.orders.filter((o) => o.shop === shop);
   return {
     count: orders.length,
-    spent: round(orders.reduce((s, o) => s + (o.total ?? 0), 0)),
+    spent: round(orders.reduce((s, o) => s + o.spent, 0)),
   };
 }
 
@@ -589,7 +597,7 @@ export function shopOrders(project, shop) {
 // buy there, blue with what the orders cost once everything is ordered. Either opens the orders.
 function ColumnTotal({ g, shop }) {
   const total = g.result.shops[shop];
-  const { count, spent } = shopOrders(g.project, shop);
+  const { count, spent } = shopOrders(g, shop);
   if (total)
     return (
       <Group justify="flex-end" gap={4} wrap="nowrap">
@@ -636,11 +644,11 @@ const PIECES = [
 ];
 
 // The same pieces for what was spent, from the orders placed.
-function spentPieces(project) {
+function spentPieces(orders) {
   const sum = { subtotal: 0, tax: 0, fees: 0, shipping: 0 };
-  for (const o of project.orders ?? []) {
+  for (const o of orders) {
     for (const item of o.items) sum.subtotal += item.qty * item.price;
-    for (const key of ['tax', 'fees', 'shipping']) sum[key] += o[key] ?? 0;
+    for (const key of ['tax', 'fees', 'shipping']) sum[key] += (o[key] ?? 0) * o.share;
   }
   return sum;
 }
@@ -651,7 +659,7 @@ function Totals({ g }) {
   const { columns, result } = g;
   const [open, setOpen] = useLocalStorage({ key: 'partfolio-totals-open', defaultValue: false });
   const best = Object.fromEntries(PIECES.map(([key]) => [key, round(Object.values(result.shops).reduce((s, t) => s + t[key], 0))]));
-  const spent = spentPieces(g.project);
+  const spent = spentPieces(g.orders);
   const cell = (value, props = {}) => (
     <Table.Td className="num pad" {...props}>
       {value ? g.$(value) : ''}
