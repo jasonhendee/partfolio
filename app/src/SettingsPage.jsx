@@ -2,7 +2,7 @@
 // such as Part and Service, with whether each is taxed. A shop can say otherwise for itself.
 import { ActionIcon, Button, Checkbox, Group, Radio, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconLock, IconPlus, IconTrash } from '@tabler/icons-react';
-import { PART, allParts, defaultKind, kindOf, kindsOf, slug } from '../../lib/partfolio.mjs';
+import { PART, STALE_DAYS, allParts, defaultKind, kindOf, kindsOf, slug, staleDays } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { parseTax, pct, plural } from './format.js';
 import { loadAll } from './records.js';
@@ -128,6 +128,40 @@ export function SettingsPage() {
             }}
             data-tax-shipping
           />
+          <Group gap="md" align="center" wrap="nowrap">
+            <Checkbox
+              label="Mark old prices"
+              description="A clock marks a price you haven't checked in a while, so you check it before ordering. A shop can set its own."
+              checked={staleDays(settings) > 0}
+              onChange={(e) => {
+                const on = e.currentTarget.checked;
+                edit((x) => (on ? delete x.staleDays : (x.staleDays = 0)));
+              }}
+              data-stale-on
+            />
+            {staleDays(settings) > 0 ? (
+              <TextInput
+                key={staleDays(settings)}
+                aria-label="Days before a price is old"
+                defaultValue={String(staleDays(settings))}
+                w={110}
+                inputMode="numeric"
+                rightSection={<Text size="xs" c="dimmed" pr={8}>days</Text>}
+                rightSectionWidth={44}
+                data-stale-days
+                onBlur={(e) => {
+                  const typed = e.currentTarget.value.trim();
+                  if (typed === String(staleDays(settings))) return;
+                  edit((x) => {
+                    const n = Number(typed);
+                    if (!Number.isInteger(n) || n < 1) throw new Error('Enter a whole number of days, such as 90.');
+                    if (n === STALE_DAYS) delete x.staleDays;
+                    else x.staleDays = n;
+                  });
+                }}
+              />
+            ) : null}
+          </Group>
         </Stack>
 
         <Stack gap="xs">

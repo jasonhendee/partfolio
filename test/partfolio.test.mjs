@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check, columnOrder, defaultKind, isWebUrl, kindsOf, orderEstimate, plan, webUrl } from '../lib/partfolio.mjs';
+import { check, columnOrder, defaultKind, isWebUrl, kindsOf, orderEstimate, plan, staleDays, webUrl } from '../lib/partfolio.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
 import { startServer } from '../lib/server.mjs';
@@ -269,4 +269,16 @@ test('kinds, offers and shop tax rules are checked against settings', () => {
     ['error a.taxShipping', 'warning a.duty', 'error a.taxed.fee', 'error a.taxed.fee', 'error a.offers[1]', 'error b.duty', 'error b.offers'],
   );
   assert.deepEqual(check('project', project(['a'], [part('x', {}, { kind: 'service' }), part('y', {}, { kind: 'fee' })]), { shops: { a: { name: 'A' } }, settings: kinds }).map((i) => i.field), ['sections[0].parts[1].kind']);
+});
+
+test('a price may say the day it was last seen, as a date', () => {
+  const shops = { a: { name: 'A', tax: 0 } };
+  const project = (seen) => ({ name: 'P', added: '2026-12-11', shops: ['a'], sections: [{ name: 'S', parts: [{ id: 'x', name: 'X', qty: 1, prices: { a: { price: 1, seen } } }] }], orders: [] });
+  assert.deepEqual(check('project', project('2026-12-11'), { shops }), []);
+  assert.deepEqual(check('project', project('last week'), { shops }).map((i) => [i.level, i.field]), [['error', 'sections[0].parts[0].prices.a.seen']]);
+  assert.deepEqual([undefined, 0, 30].map((staleDays) => check('settings', { currency: 'USD', homeTaxRate: 0.09, staleDays }).length), [0, 0, 0]);
+  assert.deepEqual(check('settings', { currency: 'USD', homeTaxRate: 0.09, staleDays: 1.5 }).map((i) => i.field), ['staleDays']);
+  // A shop's own number of days wins, including 0 for never; otherwise the app's, then 90.
+  assert.deepEqual([[{}, {}], [{ staleDays: 60 }, {}], [{ staleDays: 60 }, { staleDays: 14 }], [{ staleDays: 60 }, { staleDays: 0 }]].map(([settings, shop]) => staleDays(settings, shop)), [90, 60, 14, 0]);
+  assert.deepEqual(check('shops', { a: { name: 'A', tax: 0, staleDays: -1 } }).map((i) => i.field), ['a.staleDays']);
 });

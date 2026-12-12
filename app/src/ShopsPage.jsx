@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { IconArchive, IconArchiveOff, IconChevronDown, IconChevronRight, IconDotsVertical, IconExternalLink, IconLock, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import * as api from './api.js';
 import { pct, plural, taxLabel } from './format.js';
-import { isWebUrl, kindsOf, webUrl } from '../../lib/partfolio.mjs';
+import { isWebUrl, kindsOf, staleDays, webUrl } from '../../lib/partfolio.mjs';
 import { WHERE, byShopName, createShop, loadAll, rateOf, setTax, shopFields, taxKind, taxKinds } from './records.js';
 import { EditCell, Page, Problem, Stat, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
 
@@ -326,6 +326,8 @@ function ShopForm({ s, id, shop, onDone }) {
     rate: ownRate(shop),
     duty: shop.duty ? pct(shop.duty) : '',
     taxShipping: own(shop.taxShipping),
+    stale: shop.staleDays === undefined ? 'default' : shop.staleDays === 0 ? 'never' : 'days',
+    staleDays: shop.staleDays ? String(shop.staleDays) : '',
     taxed: Object.fromEntries(kinds.map((k) => [k.id, own(shop.taxed?.[k.id])])),
     offers: kinds.filter((k) => !shop.offers || shop.offers.includes(k.id)).map((k) => k.id),
     notes: shop.notes ?? '',
@@ -357,6 +359,13 @@ function ShopForm({ s, id, shop, onDone }) {
       const shipping = fromOwn(v.taxShipping);
       if (shipping === undefined) delete x.taxShipping;
       else x.taxShipping = shipping;
+      delete x.staleDays;
+      if (v.stale === 'never') x.staleDays = 0;
+      if (v.stale === 'days') {
+        const n = Number(v.staleDays.trim());
+        if (!Number.isInteger(n) || n < 1) throw new Error('Enter a whole number of days for old prices, such as 30.');
+        x.staleDays = n;
+      }
       const taxed = Object.fromEntries(Object.entries(v.taxed).filter(([, c]) => c !== 'default').map(([k, c]) => [k, fromOwn(c)]));
       if (Object.keys(taxed).length) x.taxed = taxed;
       else delete x.taxed;
@@ -390,6 +399,20 @@ function ShopForm({ s, id, shop, onDone }) {
           </Text>
         ) : null}
         <NativeSelect label="Tax on shipping" name="taxShipping" data={yesNo(s.settings.taxShipping === true)} value={v.taxShipping} onChange={set('taxShipping')} />
+        <Group gap="xs" grow align="flex-start">
+          <NativeSelect
+            label="Mark prices old after"
+            name="stale"
+            data={[
+              { value: 'default', label: `As in Settings (${staleDays(s.settings) ? `${staleDays(s.settings)} days` : 'never'})` },
+              { value: 'days', label: 'Its own number of days' },
+              { value: 'never', label: 'Never' },
+            ]}
+            value={v.stale}
+            onChange={set('stale')}
+          />
+          {v.stale === 'days' ? <TextInput label="Days" name="staleDays" placeholder="30" inputMode="numeric" value={v.staleDays} onChange={set('staleDays')} maw={110} /> : null}
+        </Group>
         {kinds.length > 1 ? (
           <Stack gap={6} data-shop-kinds>
             <Text size="sm" fw={500}>

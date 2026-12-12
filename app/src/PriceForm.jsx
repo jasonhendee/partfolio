@@ -1,10 +1,11 @@
 // What a price cell opens: price and link for one part at one shop, whether the shop sells it singly
 // or as a set, plus duties and taxes at an international one. Left blank, those are estimated from the
 // shop's rates; typed from the cart, they are checked against the rates.
-import { Anchor, Button, Group, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Anchor, Button, Group, Stack, Text, TextInput } from '@mantine/core';
+import { IconClock } from '@tabler/icons-react';
 import { useState } from 'react';
-import { allParts, isTaxed, kindOf, listings, round, taxRate, webUrl } from '../../lib/partfolio.mjs';
-import { parseMoney, pct } from './format.js';
+import { allParts, isTaxed, kindOf, listings, round, staleDays, taxRate, webUrl } from '../../lib/partfolio.mjs';
+import { ago, day, isStale, parseMoney, pct, today } from './format.js';
 
 const parsePack = (text) => {
   const t = String(text ?? '').trim();
@@ -62,6 +63,19 @@ export function PriceForm({ g, part, shop }) {
     });
   const forLine = part.qty > 1 || pack ? ` for ${count === 1 ? `the ${pack ? 'set' : 'item'}` : `all ${count}${pack ? ' sets' : ''}`}` : '';
 
+  // Editing this one price on a fresh copy of the project.
+  const editPrice = (change) => {
+    g.setEditing(null);
+    g.edit((p) => {
+      const target = allParts(p).find((x) => x.id === part.id);
+      target.prices ??= {};
+      change(target.prices);
+    });
+  };
+  const old = isStale(current.seen, staleDays(g.settings, shopInfo));
+  const confirm = () => editPrice((prices) => (prices[shop].seen = today()));
+  const remove = () => editPrice((prices) => delete prices[shop]);
+
   const save = () => {
     g.setEditing(null);
     g.edit((p) => {
@@ -69,7 +83,7 @@ export function PriceForm({ g, part, shop }) {
       target.prices ??= {};
       const price = parseMoney(v.price);
       if (price === undefined) return void delete target.prices[shop];
-      const next = { price };
+      const next = { price, seen: today() };
       const size = parsePack(v.pack);
       if (size) next.pack = size;
       const url = webUrl(v.url);
@@ -92,6 +106,16 @@ export function PriceForm({ g, part, shop }) {
       }}
     >
       <Stack gap="xs" mt="xs" className="price-form">
+        {old ? (
+          <Alert color="orange" variant="light" p="xs" icon={<IconClock size={16} />} data-seen-alert>
+            <Text size="xs" title={day(current.seen)}>
+              Seen {ago(current.seen)}. Still {g.$(current.price)}?
+            </Text>
+            <Button size="compact-xs" variant="white" color="orange" mt={6} onClick={confirm} data-confirm-seen>
+              Yes, still current
+            </Button>
+          </Alert>
+        ) : null}
         <Group gap="xs" grow align="flex-start">
           {field('price', { label: pack ? `Price for a set of ${pack}` : 'Unit price', inputMode: 'decimal', 'data-autofocus': true, onFocus: (e) => e.currentTarget.select() })}
           {field('pack', { label: 'Sold as a set of', placeholder: '1', inputMode: 'numeric', maw: 110 })}
@@ -127,13 +151,20 @@ export function PriceForm({ g, part, shop }) {
             })
           : null}
         {field('url', { label: 'Link', type: 'url', placeholder: 'https://' })}
-        <Group gap="xs" mt={4} justify="space-between">
-          <Text size="xs" c="dimmed">
-            Empty price removes it
+        <Group gap="xs" mt={4} justify="space-between" wrap="nowrap">
+          <Text size="xs" c="dimmed" title={current.seen ? day(current.seen) : undefined} data-seen>
+            {current.seen && !old ? `Seen ${ago(current.seen)}` : ''}
           </Text>
-          <Button size="xs" type="submit" data-submit>
-            Save
-          </Button>
+          <Group gap={4} wrap="nowrap">
+            {current.price !== undefined ? (
+              <Button size="xs" variant="subtle" color="red" onClick={remove} data-remove-price>
+                Remove
+              </Button>
+            ) : null}
+            <Button size="xs" type="submit" data-submit>
+              Save
+            </Button>
+          </Group>
         </Group>
       </Stack>
     </form>

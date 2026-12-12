@@ -27,27 +27,17 @@ The first start downloads what Partfolio needs, which takes a minute. Partfolio 
 
 ## Use it
 
-1. In **Settings** (the gear at the top right), set your home sales tax rate. On **Shops**, add the shops you buy from, and set **Ships from** to **International** for a shop that ships from abroad.
-2. On **Projects**, click **+ Project**, name it, such as "Front brakes", and say what it is for, such as your truck. Projects for the same truck are listed together.
-3. In the project, add shop columns and sections. Type parts into the last row of a section. Click **Fields** to track more about each part, such as a part name code for Toyota parts: text, number, date, link or Yes/No, each shown after whichever column you choose. Click the arrow beside a section to collapse it, or the one beside **Name** to collapse or expand them all; each browser remembers this per project. Click a price cell to enter a price and a link. If a shop sells a set, such as a pair of shocks for one price, enter the set's price and its size in **Sold as a set of**; Partfolio compares it with shops that sell single units. For an international shop, give the shop its duty rate and Partfolio estimates duties and taxes, marked **est.**; paste the amounts from your cart to check them.
-4. The cheapest shop for each part is highlighted green, and the **Best** column shows what that part costs there. The totals at the top of each shop column are what that shop's order should cost. Click **Totals** to see the parts, tax, duties and shipping in each, and choose **Estimate shipping** in a shop's **...** menu to add the shipping you expect to pay it.
-5. When you buy, open the **...** menu on that shop's column and choose **Record an order**. Tick the parts in that order; a shop can have several orders. Add tracking numbers and Partfolio links each to its carrier. The **Orders** button lists every order, where you can edit or delete one.
+1. In **Settings** (the gear at the top right), set your home sales tax rate. On **Shops**, add the shops you buy from.
+2. On **Projects**, click **+ Project** and say what it is for, such as your truck.
+3. Add shop columns and sections, type in your parts, and click a price cell to enter a price.
+4. The cheapest shop for each part is highlighted green, and each shop column totals what that order should cost.
+5. When you buy, choose **Record an order** in that shop's **⋮** menu.
 
-Set a part's quantity to 0 to keep it in the list without buying it, such as a kit you might buy instead.
-
-A row can be a service, a fee or anything else, not only a part. Add kinds in **Settings** and say whether each is taxed, then pick a row's kind from its **...** menu. A shop's **Edit** dialog says which kinds it sells and taxes, and whether it taxes shipping.
-
-Drag a part by the handle at the left of its row to reorder it, or drop it into another section. Use the arrows beside a section's name to move the whole section up or down.
-
-The Projects page shows when each project was added and last changed. To delete a project, open the **...** menu at the end of its row.
-
-Every change saves the moment you make it: to your browser on the web, or to the `data` folder on your computer. Press **Cmd+Z** (Ctrl+Z on Windows) to undo the last change, and **Cmd+Shift+Z** to redo it.
-
-On your computer, if your `data` folder is a git repo with a GitHub remote, a **Back up** button appears at the top right whenever something is not on GitHub yet. Click it to commit and push. It shows **Backed up** when GitHub has everything. If GitHub has changes made elsewhere, Back up takes them in first. If they clash with yours, it tells you and keeps your changes.
+Every change saves right away, and **Cmd+Z** (Ctrl+Z on Windows) undoes it. The [guide](docs/guide.md) covers the rest: international shops, kinds of row, old prices, orders and backups.
 
 ## With an AI assistant
 
-On the web, open the **...** menu and choose **Use your own AI agent** for the steps. On your computer, open this folder in an assistant such as Claude Code. It reads [AGENTS.md](AGENTS.md), so it can answer questions about your projects and run the plan. It only changes your files when you ask it to. For example:
+On the web, open the **⋮** menu and choose **Use your own AI agent** for the steps. On your computer, open this folder in an assistant such as Claude Code. It reads [AGENTS.md](AGENTS.md), so it can answer questions about your projects and run the plan. It only changes your files when you ask it to. For example:
 
 - "Which shop gets most of my front brakes order, and why?"
 - "Add Overseas Parts' price of $61 with $3.20 duties and $3.30 taxes for the front discs."

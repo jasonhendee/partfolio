@@ -67,7 +67,7 @@ const mouseClick = async (selector) => {
 };
 const textOf = (selector) => js(`document.querySelector(${JSON.stringify(selector)})?.textContent`);
 const press = async (key) => {
-  const keys = { Enter: { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' } };
+  const keys = { Enter: { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }, Escape: { code: 'Escape', windowsVirtualKeyCode: 27 } };
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key, ...keys[key] });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: keys[key].code, windowsVirtualKeyCode: keys[key].windowsVirtualKeyCode });
 };
@@ -321,7 +321,8 @@ try {
   await fill({ price: '20', url: 'https://example.com/tie-rod' });
   await submit();
   await until(() => part('t5r3').prices.amazon?.price === 20, 'price saved');
-  assert.deepEqual(part('t5r3').prices.amazon, { price: 20, url: 'https://example.com/tie-rod' }, 'price cell writes price and link');
+  const today = new Date().toLocaleDateString('en-CA');
+  assert.deepEqual(part('t5r3').prices.amazon, { price: 20, seen: today, url: 'https://example.com/tie-rod' }, 'price cell writes price, link and the day it was seen');
   await idle();
   await footerMatchesPlan('after a price edit');
   assert.equal(await js(`document.querySelector('.table-wrap').scrollTop`), scrolled, 'the grid keeps its scroll position across an edit');
@@ -333,7 +334,7 @@ try {
   assert.equal(await textOf('[data-pack-note]'), '2 needed means buying 1 set.', 'the price form says how many sets the row needs');
   await submit();
   await until(() => part('u6b2').prices.amazon?.pack === 2, 'a set price is saved');
-  assert.deepEqual(part('u6b2').prices.amazon, { price: 12, pack: 2 }, 'the set size is stored with the price');
+  assert.deepEqual(part('u6b2').prices.amazon, { price: 12, seen: today, pack: 2 }, 'the set size is stored with the price');
   assert.deepEqual(planJson().best.u6b2, { shop: 'amazon', unit: 6.54, amount: 13.08 }, 'a pair for $12 beats two singles');
   await idle();
   assert.equal(await textOf('[data-key="u6b2:v:amazon"]'), '$12.00/2', 'the cell shows the set size');
@@ -344,7 +345,7 @@ try {
   await fill({ price: '20', duties: '2.2', taxes: '2' });
   await submit();
   await until(() => part('l8m4').prices['overseas-parts']?.price === 20, 'international price saved');
-  assert.deepEqual(part('l8m4').prices['overseas-parts'], { price: 20, duties: 1.1, taxes: 1 }, 'duties and taxes are stored per unit');
+  assert.deepEqual(part('l8m4').prices['overseas-parts'], { price: 20, seen: today, duties: 1.1, taxes: 1 }, 'duties and taxes are stored per unit');
   assert.deepEqual(planJson().best.l8m4, { shop: 'overseas-parts', unit: 22.1, amount: 44.2 }, 'landed cost counts duties and taxes');
   await idle();
   await footerMatchesPlan('after an international price');
@@ -419,6 +420,47 @@ try {
   await js(`window.dispatchEvent(new Event('focus'))`);
   await until(async () => (await textOf('h1')) === 'Front end refresh (seen on focus)', 'returning to the window shows edits made on disk');
   await idle();
+
+  // A price not seen in months is marked, and saving it again marks it seen today.
+  const old = new Date(Date.now() - 200 * 86400000).toLocaleDateString('en-CA');
+  const aged = project();
+  aged.sections.flatMap((s) => s.parts).find((x) => x.id === 't5r3').prices.amazon.seen = old;
+  writeFileSync(join(copy, P, 'project.json'), JSON.stringify(aged, null, 2) + '\n');
+  await js(`window.dispatchEvent(new Event('focus'))`);
+  await until(() => js(`!!document.querySelector('[data-key="t5r3:v:amazon"] [data-stale]')`), 'a price seen months ago is marked');
+  assert.equal(await js(`document.querySelectorAll('[data-stale]').length`), 1, 'only the old price is marked');
+  await openPrice('t5r3:v:amazon');
+  assert.equal(await textOf('[data-seen-alert]'), 'Seen 6 months ago. Still $20.00?Yes, still current', 'the price form asks whether an old price is still current');
+  await click('[data-confirm-seen]');
+  await until(() => part('t5r3').prices.amazon.seen === today, 'confirming marks the price seen today');
+  assert.equal(part('t5r3').prices.amazon.price, 20, 'and keeps the price');
+  await until(() => js(`!document.querySelector('[data-stale]')`), 'and the mark goes away');
+  await idle();
+  await openPrice('t5r3:v:amazon');
+  assert.equal(await textOf('[data-seen]'), 'Seen today', 'a fresh price says when it was seen');
+  await press('Escape');
+  await idle();
+
+  // Many old prices at once: confirm one shop's from its menu, then the rest from the legend.
+  {
+    const stale = project();
+    const inOrders = new Set((stale.orders ?? []).flatMap((o) => o.items.map((i) => i.part)));
+    const open = stale.sections.flatMap((s) => s.parts).filter((x) => !inOrders.has(x.id));
+    const other = open.find((x) => x.prices?.['valley-toyota']);
+    open.find((x) => x.id === 't5r3').prices.amazon.seen = old;
+    other.prices['valley-toyota'].seen = old;
+    writeFileSync(join(copy, P, 'project.json'), JSON.stringify(stale, null, 2) + '\n');
+    await js(`window.dispatchEvent(new Event('focus'))`);
+    await until(async () => (await textOf('[data-old-prices]')) === '2 old prices', 'the legend counts the old prices');
+    await shopAction('amazon', 'Prices still current');
+    await until(() => part('t5r3').prices.amazon.seen === today, "a shop's prices can be confirmed from its menu");
+    assert.equal(part(other.id).prices['valley-toyota'].seen, old, "and other shops' prices are left alone");
+    await until(async () => (await textOf('[data-old-prices]')) === '1 old price', 'the count goes down');
+    await menuItem('[data-old-prices]', 'All prices are still current');
+    await until(() => part(other.id).prices['valley-toyota'].seen === today, 'every old price can be confirmed at once');
+    await until(() => js(`!document.querySelector('[data-old-prices]')`), 'and the legend drops the count');
+    await idle();
+  }
 
   await type('[data-key="u6b2:qty"]', '0');
   await press('Enter');
@@ -590,9 +632,8 @@ try {
     await until(() => part('s4n8').prices['parts-barn']?.duties === 12, 'cart amounts save');
     await idle();
     await openPrice('s4n8:v:parts-barn');
-    await fill({ price: '' });
-    await submit();
-    await until(() => !part('s4n8').prices['parts-barn'], 'and the test price goes again');
+    await click('[data-remove-price]');
+    await until(() => !part('s4n8').prices['parts-barn'], 'Remove takes the price away');
     await idle();
   }
   assert.equal(await js(`[...document.querySelectorAll('tr.heads th')].every((th) => th.getBoundingClientRect().height < 40)`), true, 'column headers are one line high');
@@ -715,9 +756,10 @@ try {
     // The full editor: tax on shipping, and what the shop sells and taxes once there are kinds.
     await menuItem('[data-shop-menu=maker-supply]', 'Edit');
     await until(() => js(`!!document.querySelector('[data-shop-form]')`), 'the shop editor opens from its menu');
-    await fill({ taxShipping: 'yes' });
+    await fill({ taxShipping: 'yes', stale: 'days', staleDays: '30' });
     await click('[data-shop-form] [data-submit]');
     await until(() => shopsFile()['maker-supply'].taxShipping === true, 'a shop can tax shipping');
+    assert.equal(shopsFile()['maker-supply'].staleDays, 30, 'and mark its prices old sooner than the app does');
     await idle();
   }
   await shot('shops.png');
@@ -798,6 +840,15 @@ try {
     await fill({ name: 'Service', taxed: 'no' });
     await submit();
     await until(() => settingsFile().kinds?.some((k) => k.id === 'service' && k.taxed === false), 'a new kind is saved in settings');
+    // Old prices: the owner picks how many days, or turns the mark off.
+    await type('[data-stale-days]', '30');
+    await js(`document.querySelector('[data-stale-days]').blur()`);
+    await until(() => settingsFile().staleDays === 30, 'the days before a price is old are saved');
+    await click('[data-stale-on]');
+    await until(() => settingsFile().staleDays === 0, 'turning the mark off saves 0');
+    assert.equal(await js(`!!document.querySelector('[data-stale-days]')`), false, 'and hides the days');
+    await click('[data-stale-on]');
+    await until(() => settingsFile().staleDays === undefined, 'turning it back on returns to the default');
     await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
     await until(() => js(`!!document.querySelector('[data-row-menu=c1p7]')`), 'back to the project');
     await idle();

@@ -6,7 +6,7 @@ import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevron
 import { useState } from 'react';
 import { PART, allParts, isWebUrl, kindOf, webUrl } from '../../lib/partfolio.mjs';
 import { PriceForm } from './PriceForm.jsx';
-import { KindTag, ShopMenu, addPart, priceCharges, shopOrders } from './ProjectPage.jsx';
+import { KindTag, ShopMenu, StaleMark, addPart, priceCharges, shopOrders } from './ProjectPage.jsx';
 import { day, plural, taxLabel } from './format.js';
 import { askConfirm, askForm } from './ui.jsx';
 
@@ -339,6 +339,7 @@ function ShopPrice({ g, part, shop }) {
           </small>
         ) : null}
         {price?.pack ? <small className="extra"> /{price.pack}</small> : null}
+        <StaleMark g={g} shop={shop} seen={price?.seen} locked={locked} />
       </UnstyledButton>
     </Group>
   );

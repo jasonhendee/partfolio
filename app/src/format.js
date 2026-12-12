@@ -11,6 +11,21 @@ export const when = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { mont
 export const today = () => new Date().toLocaleDateString('en-CA');
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+// Whole days from one YYYY-MM-DD date to another.
+const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00Z`) - Date.parse(`${from}T00:00Z`)) / 86400000);
+// How long ago a price was seen, in words: "today", "3 weeks ago".
+export function ago(date, now = today()) {
+  const d = Math.max(0, daysBetween(date, now));
+  if (d === 0) return 'today';
+  if (d === 1) return 'yesterday';
+  if (d < 14) return `${d} days ago`;
+  if (d < 60) return `${Math.floor(d / 7)} weeks ago`;
+  if (d < 365) return `${Math.floor(d / 30)} months ago`;
+  return d < 730 ? 'over a year ago' : `${Math.floor(d / 365)} years ago`;
+}
+// A price not seen within `days` is worth checking before ordering; 0 days means never.
+export const isStale = (seen, days, now = today()) => Boolean(seen) && days > 0 && daysBetween(seen, now) > days;
+
 export function taxLabel(shop, settings) {
   const tax = shop.tax === 'home' ? `home tax ${pct(settings.homeTaxRate ?? 0)}` : typeof shop.tax === 'number' && shop.tax > 0 ? `tax ${pct(shop.tax)}` : shop.tax === 0 || shop.international ? 'no tax' : 'tax not set, home rate used';
   if (!shop.international) return tax;

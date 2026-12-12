@@ -30,8 +30,8 @@ Your data lives in `data/`. It is its own private git repo, ignored by this one.
 
 ```
 data/
-  settings.json                    { "currency": "USD", "homeTaxRate": 0.091, "kinds"?, "defaultKind"?, "taxShipping"? }
-  shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "duty"?, "taxed"?, "offers"?, "taxShipping"?, "archived"?, "notes"? } }
+  settings.json                    { "currency": "USD", "homeTaxRate": 0.091, "kinds"?, "defaultKind"?, "taxShipping"?, "staleDays"? }
+  shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "duty"?, "taxed"?, "offers"?, "taxShipping"?, "staleDays"?, "archived"?, "notes"? } }
   <group>/group.json               { "name": "Workshop 3D printer", "notes"? }
   <group>/<project>/project.json   the grid (below)
   <group>/<project>/journal.md     dated notes (append only)
@@ -39,13 +39,13 @@ data/
 
 Folder names and ids are lowercase letters, digits and dashes.
 
-Each row is a kind of thing. `kinds` in `settings.json` lists them, such as `{ "id": "service", "name": "Service", "taxed": false }`. Part (`"part"`) always exists and is taxed unless listed otherwise. `defaultKind` is the kind new rows start as (Part when missing). `taxShipping: true` means shops charge tax on shipping unless a shop says otherwise; missing means they don't.
+Each row is a kind of thing. `kinds` in `settings.json` lists them, such as `{ "id": "service", "name": "Service", "taxed": false }`. Part (`"part"`) always exists and is taxed unless listed otherwise. `defaultKind` is the kind new rows start as (Part when missing). `taxShipping: true` means shops charge tax on shipping unless a shop says otherwise; missing means they don't. `staleDays` is how many days after its `seen` date a price is marked as old (90 when missing, 0 for never).
 
 A shop is domestic unless `international` is `true`. `archived: true` hides a shop the owner no longer uses from the Shops list and from new shop columns; projects that use it keep it.
 
 - `tax` is a number from 0 to 1 (that shop's rate; use the combined rate at the shop for local pickup; 0 means no tax), or `"home"` (`homeTaxRate`, for shops that collect the buyer's state tax). Missing means unknown: a domestic shop is estimated at the home rate with a warning, and an international shop charges none at the shop.
 - International: `duty` is its duty rate from 0 to 1. A price may carry its own `duties` and `taxes`, as the cart shows them. When it leaves them out, they are estimated from `duty` and the shop's tax rate.
-- `taxed` overrides whether a kind is taxed at this shop, such as `{ "service": true }`. `offers` lists the kinds the shop sells; missing means all. `taxShipping` overrides the setting for this shop.
+- `taxed` overrides whether a kind is taxed at this shop, such as `{ "service": true }`. `offers` lists the kinds the shop sells; missing means all. `taxShipping` and `staleDays` override the settings for this shop.
 
 ```json
 {
@@ -58,7 +58,7 @@ A shop is domestic unless `international` is `true`. `archived: true` hides a sh
     { "name": "Brakes", "parts": [
       { "id": "k3f9", "name": "Disc, front", "partNumber": "43512-60151", "qty": 2,
         "fields": { "name-code": "43512" }, "expected": "2026-12-18", "notes": "",
-        "prices": { "rockauto": { "price": 87.32, "url": "https://..." },
+        "prices": { "rockauto": { "price": 87.32, "seen": "2026-12-09", "url": "https://..." },
                     "valley-toyota": { "price": 99.5 },
                     "overseas-parts": { "price": 61.0, "duties": 3.2, "taxes": 3.3 } } }
     ]}
@@ -76,7 +76,7 @@ A shop is domestic unless `international` is `true`. `archived: true` hides a sh
 - Part `id`: a short random base36 id, unique in the project. `name` is the Name column. `fields[column id]` holds the part's custom column values; a Yes/No column stores only `true`, and an empty value is left out. `expected` is an optional date the part should arrive or be available (Expected By).
 - `kind`: the row's kind id from `settings.json`. Missing means Part.
 - `qty` is a whole number. 0 means not buying: the row stays visible as an alternative, such as a kit versus separate parts, and gets no best price.
-- `prices[shop]`: the current price of one listing before tax, with no history, and `url` for the listing. A listing is one unit unless `pack` (a whole number of 2 or more) says the shop sells a set, such as a pair of shocks for one price. The row then needs `ceil(qty / pack)` listings. At an international shop, `duties` and `taxes` are per listing. The app takes them as the shop's checkout shows them for the row and divides by the number of listings.
+- `prices[shop]`: the current price of one listing before tax, with no history, `url` for the listing, and `seen`, the day it was last set or confirmed (`YYYY-MM-DD`). The app sets `seen` on every save; when you set a price for the owner, set `seen` to today. A listing is one unit unless `pack` (a whole number of 2 or more) says the shop sells a set, such as a pair of shocks for one price. The row then needs `ceil(qty / pack)` listings. At an international shop, `duties` and `taxes` are per listing. The app takes them as the shop's checkout shows them for the row and divides by the number of listings.
 
 The plan is simple on purpose:
 
@@ -105,6 +105,8 @@ Git hooks in `.githooks/` check every commit, commit message and push for person
 ## For developers
 
 Planned work and the decisions behind it are in `BACKLOG.md`. Keep it current when the owner adds an idea or decides something about one.
+
+Keep `README.md` short: what Partfolio is, how to start, and links. How each feature works goes in `docs/guide.md`.
 
 All business logic is pure, in `lib/partfolio.mjs`: validation and the buy plan. `lib/records.mjs` turns a folder of files into records with versioned, validated reads and writes, and `lib/api.mjs` is the JSON API over them. Neither touches the disk or the network. They run in two places:
 

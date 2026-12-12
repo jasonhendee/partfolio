@@ -22,6 +22,8 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .stat[data-main] { background: var(--mantine-color-blue-0); border-color: var(--mantine-color-blue-4); }
 .cell.stat-input { height: auto; padding: 0; width: 90px; font-size: var(--mantine-font-size-lg); font-weight: 700; }
 .legend { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
+.legend-old { font-size: inherit; color: var(--mantine-color-orange-8); margin-left: 6px; display: inline-flex; align-items: center; gap: 3px; }
+.legend-old .stale { margin-left: 0; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); }
 .swatch.chosen { background: var(--mantine-color-green-0); }
 .swatch.bought { background: var(--mantine-color-blue-0); margin-left: 8px; }
@@ -142,6 +144,7 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 
 .grid tbody tr.part:hover > td, .grid tbody tr.add-row:hover > td, .grid tbody tr.row:hover > td { background-image: linear-gradient(rgb(127 127 127 / 0.05), rgb(127 127 127 / 0.05)); }
 [data-tag] { flex: none; }
+.stale { color: var(--mantine-color-orange-7); margin-left: 3px; vertical-align: -1px; }
 .price-form { width: 270px; }
 
 @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {

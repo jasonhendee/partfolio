@@ -1,19 +1,19 @@
 // The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
 import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Group, List, Menu, Popover, Stack, Table, Text, TextInput, Textarea, Title, UnstyledButton } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
-import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconSquareMinus, IconSquarePlus, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck, IconCheck } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconSquareMinus, IconSquarePlus, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck, IconCheck, IconClock, IconClockCheck } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { Fragment, useReducer, useState } from 'react';
-import { PART, allParts, columnOrder, defaultKind, importCharges, kindOf, kindsOf, newId, offers, orderedParts, plan, round } from '../../lib/partfolio.mjs';
+import { PART, allParts, columnOrder, defaultKind, importCharges, kindOf, kindsOf, newId, offers, orderedParts, plan, round, staleDays } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { CustomCell, DateCell, openColumnsForm } from './Columns.jsx';
 import { OrdersDrawer, openOrderForm, orderableParts } from './Orders.jsx';
 import { PartSheet, PhoneParts, ShopTotals } from './PhoneParts.jsx';
 import { PriceForm } from './PriceForm.jsx';
 import { ProjectSwitcher } from './ProjectSwitcher.jsx';
-import { day, money, parseMoney, plural, taxLabel, when } from './format.js';
+import { ago, day, isStale, money, parseMoney, plural, taxLabel, today, when } from './format.js';
 import { byShopName, createShop, shopFields } from './records.js';
-import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
+import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, notify, usePage, usePhone } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
 
@@ -176,6 +176,9 @@ export function ProjectPage({ groupId, projectId }) {
       onClick: () => setOrdersOpen(true),
     },
   ];
+  // On a phone, the legend's old-prices menu lives in the project menu instead.
+  if (phone && oldPrices(g).length)
+    actions.push({ key: 'all-current', label: `${plural(oldPrices(g).length, 'old price')} still current`, icon: <IconClockCheck size={16} />, onClick: () => markSeen(g) });
   const editingPart = editing && findPart(project, editing.part);
   // One button folds or unfolds every section: in the Name header on a wide screen, beside the search on a phone.
   const collapseAll = (size) => {
@@ -248,7 +251,7 @@ export function ProjectPage({ groupId, projectId }) {
                 {a.label}
               </Button>
             ))),
-        phone ? null : <Legend key="legend" />,
+        phone ? null : <Legend key="legend" g={g} />,
       ]}
       after={
         <>
@@ -424,14 +427,52 @@ function rowCells(g, render, blank = {}) {
   return out;
 }
 
-const Legend = () => (
-  <Group gap={6} ml="auto" className="legend">
-    <span className="swatch chosen" />
-    Best price
-    <span className="swatch bought" />
-    Ordered
-  </Group>
-);
+// Prices still to buy at, by part and shop: only these can be confirmed or go stale.
+const openPrices = (g, shop) => allParts(g.project).filter((part) => !g.ordered.has(part.id)).flatMap((part) => (shop ? [shop] : g.project.shops).filter((s) => part.prices?.[s]).map((s) => [part, s]));
+export const oldPrices = (g) => openPrices(g).filter(([part, shop]) => isStale(part.prices[shop].seen, staleDays(g.settings, g.shops[shop])));
+
+// Marks the open prices in this project, or at one shop, as seen today, once the owner has checked them.
+export function markSeen(g, shop) {
+  const marks = openPrices(g, shop).map(([part, s]) => [part.id, s]);
+  if (!marks.length) return;
+  const date = today();
+  g.edit((p) => {
+    const parts = new Map(allParts(p).map((x) => [x.id, x]));
+    for (const [id, s] of marks) if (parts.get(id)?.prices?.[s]) parts.get(id).prices[s].seen = date;
+  });
+  notify(`${plural(marks.length, 'price')} marked as seen today. Press Cmd+Z to undo.`, 'info');
+}
+
+function Legend({ g }) {
+  const old = oldPrices(g).length;
+  return (
+    <Group gap={6} ml="auto" className="legend">
+      <span className="swatch chosen" />
+      Best price
+      <span className="swatch bought" />
+      Ordered
+      {old ? (
+        <Menu position="bottom-end" withinPortal>
+          <Menu.Target>
+            <UnstyledButton className="legend-old" data-old-prices={old}>
+              <IconClock size={12} className="stale" />
+              {plural(old, 'old price')}
+            </UnstyledButton>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Label>Not checked in a while</Menu.Label>
+            <Menu.Item leftSection={<IconClockCheck size={14} />} onClick={() => markSeen(g)} data-all-current>
+              All prices are still current
+            </Menu.Item>
+            <Menu.Item component="a" href="#/settings">
+              Change in Settings
+            </Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+      ) : null}
+    </Group>
+  );
+}
 
 function Warnings({ warnings }) {
   const [open, setOpen] = useState(false);
@@ -509,12 +550,17 @@ export function ShopMenu({ g, shop, children }) {
             Record an order
           </Menu.Item>
         )}
+        {openPrices(g, shop).length ? (
+          <Menu.Item onClick={() => markSeen(g, shop)} rightSection={<IconClockCheck size={14} />} data-shop-current={shop}>
+            Prices still current
+          </Menu.Item>
+        ) : null}
         {v.url && (
           <Menu.Item component="a" href={v.url} target="_blank" rel="noreferrer" rightSection={<IconExternalLink size={14} />}>
             Open website
           </Menu.Item>
         )}
-        {(orderable || v.url) && <Menu.Divider />}
+        {(orderable || v.url || openPrices(g, shop).length > 0) && <Menu.Divider />}
         {project.orders?.some((o) => o.shop === shop) ? (
           <Menu.Item disabled rightSection={<IconLock size={14} />} title={`${v.name} has orders in this project, so it stays.`}>
             Remove from project
@@ -824,6 +870,12 @@ export function priceCharges(g, part, shop) {
   return { extra: round(duties + taxes), estimated };
 }
 
+// A clock beside a price not seen in a while, so it gets checked before ordering. Ordered prices are what was paid, so they never go stale.
+export const StaleMark = ({ g, shop, seen, locked }) =>
+  !locked && isStale(seen, staleDays(g.settings, g.shops[shop])) ? (
+    <IconClock size={11} className="stale" data-stale title={`Price seen ${ago(seen)}. Check it before ordering.`} aria-label={`seen ${ago(seen)}`} />
+  ) : null;
+
 const PriceTitle = ({ part, shop }) => (
   <div>
     <Text fw={600} size="sm">
@@ -867,6 +919,7 @@ function PriceCell({ g, part, shop }) {
                 /{price.pack}
               </small>
             ) : null}
+            <StaleMark g={g} shop={shop} seen={price?.seen} locked={locked} />
           </UnstyledButton>
         </Popover.Target>
         <Popover.Dropdown>
