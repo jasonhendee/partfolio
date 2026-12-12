@@ -46,12 +46,17 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .stat[data-main] { background: var(--mantine-color-blue-0); border-color: var(--mantine-color-blue-4); }
 .cell.stat-input { height: auto; padding: 0; width: 90px; font-size: var(--mantine-font-size-lg); font-weight: 700; }
 .legend { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
-.legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: inherit; color: inherit; padding: 2px 6px; border-radius: var(--mantine-radius-sm); }
-.legend-item:hover { color: var(--mantine-color-text); }
-.legend-item[aria-pressed='true'] { color: var(--mantine-color-text); background: var(--mantine-color-gray-1); }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: inherit; color: inherit; padding: 2px 8px 2px 6px; border: 1px solid transparent; border-radius: var(--mantine-radius-xl); }
+.legend-item:hover { color: var(--mantine-color-text); background: var(--mantine-color-gray-1); }
+/* A picked entry reads as a chip in its own color, its swatch filled and ticked. */
+.legend-item[data-kind='best'] { --pick-bg: var(--best-bg); --pick-edge: var(--best-edge); --pick-text: var(--mantine-color-yellow-9); }
+.legend-item[data-kind='ordered'] { --pick-bg: var(--ordered-bg); --pick-edge: var(--ordered-text); --pick-text: var(--ordered-text); }
+.legend-item[data-kind='received'] { --pick-bg: var(--received-bg); --pick-edge: var(--received-text); --pick-text: var(--received-text); }
+.legend-item[aria-pressed='true'], .legend-item[aria-pressed='true']:hover { color: var(--pick-text); font-weight: 600; background: var(--pick-bg); border-color: var(--pick-edge); }
+.legend-item[aria-pressed='true'] .swatch { background: var(--pick-edge); border-color: var(--pick-edge); color: var(--mantine-color-white); }
 .legend-old { font-size: inherit; color: var(--mantine-color-orange-8); margin-left: 6px; display: inline-flex; align-items: center; gap: 3px; }
 .legend-old .stale { margin-left: 0; }
-.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); }
+.swatch { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); }
 .swatch.chosen { background: var(--best-bg); border-color: var(--best-edge); }
 .swatch.bought { background: var(--ordered-bg); border-color: var(--ordered-text); }
 .swatch.received { background: var(--received-bg); border-color: var(--received-text); }
@@ -85,9 +90,13 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .table-wrap:has(tr.totals)::-webkit-scrollbar:horizontal, .table-wrap:has(tr.totals)::-webkit-scrollbar-corner { background: var(--mantine-color-gray-0); }
 /* Beside the totals row, the upright bar's lane takes the row's color too. */
 .table-wrap:has(tr.totals)::-webkit-scrollbar:vertical { background: linear-gradient(to top, var(--mantine-color-gray-0) calc(var(--row) - 1px), var(--line) calc(var(--row) - 1px) var(--row), transparent var(--row)); }
-/* The bar stops short of the card's rounded corners. */
+/* The grid sits square on its totals row, so the sideways bar runs its full width. The upright bar
+   stops short of the rounded top corners. */
+.table-wrap:has(tr.totals) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .table-wrap::-webkit-scrollbar-track:horizontal { margin: 0 var(--mantine-radius-md); }
+.table-wrap:has(tr.totals)::-webkit-scrollbar-track:horizontal { margin: 0; }
 .table-wrap::-webkit-scrollbar-track:vertical { margin: var(--mantine-radius-md) 0; }
+.table-wrap:has(tr.totals)::-webkit-scrollbar-track:vertical { margin: var(--mantine-radius-md) 0 0; }
 /* A soft shadow falls on the rows where they slide under the header or the totals row (data-above, data-below
    and --edge-w from useScrollEdges). Only the sticky name cells draw it, as wide as the visible grid, so cells
    scrolled sideways under the name column don't stack their own shadows on it. */
@@ -161,6 +170,8 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 button.cell { display: flex; align-items: center; justify-content: flex-end; gap: 3px; white-space: nowrap; }
 
 .grid tr.section th { background: var(--mantine-color-gray-0); text-align: left; height: 36px; }
+.grid tr.section { cursor: pointer; }
+.grid tr.section input { cursor: text; }
 .section-total { font-variant-numeric: tabular-nums; }
 .grid tr.section th.col-menu { text-align: center; }
 .section-head { position: sticky; left: 0; display: inline-flex; padding: 0 8px; }

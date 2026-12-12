@@ -30,7 +30,7 @@ Your data lives in `data/`. It is its own private git repo, ignored by this one.
 
 ```
 data/
-  settings.json                    { "currency": "USD", "homeTaxRate": 0.091, "kinds"?, "defaultKind"?, "taxShipping"?, "staleDays"? }
+  settings.json                    { "currency": "USD", "homeTaxRate": 0.091, "kinds"?, "defaultKind"?, "taxShipping"?, "staleDays"?, "term"?, "sectionTerm"? }
   shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "duty"?, "taxed"?, "offers"?, "taxShipping"?, "staleDays"?, "archived"?, "notes"? } }
   orders.json                      { "<order-id>": the order (below) }
   <group>/group.json               { "name": "Workshop 3D printer", "notes"? }
@@ -40,7 +40,7 @@ data/
 
 Folder names and ids are lowercase letters, digits and dashes.
 
-Each row is a kind of thing. `kinds` in `settings.json` lists them, such as `{ "id": "service", "name": "Service", "taxed": false }`. Part (`"part"`) always exists and is taxed unless listed otherwise. `defaultKind` is the kind new rows start as (Part when missing). `taxShipping: true` means shops charge tax on shipping unless a shop says otherwise; missing means they don't. `staleDays` is how many days after its `seen` date a price is marked as old (90 when missing, 0 for never).
+Each row is a kind of thing. `kinds` in `settings.json` lists them, such as `{ "id": "service", "name": "Service", "taxed": false }`. Part (`"part"`) always exists and is taxed unless listed otherwise. `defaultKind` is the kind new rows start as (Part when missing). `taxShipping: true` means shops charge tax on shipping unless a shop says otherwise; missing means they don't. `staleDays` is how many days after its `seen` date a price is marked as old (90 when missing, 0 for never). `term` and `sectionTerm` are what projects call their rows and sections unless a project says otherwise (Part and Section when missing).
 
 A shop is domestic unless `international` is `true`. `archived: true` hides a shop the owner no longer uses from the Shops list and from new shop columns; projects that use it keep it.
 
@@ -77,7 +77,8 @@ Orders sit in `orders.json`, by id, so one order can cover parts in several proj
 }
 ```
 
-- `term`: what the project calls its rows, such as `"Item"` or `"Task"`, in the singular. Missing means Part. The app shows it in section counts, the search, the add row and the order form, and makes the plural itself.
+- `term`: what the project calls its rows, such as `"Item"` or `"Task"`, in the singular. Missing means the settings' `term`, else Part. The app shows it in section counts, the search, the add row and the order form, and makes the plural itself.
+- `sectionTerm`: what the project calls its sections, such as `"Room"`, in the singular. Missing means the settings' `sectionTerm`, else Section. The app shows it on the add button and in the section tools.
 - `added`: the day the project was created. The app sets it; set it too when you create a project. The Projects page shows when the file last changed from the file itself.
 - `shops` lists the project's shop columns, in order. Each must exist in `shops.json`.
 - `shipping[shop]`: the shipping the owner expects to pay that shop for this project's order. The owner sets it with **Estimate shipping** in that shop's menu.
@@ -96,7 +97,7 @@ The plan is simple on purpose:
 - A section's total: its rows' best amounts, before shipping, plus its ordered rows at their order prices (`qty * price`) (`sections` in the plan).
 - What a shop's column shows in the app: what this project's orders there cost (`ordered` in the plan, an order shared with other projects counted by its share) plus what is left to buy there.
 - A shop's total: its best amounts plus the project's `shipping` for that shop when it has any, plus `shipping * rate` when the shop taxes shipping. Remaining is the sum of shop totals.
-- Orders: an order item's `qty` counts listings and `price` is per listing; an item bought as a set carries the same `pack`. A part in any order counts as ordered and leaves remaining. A project's Spent is the sum of its orders' totals; for an order that also covers other projects, it is the project's own items plus its share of the order's shipping, tax and fees, shared out by item cost (`projectOrders` in `lib/partfolio.mjs`). Order ids are unique across `orders.json`. Older versions kept orders in `project.json`; the app moves them into `orders.json` when it opens, and `validate` warns until then. A shop can have any number of orders, each with the parts it covered. `tracking` holds one or more tracking numbers separated by spaces; the app links each to its carrier (`lib/tracking.mjs`). `expected` is the date the order should arrive and `received` the date it did. When parts of an order came separately, each item carries its own `received` instead, and an item without one is still on its way (`receivedOn`). A part is late when its Expected By date has passed and it hasn't been received (`delivery`, `orderDelivery`).
+- Orders: an order item's `qty` counts listings and `price` is per listing; an item bought as a set carries the same `pack`. A part in any order counts as ordered and leaves remaining. A project's Spent is the sum of its orders' totals; for an order that also covers other projects, it is the project's own items plus its share of the order's shipping, tax and fees, shared out by item cost (`projectOrders` in `lib/partfolio.mjs`). Order ids are unique across `orders.json`. Older versions kept orders in `project.json`; the app moves them into `orders.json` when it opens, and `validate` warns until then. A shop can have any number of orders, each with the parts it covered. `tracking` holds one or more tracking numbers separated by spaces; the app links each to its carrier (`lib/tracking.mjs`). `created` is when the order was entered (an ISO time the app sets), so orders placed the same day keep their order. `expected` is the date the order should arrive and `received` the date it did. When parts of an order came separately, each item carries its own `received` instead, and an item without one is still on its way (`receivedOn`). A part is late when its Expected By date has passed and it hasn't been received (`delivery`, `orderDelivery`).
 
 ## Journal
 

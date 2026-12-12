@@ -1,12 +1,12 @@
 // A project's own fields (`columns` in the file): the editor that adds, places and removes them, and
 // the grid cells that show and edit their values.
-import { ActionIcon, Button, Checkbox, Group, NativeSelect, Paper, Select, Stack, Table, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Button, Checkbox, Group, List, NativeSelect, Paper, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { modals } from '@mantine/modals';
 import { IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
 import { BUILT_IN_COLUMNS, COLUMN_TYPES, allParts, columnOrder, fieldFits, isWebUrl, newId, slug, webUrl } from '../../lib/partfolio.mjs';
-import { termOf } from './format.js';
+import { sectionTermOf, termOf } from './format.js';
 import { EditCell, isPhone, notify, usePhone } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
@@ -136,6 +136,7 @@ function ColumnsForm({ g, close }) {
     return (project.columns ?? []).map((c) => ({ ...c, key: c.id, after: order[order.indexOf(`col:${c.id}`) - 1] }));
   });
   const [term, setTerm] = useState(project.term ?? '');
+  const [sectionTerm, setSectionTerm] = useState(project.sectionTerm ?? '');
   const set = (i, change) => setRows(rows.map((r, j) => (j === i ? { ...r, ...change } : r)));
   const remove = (i) => setRows(rows.filter((_, j) => j !== i).map((r) => (r.after === `col:${rows[i].key}` ? { ...r, after: rows[i].after } : r)));
   const order = arrange(rows);
@@ -170,9 +171,12 @@ function ColumnsForm({ g, close }) {
       }
       if (columns.length) p.columns = columns;
       else delete p.columns;
-      const word = term.trim();
-      if (word && word !== 'Part') p.term = word;
-      else delete p.term;
+      // A word the same as the settings' is left out, so the project follows the settings if they change.
+      for (const [key, typed, fallback] of [['term', term, termOf(null, g.settings).one], ['sectionTerm', sectionTerm, sectionTermOf(null, g.settings).one]]) {
+        const word = typed.trim();
+        if (word && word !== fallback) p[key] = word;
+        else delete p[key];
+      }
     });
     if (ok) close();
   };
@@ -181,14 +185,22 @@ function ColumnsForm({ g, close }) {
   return (
     <form onSubmit={save} data-columns-form>
       <Stack gap="sm">
-        <Group gap="xs" wrap="nowrap">
-          <Text fw={600} size="sm" className="nowrap">
-            Each row is {termOf({ term }).a.split(' ')[0]}
-          </Text>
-          <TextInput aria-label="What each row is" placeholder="Part" value={term} onChange={(e) => setTerm(e.currentTarget.value)} maxLength={30} w={180} name="term" data-term />
+        <Group gap="xs" rowGap="sm" wrap={phone ? 'wrap' : 'nowrap'} data-terms>
+          <Group gap="xs" wrap="nowrap" w={phone ? '100%' : undefined}>
+            <Text fw={600} size="sm" className="nowrap">
+              Each row is {termOf({ term }, g.settings).a.split(' ')[0]}
+            </Text>
+            <TextInput aria-label="What each row is" placeholder={termOf(null, g.settings).one} value={term} onChange={(e) => setTerm(e.currentTarget.value)} maxLength={30} w={150} name="term" data-term />
+          </Group>
+          <Group gap="xs" wrap="nowrap" w={phone ? '100%' : undefined}>
+            <Text fw={600} size="sm" className="nowrap">
+              grouped by
+            </Text>
+            <TextInput aria-label="What groups the rows" placeholder={sectionTermOf(null, g.settings).one} value={sectionTerm} onChange={(e) => setSectionTerm(e.currentTarget.value)} maxLength={30} w={150} name="sectionTerm" data-section-term />
+          </Group>
         </Group>
         <Text size="sm" c="dimmed">
-          Track more about each {termOf({ term }).word}, such as a code from a catalog or whether it's installed.
+          Track more about each {termOf({ term }, g.settings).word}, such as a code from a catalog or whether it's installed.
         </Text>
         {rows.map((r, i) => {
           // On a phone each field is a card with its name on a line of its own; labels repeat so each card reads alone.
@@ -225,10 +237,16 @@ function ColumnsForm({ g, close }) {
             Field
           </Button>
         </Group>
-        <Text size="xs" c="dimmed" data-column-preview>
-          {phone ? 'On a wider screen, the grid shows: ' : 'The grid shows: '}
-          {order.map(nameOf).join(' · ')}
-        </Text>
+        <div data-column-preview>
+          <Text size="xs" c="dimmed">
+            {phone ? 'On a wider screen, the grid shows:' : 'The grid shows:'}
+          </Text>
+          <List size="xs" c="dimmed" spacing={2} withPadding>
+            {order.map((key) => (
+              <List.Item key={key}>{nameOf(key)}</List.Item>
+            ))}
+          </List>
+        </div>
         {lost.map((line) => (
           <Text key={line} size="sm" c="orange.8" data-column-loss>
             {line}

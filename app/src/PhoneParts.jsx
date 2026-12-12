@@ -119,7 +119,7 @@ export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename
                   )}
                   {section.parts.length ? null : (
                     <Menu.Item color="red" rightSection={<IconTrash size={14} />} onClick={() => g.edit((p) => void p.sections.splice(si, 1))}>
-                      Remove section
+                      Remove {g.section.word}
                     </Menu.Item>
                   )}
                 </Menu.Dropdown>

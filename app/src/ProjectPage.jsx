@@ -1,5 +1,5 @@
 // The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
-import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Group, List, Menu, Popover, Stack, Table, Text, TextInput, Textarea, Title, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Divider, Group, List, Menu, Popover, Stack, Table, Text, TextInput, Textarea, Title, Tooltip, UnstyledButton } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
 import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCheck, IconClock, IconClockCheck } from '@tabler/icons-react';
@@ -12,23 +12,12 @@ import { OrdersDrawer, openOrderForm, orderableParts } from './Orders.jsx';
 import { PartSheet, PhoneParts, ShopTotals } from './PhoneParts.jsx';
 import { PriceForm } from './PriceForm.jsx';
 import { ProjectSwitcher } from './ProjectSwitcher.jsx';
-import { ago, day, isStale, money, parseMoney, plural, taxLabel, termOf, today, when } from './format.js';
+import { ago, day, isStale, money, parseMoney, partMatcher, plural, sectionTermOf, taxLabel, termOf, today, when } from './format.js';
 import { byShopName, createShop, shopFields } from './records.js';
 import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, notify, usePage, usePhone } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
 
-// A test for parts matching every word typed, in the name, part number or a custom field.
-// Dashes and spaces are ignored, so 4851060121 finds 48510-60121. Null when nothing is typed.
-const squash = (text) => String(text ?? '').toLowerCase().replace(/[\s-]/g, '');
-function partMatcher(query) {
-  const words = query.split(/\s+/).map(squash).filter(Boolean);
-  if (!words.length) return null;
-  return (part) => {
-    const fields = [part.name, part.partNumber, ...Object.values(part.fields ?? {}).filter((v) => v !== true)].map(squash);
-    return words.every((w) => fields.some((f) => f.includes(w)));
-  };
-}
 
 async function loadProject(groupId, projectId) {
   const path = `projects/${groupId}/${projectId}`;
@@ -58,7 +47,8 @@ export function ProjectPage({ groupId, projectId }) {
   const [collapsed, setCollapsed] = useLocalStorage({ key: `partfolio-collapsed:${groupId}/${projectId}`, defaultValue: [] });
   const [query, setQuery] = useState('');
   // The legend can narrow the grid to one kind of row: 'best', 'ordered' or 'received'.
-  const [only, setOnly] = useState(null);
+  // The legend entries picked to narrow the grid to; none shows every row.
+  const [only, setOnly] = useState([]);
   if (!data) return <Problem error={error} />;
 
   const { settings, shops, project, group, modified, list } = data;
@@ -79,7 +69,8 @@ export function ProjectPage({ groupId, projectId }) {
     spent: spentByPart(orders),
     columns: project.shops.filter((v) => shops[v]),
     order: columnOrder(project),
-    term: termOf(project),
+    term: termOf(project, settings),
+    section: sectionTermOf(project, settings),
     custom: new Map((project.columns ?? []).map((c) => [c.id, c])),
     edit: (change) => act(() => api.edit(path, change)),
     editShops: (change) => act(() => api.edit('shops', change)),
@@ -124,12 +115,12 @@ export function ProjectPage({ groupId, projectId }) {
   const addSection = () =>
     act(async () => {
       const v = await askForm({
-        title: 'Add a section',
+        title: `Add ${g.section.a}`,
         submit: 'Add',
         fields: [
           {
             name: 'name',
-            label: 'Name, such as Brakes or Engine',
+            label: project.sectionTerm ? 'Name' : 'Name, such as Brakes or Engine',
             required: true,
           },
         ],
@@ -171,7 +162,7 @@ export function ProjectPage({ groupId, projectId }) {
     },
     {
       key: 'add-section',
-      label: 'Section',
+      label: g.section.one,
       icon: <IconPlus size={16} />,
       onClick: addSection,
     },
@@ -196,7 +187,7 @@ export function ProjectPage({ groupId, projectId }) {
   const collapseAll = (size) => {
     if (!project.sections.length) return null;
     const allShut = project.sections.every((s) => collapsed.includes(s.name));
-    const label = allShut ? 'Expand all sections' : 'Collapse all sections';
+    const label = `${allShut ? 'Expand' : 'Collapse'} all ${g.section.words}`;
     return (
       <ActionIcon key="collapse-all" variant={size === 'sm' ? 'subtle' : 'default'} color="gray" size={size} aria-label={label} title={label} data-collapse-all onClick={() => setCollapsed(allShut ? [] : project.sections.map((s) => s.name))}>
         {allShut ? <IconArrowsMoveVertical size={size === 'sm' ? 15 : 18} /> : <IconFold size={size === 'sm' ? 15 : 18} />}
@@ -212,10 +203,10 @@ export function ProjectPage({ groupId, projectId }) {
     return g.edit((p) => void (p.sections[si].name = name));
   };
   const typed = partMatcher(query);
-  const kept = only && ((part) => legendKind(part, g) === only);
-  const matches = typed && kept ? (part) => typed(part) && kept(part) : typed || kept;
+  const kept = only.length > 0 && ((part) => only.includes(legendKind(part, g)));
+  const matches = typed && kept ? (part, section) => typed(part, section) && kept(part) : typed || kept;
   const searching = Boolean(matches);
-  const shownParts = (section) => (matches ? section.parts.filter(matches) : collapsed.includes(section.name) ? [] : section.parts);
+  const shownParts = (section) => (matches ? section.parts.filter((part) => matches(part, section.name)) : collapsed.includes(section.name) ? [] : section.parts);
   const $ = (n) => money(n, settings.currency);
   return (
     <Page
@@ -233,7 +224,7 @@ export function ProjectPage({ groupId, projectId }) {
         <TextInput
           key="search"
           placeholder={`Search ${g.term.words}`}
-          aria-label={`Search ${g.term.words} by name, part number or your own fields`}
+          aria-label={`Search ${g.term.words} by name, part number, ${g.section.word} or your own fields`}
           leftSection={<IconSearch size={16} />}
           rightSection={query ? <CloseButton size="sm" aria-label="Clear search" data-clear-search onClick={() => setQuery('')} /> : null}
           value={query}
@@ -271,9 +262,9 @@ export function ProjectPage({ groupId, projectId }) {
         <>
           <Warnings warnings={result.warnings} />
           {columns.length ? null : <Text c="dimmed">Add a shop to start entering prices.</Text>}
-          {searching && !allParts(project).some(matches) ? (
+          {searching && !project.sections.some((s) => s.parts.some((part) => matches(part, s.name))) ? (
             <Text c="dimmed" data-no-match>
-              {typed ? `No parts match "${query.trim()}".` : `No ${g.term.words} are ${LEGEND_ROWS[only]}.`}
+              {typed ? `No ${g.term.words} match "${query.trim()}".` : `No ${g.term.words} are ${only.map((k) => LEGEND_ROWS[k]).join(' or ')}.`}
             </Text>
           ) : null}
           {phone && <ShopTotals g={g} />}
@@ -291,7 +282,7 @@ export function ProjectPage({ groupId, projectId }) {
             moveSection={moveSection}
             rename={async (si) => {
               const v = await askForm({
-                title: 'Rename section',
+                title: `Rename ${g.section.word}`,
                 fields: [
                   {
                     name: 'name',
@@ -338,7 +329,8 @@ export function ProjectPage({ groupId, projectId }) {
                 <Droppable key={si} droppableId={String(si)}>
                   {(drop) => (
                     <Table.Tbody ref={drop.innerRef} {...drop.droppableProps} data-section={si}>
-                      <Table.Tr className="section">
+                      {/* A click anywhere on the row but its name and buttons folds or unfolds it. */}
+                      <Table.Tr className="section" onClick={(e) => !e.target.closest('input, button, a') && toggleSection(section.name)} data-section-row={si}>
                         <Table.Th colSpan={g.order.length + columns.length}>
                           <Group gap="sm" wrap="nowrap" className="section-head">
                             <ActionIcon
@@ -359,19 +351,19 @@ export function ProjectPage({ groupId, projectId }) {
                             </Text>
                             <Group gap={0} wrap="nowrap" className="section-tools">
                               {si > 0 && (
-                                <ActionIcon variant="subtle" color="gray" size="sm" onClick={() => moveSection(si, -1)} aria-label={`Move ${section.name} up`} title="Move section up">
+                                <ActionIcon variant="subtle" color="gray" size="sm" onClick={() => moveSection(si, -1)} aria-label={`Move ${section.name} up`} title={`Move ${g.section.word} up`}>
                                   <IconArrowUp size={14} />
                                 </ActionIcon>
                               )}
                               {si < project.sections.length - 1 && (
-                                <ActionIcon variant="subtle" color="gray" size="sm" onClick={() => moveSection(si, 1)} aria-label={`Move ${section.name} down`} title="Move section down">
+                                <ActionIcon variant="subtle" color="gray" size="sm" onClick={() => moveSection(si, 1)} aria-label={`Move ${section.name} down`} title={`Move ${g.section.word} down`}>
                                   <IconArrowDown size={14} />
                                 </ActionIcon>
                               )}
                             </Group>
                             {section.parts.length ? null : (
                               <Button size="compact-sm" variant="subtle" color="gray" className="section-tools" onClick={() => g.edit((p) => void p.sections.splice(si, 1))}>
-                                Remove section
+                                Remove {g.section.word}
                               </Button>
                             )}
                           </Group>
@@ -402,7 +394,7 @@ export function ProjectPage({ groupId, projectId }) {
                     ))
                   ) : key === 'best' || key === 'spent' ? (
                     <Table.Td className="num pad filled">
-                      <Total g={g} value={key === 'best' ? result.remaining : result.spent} pieces={(piece) => sumPiece(Object.values(key === 'best' ? result.shops : result.ordered), piece)} data-foot={key} />
+                      <Total g={g} heading={key === 'best' ? 'Best Remaining' : 'Spent'} value={key === 'best' ? result.remaining : result.spent} pieces={(piece) => sumPiece(Object.values(key === 'best' ? result.shops : result.ordered), piece)} data-foot={key} />
                     </Table.Td>
                   ) : (
                     <Table.Td />
@@ -495,8 +487,9 @@ export function SectionTotal({ g, total }) {
   );
 }
 
-// Which legend entry a row falls under: bought and arrived, ordered (late too), or the best price to buy.
-const LEGEND = { best: 'Best price', ordered: 'Ordered', received: 'Received' };
+// Which legend entry a row falls under, as the stages a row goes through: still needed (its best
+// price marked in yellow), ordered (late too), then received.
+const LEGEND = { best: 'Needed', ordered: 'Ordered', received: 'Received' };
 const LEGEND_ROWS = { best: 'still to buy', ordered: 'on order', received: 'received' };
 function legendKind(part, g) {
   const d = delivery(part, g.ordered, today());
@@ -504,7 +497,8 @@ function legendKind(part, g) {
   return g.result.best[part.id] ? 'best' : null;
 }
 
-// The legend says what each shade means. Clicking an entry shows only those rows; clicking it again shows them all.
+// The legend says what each shade means. Clicking entries narrows the grid to those rows, one kind
+// or several; clicking a picked entry again drops it, and with none picked every row shows.
 function Legend({ g, only, setOnly }) {
   const old = oldPrices(g).length;
   const kinds = Object.keys(LEGEND).filter((k) => k !== 'received' || allParts(g.project).some((part) => legendKind(part, g) === 'received'));
@@ -514,12 +508,13 @@ function Legend({ g, only, setOnly }) {
         <UnstyledButton
           key={k}
           className="legend-item"
-          aria-pressed={only === k}
-          title={only === k ? `Show every ${g.term.word}` : `Show only ${g.term.words} ${LEGEND_ROWS[k]}`}
-          onClick={() => setOnly(only === k ? null : k)}
+          aria-pressed={only.includes(k)}
+          title={only.includes(k) ? `Stop showing only ${g.term.words} ${LEGEND_ROWS[k]}` : `Show ${g.term.words} ${LEGEND_ROWS[k]}`}
+          onClick={() => setOnly(only.includes(k) ? only.filter((x) => x !== k) : [...only, k])}
           data-legend={k}
+          data-kind={k}
         >
-          <span className={`swatch ${k === 'best' ? 'chosen' : k === 'ordered' ? 'bought' : 'received'}`} />
+          <span className={`swatch ${k === 'best' ? 'chosen' : k === 'ordered' ? 'bought' : 'received'}`}>{only.includes(k) ? <IconCheck size={10} stroke={3} /> : null}</span>
           {LEGEND[k]}
         </UnstyledButton>
       ))}
@@ -695,8 +690,13 @@ export function shopTotal(g, shop) {
     ordered,
     total: piece('total'),
     piece,
-    // Hover text: the split between ordered and still to buy.
-    title: ordered ? `Ordered ${g.$(ordered.total)} in ${plural(ordered.orders, 'order')} · ${g.$(toBuy?.total ?? 0)} to buy` : undefined,
+    // The split between ordered and still to buy, when there are orders.
+    split: ordered
+      ? [
+          [`Ordered (${plural(ordered.orders, 'order')})`, ordered.total],
+          ['Still to buy', toBuy?.total ?? 0],
+        ]
+      : undefined,
   };
 }
 
@@ -704,29 +704,43 @@ export function shopTotal(g, shop) {
 function ColumnTotal({ g, shop }) {
   const t = shopTotal(g, shop);
   if (!t.ordered && !t.toBuy) return null;
-  return <Total g={g} value={t.total} pieces={t.piece} note={t.title} data-foot={t.toBuy ? shop : undefined} data-foot-ordered={t.toBuy ? undefined : shop} />;
+  return <Total g={g} heading={g.shops[shop]?.name ?? shop} value={t.total} pieces={t.piece} split={t.split} data-foot={t.toBuy ? shop : undefined} data-foot-ordered={t.toBuy ? undefined : shop} />;
 }
 
 const sumPiece = (totals, piece) => round(totals.reduce((s, t) => s + t[piece], 0));
 
-// A column's total, in the row pinned to the bottom of the grid. Pointing at it lists what it is made of.
-function Total({ g, value, pieces, note, ...attrs }) {
+// A column's total, in the row pinned to the bottom of the grid. Pointing at it names the column,
+// then lists what the total is made of: ordered and still to buy when there are orders, then parts,
+// tax, duties and shipping, then the total itself.
+function Total({ g, heading, value, pieces, split, ...attrs }) {
   const lines = PIECES.filter(([key]) => pieces(key));
+  const line = (name, amount, props) => (
+    <Group justify="space-between" gap="xl" wrap="nowrap" {...props}>
+      <span>{name}</span>
+      <span className="tabular" data-amount>
+        {g.$(amount)}
+      </span>
+    </Group>
+  );
+  const rule = <Divider color="dark.3" my={4} />;
   const label = (
-    <Stack gap={2} data-breakdown>
-      {note ? <Text size="xs" opacity={0.75}>{note}</Text> : null}
-      {lines.map(([key, name]) => (
-        <Group key={key} justify="space-between" gap="lg" wrap="nowrap" data-piece={key}>
-          <span>{key === 'subtotal' ? g.term.many : name}</span>
-          <span className="tabular" data-amount>
-            {g.$(pieces(key))}
-          </span>
-        </Group>
-      ))}
+    <Stack gap={2} miw={200} data-breakdown>
+      <Text size="sm" fw={600} mb={2}>
+        {heading}
+      </Text>
+      {split ? (
+        <>
+          {split.map(([name, amount]) => line(name, amount, { key: name, 'data-split': name }))}
+          {rule}
+        </>
+      ) : null}
+      {lines.map(([key, name]) => line(key === 'subtotal' ? g.term.many : name, pieces(key), { key, 'data-piece': key }))}
+      {rule}
+      {line('Total', value, { fw: 600, 'data-total': true })}
     </Stack>
   );
   return (
-    <Tooltip label={label} disabled={!lines.length && !note} position="top-end" openDelay={150} withinPortal>
+    <Tooltip label={label} disabled={!lines.length} position="top-end" openDelay={150} withinPortal>
       <span className="tabular foot-total" {...attrs}>
         {g.$(value)}
       </span>

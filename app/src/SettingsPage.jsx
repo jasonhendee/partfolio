@@ -1,16 +1,16 @@
-// App-wide settings: currency, the home tax rate, whether shipping is taxed, and the kinds of row,
+// App-wide settings: currency, the home tax rate, whether shipping is taxed, what rows and sections are called, and the kinds of row,
 // such as Part and Service, with whether each is taxed. A shop can say otherwise for itself.
 import { ActionIcon, Button, Checkbox, Grid, Group, Paper, Radio, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconLock, IconPlus, IconTrash } from '@tabler/icons-react';
 import { PART, STALE_DAYS, allParts, defaultKind, kindOf, kindsOf, slug, staleDays } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
-import { parseTax, pct, plural } from './format.js';
+import { parseTax, pct, plural, sectionTermOf, termOf } from './format.js';
 import { loadAll } from './records.js';
 import { EditCell, Page, Problem, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
 
 // One part of the page: a titled card, with an optional button beside the title. Cards in a row match heights.
-const Card = ({ title, action, children }) => (
-  <Paper withBorder radius="md" shadow="xs" p="md" h="100%">
+const Card = ({ title, action, children, h = '100%' }) => (
+  <Paper withBorder radius="md" shadow="xs" p="md" h={h}>
     <Stack gap="xs">
       <Group justify="space-between" wrap="nowrap">
         <Title order={2} size="h5">
@@ -41,6 +41,13 @@ export function SettingsPage() {
       x.kinds = kindsOf(x).map((k) => ({ ...k }));
       change(x.kinds, x);
     });
+
+  // Saves what rows or sections are called; the built-in word, or nothing, is left out.
+  const saveWord = (key, typed, fallback) => {
+    const word = typed.trim();
+    if ((settings[key] ?? '') === (word === fallback ? '' : word)) return;
+    edit((x) => (word && word !== fallback ? (x[key] = word) : delete x[key]));
+  };
 
   const addKind = async () => {
     const v = await askForm({
@@ -144,42 +151,63 @@ export function SettingsPage() {
           </Card>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 6, xl: 4 }}>
-          <Card title="Old prices">
-            <Checkbox
-              label="Mark old prices"
-              description="A clock marks a price you haven't checked in a while, so you check it before ordering. A shop can set its own number of days."
-              checked={staleDays(settings) > 0}
-              onChange={(e) => {
-                const on = e.currentTarget.checked;
-                edit((x) => (on ? delete x.staleDays : (x.staleDays = 0)));
-              }}
-              data-stale-on
-            />
-            {staleDays(settings) > 0 ? (
-              <TextInput
-                key={staleDays(settings)}
-                label="Old after"
-                aria-label="Days before a price is old"
-                defaultValue={String(staleDays(settings))}
-                w={120}
-                ml={34}
-                inputMode="numeric"
-                rightSection={<Text size="xs" c="dimmed" pr={8}>days</Text>}
-                rightSectionWidth={44}
-                data-stale-days
-                onBlur={(e) => {
-                  const typed = e.currentTarget.value.trim();
-                  if (typed === String(staleDays(settings))) return;
-                  edit((x) => {
-                    const n = Number(typed);
-                    if (!Number.isInteger(n) || n < 1) throw new Error('Enter a whole number of days, such as 90.');
-                    if (n === STALE_DAYS) delete x.staleDays;
-                    else x.staleDays = n;
-                  });
+          <Stack gap="md" h="100%">
+            <Card title="Old prices" h="auto">
+              <Checkbox
+                label="Mark old prices"
+                description="A clock marks a price you haven't checked in a while, so you check it before ordering. A shop can set its own number of days."
+                checked={staleDays(settings) > 0}
+                onChange={(e) => {
+                  const on = e.currentTarget.checked;
+                  edit((x) => (on ? delete x.staleDays : (x.staleDays = 0)));
                 }}
+                data-stale-on
               />
-            ) : null}
-          </Card>
+              {staleDays(settings) > 0 ? (
+                <TextInput
+                  key={staleDays(settings)}
+                  label="Old after"
+                  aria-label="Days before a price is old"
+                  defaultValue={String(staleDays(settings))}
+                  w={120}
+                  ml={34}
+                  inputMode="numeric"
+                  rightSection={<Text size="xs" c="dimmed" pr={8}>days</Text>}
+                  rightSectionWidth={44}
+                  data-stale-days
+                  onBlur={(e) => {
+                    const typed = e.currentTarget.value.trim();
+                    if (typed === String(staleDays(settings))) return;
+                    edit((x) => {
+                      const n = Number(typed);
+                      if (!Number.isInteger(n) || n < 1) throw new Error('Enter a whole number of days, such as 90.');
+                      if (n === STALE_DAYS) delete x.staleDays;
+                      else x.staleDays = n;
+                    });
+                  }}
+                />
+              ) : null}
+            </Card>
+            <Card title="Rows and sections" h="auto">
+              <Group gap="xs" rowGap="sm" data-words>
+                <Group gap="xs" wrap="nowrap" w={phone ? '100%' : undefined}>
+                  <Text fw={600} size="sm" className="nowrap">
+                    Each row is {termOf(null, settings).a.split(' ')[0]}
+                  </Text>
+                  <TextInput key={settings.term ?? ''} aria-label="What each row is" placeholder="Part" defaultValue={settings.term ?? ''} maxLength={30} w={140} onBlur={(e) => saveWord('term', e.currentTarget.value, 'Part')} data-settings-term />
+                </Group>
+                <Group gap="xs" wrap="nowrap" w={phone ? '100%' : undefined}>
+                  <Text fw={600} size="sm" className="nowrap">
+                    grouped by
+                  </Text>
+                  <TextInput key={settings.sectionTerm ?? ''} aria-label="What groups the rows" placeholder="Section" defaultValue={settings.sectionTerm ?? ''} maxLength={30} w={140} onBlur={(e) => saveWord('sectionTerm', e.currentTarget.value, 'Section')} data-settings-section-term />
+                </Group>
+              </Group>
+              <Text size="xs" c="dimmed">
+                What projects call their {termOf(null, settings).words} and the {sectionTermOf(null, settings).words} they sit in. A project can use its own words in its Fields.
+              </Text>
+            </Card>
+          </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, xl: 4 }}>
 

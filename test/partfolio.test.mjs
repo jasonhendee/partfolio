@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { check, columnOrder, defaultKind, delivery, isWebUrl, kindsOf, orderDelivery, orderEstimate, plan, projectOrders, receivedOn, staleDays, webUrl } from '../lib/partfolio.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
+import { dayRange } from '../app/src/format.js';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
 import { startServer } from '../lib/server.mjs';
 
@@ -70,6 +71,7 @@ test('validation reports bad files by field', () => {
   const bad = {
     name: '',
     term: ' ',
+    sectionTerm: 7,
     shops: ['a', 'j', 'zz'],
     shipping: { a: 5, zz: 1, j: 'lots' },
     sections: [{ name: 'S', parts: [
@@ -83,6 +85,7 @@ test('validation reports bad files by field', () => {
       'error name: is required',
       'error shops[2]: "zz" is not in shops.json',
       'error term: must be a word of up to 30 characters, such as Item',
+      'error sectionTerm: must be a word of up to 30 characters, such as Room',
       'error shipping.j: must be a number of 0 or more',
       'error sections[0].parts[0].qty: must be a whole number of 0 or more',
       'error sections[0].parts[0].expected: must be a date like 2026-12-10',
@@ -277,6 +280,7 @@ test('a price may say the day it was last seen, as a date', () => {
   assert.deepEqual(check('project', project('2026-12-11'), { shops }), []);
   assert.deepEqual(check('project', project('last week'), { shops }).map((i) => [i.level, i.field]), [['error', 'sections[0].parts[0].prices.a.seen']]);
   assert.deepEqual([undefined, 0, 30].map((staleDays) => check('settings', { currency: 'USD', homeTaxRate: 0.09, staleDays }).length), [0, 0, 0]);
+  assert.deepEqual(check('settings', { currency: 'USD', homeTaxRate: 0.09, term: 'Item', sectionTerm: '' }).map((i) => `${i.field}: ${i.message}`), ['sectionTerm: must be a word of up to 30 characters, such as Room']);
   assert.deepEqual(check('settings', { currency: 'USD', homeTaxRate: 0.09, staleDays: 1.5 }).map((i) => i.field), ['staleDays']);
   // A shop's own number of days wins, including 0 for never; otherwise the app's, then 90.
   assert.deepEqual([[{}, {}], [{ staleDays: 60 }, {}], [{ staleDays: 60 }, { staleDays: 14 }], [{ staleDays: 60 }, { staleDays: 0 }]].map(([settings, shop]) => staleDays(settings, shop)), [90, 60, 14, 0]);
@@ -360,4 +364,18 @@ test('an ordered part is ordered, late or received, and an order can come in par
   assert.deepEqual(orderDelivery(parts, '2026-12-09'), { state: 'partly', count: 1, of: 2, date: '2026-12-10', late: false });
   assert.deepEqual(orderDelivery({ ...order, expected: undefined }, '2026-12-11', '2026-12-18'), { state: 'ordered', date: '2026-12-18' }, 'a date from its parts');
   assert.deepEqual(orderDelivery({ ...parts, items: [parts.items[0], { ...order.items[1], received: '2026-12-11' }] }, '2026-12-20'), { state: 'received', date: '2026-12-11' }, 'the last day a part came');
+});
+
+test('a span of days shares what its ends share', () => {
+  assert.equal(dayRange('2026-12-12', '2026-12-12'), 'Dec 12, 2026');
+  assert.equal(dayRange('2026-12-12', '2026-12-13'), 'Dec 12 – 13, 2026');
+  assert.equal(dayRange('2026-11-28', '2026-12-03'), 'Nov 28 – Dec 3, 2026');
+  assert.equal(dayRange('2026-12-30', '2027-01-02'), 'Dec 30, 2026 – Jan 2, 2027');
+});
+
+test('an order may say when it was entered', () => {
+  const shops = { a: { name: 'A', tax: 0 } };
+  const order = (created) => ({ o1: { shop: 'a', date: '2026-12-10', created, items: [] } });
+  assert.deepEqual(check('orders', order('2026-12-10T15:04:05.000Z'), { shops }).filter((i) => i.field === 'o1.created'), []);
+  assert.equal(check('orders', order('soon'), { shops }).find((i) => i.field === 'o1.created')?.message, 'must be a time like 2026-12-10T15:04:05Z');
 });

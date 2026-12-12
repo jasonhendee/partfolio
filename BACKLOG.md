@@ -43,3 +43,13 @@ Publish a project as a starting point for others, such as a suspension overhaul 
 - **Slices:** first, import from the repo's shared projects. Later, an export that anyone can use to publish a project, which needs review so nothing personal or abusive lands in the repo.
 
 Journals are not shared. A journal is `journal.md` beside `project.json`: dated notes that an AI agent writes when the owner asks, or when the owner made a decision worth recording. The app doesn't show it today.
+
+## 6. Reconsider GitHub as the database
+
+Keeping the data in a private GitHub repo hurts when the owner works from more than one device. Each browser keeps its own copy and only syncs on Back up, so edits made on two devices clash and have to be merged by hand.
+
+Still to work out:
+
+- What hurts most in practice: clashes, stale copies, the manual Back up, or the token setup on each device.
+- Whether to sync with GitHub more often and merge on its own, or move to a real backend (a hosted database or sync service) and keep GitHub only as a backup or export.
+- What a move costs: the owner's data stays private, the local app and `validate` keep working on files, and the web app's Content-Security-Policy would need the new host.

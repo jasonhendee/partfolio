@@ -1,12 +1,12 @@
 // Orders: recording or editing one order and the parts it covers, and the list of a project's orders
 // with links to track each shipment.
-import { Alert, Anchor, Button, Checkbox, Drawer, FocusTrap, Group, Input, Paper, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Anchor, Button, Checkbox, CloseButton, Collapse, Drawer, FocusTrap, Group, Input, Paper, Select, SimpleGrid, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { modals } from '@mantine/modals';
-import { IconAlertTriangle, IconTruckDelivery } from '@tabler/icons-react';
+import { IconAlertTriangle, IconChevronDown, IconChevronRight, IconSearch, IconTruckDelivery } from '@tabler/icons-react';
 import { useState } from 'react';
 import { allParts, listings, newId, orderDelivery, orderEstimate, orderedParts, round } from '../../lib/partfolio.mjs';
 import { trackingLinks } from '../../lib/tracking.mjs';
-import { day, parseMoney, today } from './format.js';
+import { day, dayRange, parseMoney, partMatcher, today } from './format.js';
 import { DateField } from './Columns.jsx';
 import { askConfirm, notify, usePhone } from './ui.jsx';
 
@@ -76,6 +76,10 @@ function OrderForm({ g, shop, order, close }) {
   const field = (name, label, props) => <TextInput name={name} label={label} value={shown[name]} onChange={(e) => setV({ ...v, [name]: e.currentTarget.value })} {...props} />;
   const date = (name, label, props) => <DateField name={name} label={label} value={shown[name]} onChange={(day) => setV({ ...v, [name]: day })} data-date={name} {...props} />;
 
+  // A part's own Expected By date shows beside it, until it's here or a new date for the whole order replaces it.
+  const ownDates = !(shown.expected && shown.expected !== order?.expected);
+  const ownDate = (p) => (ownDates && p.expected && !(split ? got[p.id] : shown.received) ? p.expected : null);
+
   const save = async (e) => {
     e.preventDefault();
     if (!lines.length) return notify(`Tick at least one ${g.term.word} for this order.`);
@@ -86,6 +90,8 @@ function OrderForm({ g, shop, order, close }) {
       const next = {
         shop,
         date: shown.date,
+        // When the order was entered, so orders placed the same day keep the order they were placed in.
+        created: order ? order.created : new Date().toISOString(),
         expected: shown.expected || undefined,
         received: split ? undefined : shown.received || undefined,
         order: shown.order.trim() || undefined,
@@ -138,7 +144,7 @@ function OrderForm({ g, shop, order, close }) {
       <Stack gap="sm">
         <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="sm">
           {date('date', 'Ordered', { required: true, clearable: false })}
-          {date('expected', 'Expected')}
+          {date('expected', 'Expected', { placeholder: picked.some((id) => ownDate(candidates.find((p) => p.id === id) ?? {})) ? `By ${g.term.word}, below` : undefined })}
           <Stack gap={6}>
             {split ? <TextInput label="Received" value={`${g.term.one} by ${g.term.word}, below`} disabled /> : date('received', 'Received')}
             {picked.length > 1 ? (
@@ -215,6 +221,11 @@ function OrderForm({ g, shop, order, close }) {
                             </Group>
                           }
                         />
+                        {!dated && ownDate(p) ? (
+                          <Text size="xs" c={ownDate(p) < today() ? 'orange.7' : 'var(--ordered-text)'} ta="right" className="nowrap" data-line-expected={p.id}>
+                            Expected {day(ownDate(p))}
+                          </Text>
+                        ) : null}
                         {dated ? (
                           <DateField
                             size="xs"
@@ -339,36 +350,117 @@ function OrderLines({ g, order, names }) {
   );
 }
 
+// The dates an order's parts still on their way are expected, earliest first: each part's own
+// Expected By if it has one, else the order's.
+function dueDates(o, project) {
+  const own = new Map(allParts(project).map((p) => [p.id, p.expected]));
+  return o.items.filter((i) => !(i.received ?? o.received)).map((i) => own.get(i.part) ?? o.expected).filter(Boolean).sort();
+}
+
 // Where an order stands, in words and a color: "Expected Dec 18", "1 late, rest expected Dec 18",
 // "✓ Received Dec 4". Each part still on its way counts by its own Expected By date if it has one,
 // else the order's, the same as its row, so the card is late whenever one of its rows is.
 export function orderStatus(o, project) {
   const d = orderDelivery(o, today());
-  if (d.state === 'received') return { ...d, text: `✓ Received ${day(d.date)}`, color: 'var(--received-text)' };
-  const own = new Map(allParts(project).map((p) => [p.id, p.expected]));
-  const dates = o.items.filter((i) => !(i.received ?? o.received)).map((i) => own.get(i.part) ?? o.expected).filter(Boolean).sort();
+  // `parts` are the clauses of `text`, each kept on one line when the card wraps.
+  const say = (parts, rest) => ({ ...d, ...rest, parts: parts.filter(Boolean), text: parts.filter(Boolean).join(', ') });
+  if (d.state === 'received') return say([`✓ Received ${day(d.date)}`], { color: 'var(--received-text)' });
+  const dates = dueDates(o, project);
   const late = dates.filter((x) => x < today());
-  const due = dates.filter((x) => x >= today()).at(-1);
+  const coming = dates.filter((x) => x >= today());
+  // When the parts still to come are due, as a span when they differ: "Dec 12 – 13, 2026".
+  const due = coming.length ? dayRange(coming[0], coming.at(-1)) : null;
   const got = d.state === 'partly' ? `${d.count} of ${d.of} received` : '';
-  const join = (...parts) => parts.filter(Boolean).join(', ');
   if (late.length) {
-    const text = due ? join(got, `${late.length} late`, `rest expected ${day(due)}`) : got ? join(got, 'rest late') : `Late, expected ${day(late.at(-1))}`;
-    return { ...d, state: 'late', text, color: 'orange.7' };
+    const parts = due ? [got, `${late.length} late`, `rest expected ${due}`] : got ? [got, 'rest late'] : ['Late', `expected ${day(late.at(-1))}`];
+    return say(parts, { state: 'late', color: 'orange.7' });
   }
-  const text = due ? join(got, `${got ? 'rest expected' : 'Expected'} ${day(due)}`) : got;
-  return { ...d, text, color: 'var(--ordered-text)' };
+  return say(due ? [got, `${got ? 'rest expected' : 'Expected'} ${due}`] : [got], { color: 'var(--ordered-text)' });
 }
 
-// Every order in the project: those still on their way first, then those received, newest first in each.
+// Every order in the project. Those still on their way come first, by when their parts start to
+// arrive (undated last), then by when they were placed. Received orders fold away under Received, newest first.
 export function OrdersDrawer({ g, opened, onClose }) {
   const done = (o) => orderDelivery(o, today()).state === 'received';
   // With orders at more than one shop, the list can show just one shop's.
   const [only, setOnly] = useState('');
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  // The search finds orders with a part that matches, the same way the grid's search does.
+  const [query, setQuery] = useState('');
+  const typed = partMatcher(query);
+  const where = new Map(g.project.sections.flatMap((s) => s.parts.map((p) => [p.id, [p, s.name]])));
+  const hit = (o) => !typed || o.items.some((i) => where.has(i.part) && typed(...where.get(i.part)));
   const shopIds = [...new Set(g.orders.map((o) => o.shop))].sort((a, b) => (g.shops[a]?.name ?? a).localeCompare(g.shops[b]?.name ?? b));
   const shop = shopIds.includes(only) ? only : '';
-  const orders = [...g.orders].filter((o) => !shop || o.shop === shop).sort((a, b) => done(a) - done(b) || b.date.localeCompare(a.date));
+  const shown = g.orders.filter((o) => (!shop || o.shop === shop) && hit(o));
+  // The first day the card says the order's parts should come; orders with no date go last. Ties
+  // go by when the order was placed: its date, then when it was entered, then its place in the file.
+  const due = (o) => dueDates(o, g.project)[0] ?? '\uffff';
+  const at = new Map(g.orders.map((o, i) => [o.id, i]));
+  const placed = (a, b) => a.date.localeCompare(b.date) || (a.created && b.created ? a.created.localeCompare(b.created) : 0) || at.get(a.id) - at.get(b.id);
+  const open = shown.filter((o) => !done(o)).sort((a, b) => due(a).localeCompare(due(b)) || placed(a, b));
+  const received = shown.filter(done).sort((a, b) => orderDelivery(b, today()).date.localeCompare(orderDelivery(a, today()).date) || b.date.localeCompare(a.date));
   const names = Object.fromEntries(allParts(g.project).map((p) => [p.id, p.name]));
   const status = (o) => orderStatus(o, g.project);
+  const card = (o) => (
+    <Paper
+      key={o.id}
+      withBorder
+      radius="md"
+      p="sm"
+      className={done(o) ? 'order-card received' : 'order-card'}
+      role="button"
+      tabIndex={0}
+      aria-label={`Open the ${g.shops[o.shop]?.name ?? o.shop} order of ${day(o.date)}`}
+      onClick={() => openOrderForm(g, o.shop, o)}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), openOrderForm(g, o.shop, o))}
+      data-order={o.id}
+    >
+      {/* Each date and the order number stay whole, so lines break between them, never inside one. */}
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <div style={{ minWidth: 0 }}>
+          <Text fw={600} size="sm">
+            {g.shops[o.shop]?.name ?? o.shop}
+          </Text>
+          <Text size="xs" c="dimmed">
+            <span className="nowrap">Ordered {day(o.date)}</span>
+            {o.order ? (
+              <>
+                {' · '}
+                <span className="nowrap">#{o.order}</span>
+              </>
+            ) : null}
+          </Text>
+        </div>
+        {status(o).text ? (
+          <Text size="xs" fw={600} c={status(o).color} ta="right" maw="60%" style={{ flex: 'none' }} data-order-status={status(o).state}>
+            {status(o).parts.map((part, i) => (
+              <span key={part}>
+                {i ? ', ' : ''}
+                <span className="nowrap">{part}</span>
+              </span>
+            ))}
+          </Text>
+        ) : null}
+      </Group>
+      <TrackingLinks text={o.tracking} />
+      <OrderLines g={g} order={o} names={names} />
+      <Group justify="space-between" mt="xs" gap="xs">
+        <Text size="xs" c="dimmed">
+          Shipping {g.$(o.shipping ?? 0)} · Tax {g.$(o.tax ?? 0)}
+          {g.shops[o.shop]?.international || o.fees ? ` · ${feesLabel(g.shops[o.shop])} ${g.$(o.fees ?? 0)}` : ''}
+        </Text>
+        <Text size="sm" fw={600}>
+          {g.$(o.total ?? 0)}
+        </Text>
+      </Group>
+      {o.shared ? (
+        <Text size="xs" c="dimmed" mt={4} data-order-shared>
+          This order also has parts in other projects. This project's share is {g.$(o.spent)}.
+        </Text>
+      ) : null}
+    </Paper>
+  );
   return (
     <Drawer opened={opened} onClose={onClose} position="right" size="md" title={`Orders (${g.orders.length})`}>
       <Stack gap="sm" data-orders>
@@ -383,59 +475,41 @@ export function OrdersDrawer({ g, opened, onClose }) {
             data-orders-shop
           />
         ) : null}
-        {orders.length ? null : (
-          <Text size="sm" c="dimmed">
-            No orders yet. Record one from a shop's ⋯ menu.
+        {g.orders.length ? (
+          <TextInput
+            placeholder={`Search by ${g.term.word} or ${g.section.word}`}
+            aria-label={`Search orders by ${g.term.word} name, part number, ${g.section.word} or your own fields`}
+            leftSection={<IconSearch size={16} />}
+            rightSection={query ? <CloseButton size="sm" aria-label="Clear search" onClick={() => setQuery('')} /> : null}
+            value={query}
+            onChange={(e) => setQuery(e.currentTarget.value)}
+            onKeyDown={(e) => e.key === 'Escape' && query && (e.stopPropagation(), setQuery(''))}
+            data-orders-search
+          />
+        ) : null}
+        {shown.length ? null : (
+          <Text size="sm" c="dimmed" data-orders-none>
+            {g.orders.length ? `No orders have ${g.term.a} matching "${query.trim()}".` : "No orders yet. Record one from a shop's ⋯ menu."}
           </Text>
         )}
-        {orders.map((o) => (
-          <Paper
-            key={o.id}
-            withBorder
-            radius="md"
-            p="sm"
-            className={done(o) ? 'order-card received' : 'order-card'}
-            role="button"
-            tabIndex={0}
-            aria-label={`Open the ${g.shops[o.shop]?.name ?? o.shop} order of ${day(o.date)}`}
-            onClick={() => openOrderForm(g, o.shop, o)}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), openOrderForm(g, o.shop, o))}
-            data-order={o.id}
-          >
-            <Group justify="space-between" wrap="nowrap" align="flex-start">
-              <div>
-                <Text fw={600} size="sm">
-                  {g.shops[o.shop]?.name ?? o.shop}
+        {open.map(card)}
+        {received.length ? (
+          <div data-orders-received>
+            <UnstyledButton onClick={() => setArchiveOpen(!archiveOpen)} aria-expanded={archiveOpen || Boolean(typed)} data-orders-archive>
+              <Group gap={4} wrap="nowrap">
+                {archiveOpen ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+                <Text size="sm" fw={600} c="dimmed">
+                  Received ({received.length})
                 </Text>
-                <Text size="xs" c="dimmed">
-                  Ordered {day(o.date)}
-                  {o.order ? ` · #${o.order}` : ''}
-                </Text>
-              </div>
-              {status(o).text ? (
-                <Text size="xs" fw={600} c={status(o).color} ta="right" data-order-status={status(o).state}>
-                  {status(o).text}
-                </Text>
-              ) : null}
-            </Group>
-            <TrackingLinks text={o.tracking} />
-            <OrderLines g={g} order={o} names={names} />
-            <Group justify="space-between" mt="xs" gap="xs">
-              <Text size="xs" c="dimmed">
-                Shipping {g.$(o.shipping ?? 0)} · Tax {g.$(o.tax ?? 0)}
-                {g.shops[o.shop]?.international || o.fees ? ` · ${feesLabel(g.shops[o.shop])} ${g.$(o.fees ?? 0)}` : ''}
-              </Text>
-              <Text size="sm" fw={600}>
-                {g.$(o.total ?? 0)}
-              </Text>
-            </Group>
-            {o.shared ? (
-              <Text size="xs" c="dimmed" mt={4} data-order-shared>
-                This order also has parts in other projects. This project's share is {g.$(o.spent)}.
-              </Text>
-            ) : null}
-          </Paper>
-        ))}
+              </Group>
+            </UnstyledButton>
+            <Collapse expanded={archiveOpen || Boolean(typed)}>
+              <Stack gap="sm" mt="sm">
+                {received.map(card)}
+              </Stack>
+            </Collapse>
+          </div>
+        ) : null}
       </Stack>
     </Drawer>
   );

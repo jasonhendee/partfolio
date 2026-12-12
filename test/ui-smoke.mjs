@@ -119,12 +119,15 @@ const openPrice = async (key) => {
 // What each shop column shows: what is left to buy there plus what its orders cost, for shops with something left.
 const shopColumns = (plan) => Object.fromEntries(Object.entries(plan.shops).map(([id, t]) => [id, num(t.total + (plan.ordered[id]?.total ?? 0))]));
 
-// What pointing at a total lists, by piece.
-async function breakdown(selector) {
+// What pointing at a total lists, by piece. With `full`, also its heading, its ordered and to-buy split, and its total.
+async function breakdown(selector, full) {
   const at = await js(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
   await until(() => js(`!!document.querySelector('[data-breakdown]')`), `the breakdown of ${selector}`);
-  const lines = await js(`Object.fromEntries([...document.querySelectorAll('[data-breakdown] [data-piece]')].map((l) => [l.dataset.piece, l.querySelector('[data-amount]').textContent]))`);
+  const pick = (attr) => js(`Object.fromEntries([...document.querySelectorAll('[data-breakdown] [${attr}]')].map((l) => [l.getAttribute('${attr}'), l.querySelector('[data-amount]').textContent]))`);
+  const lines = full
+    ? { heading: await textOf('[data-breakdown] > p'), split: await pick('data-split'), pieces: await pick('data-piece'), total: await textOf('[data-breakdown] [data-total] [data-amount]') }
+    : await pick('data-piece');
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
   await until(() => js(`!document.querySelector('[data-breakdown]')`), 'the breakdown closes');
   return lines;
@@ -334,6 +337,15 @@ try {
   await click('[data-collapse-all]');
   await until(() => js(`document.querySelectorAll('tr.part').length === 12`), 'expand all shows every part');
   assert.equal(await rowsIn(0), shown);
+  // On a wide screen too, a click anywhere on a section's row folds it, except on its name, which edits it.
+  await mouseClick('tbody[data-section="0"] tr.section .section-head > .nowrap');
+  await until(async () => (await rowsIn(0)) === 0, "clicking a section's row collapses it");
+  await mouseClick('tbody[data-section="0"] tr.section .section-head > .nowrap');
+  await until(async () => (await rowsIn(0)) === shown, 'and again expands it');
+  await mouseClick('tbody[data-section="0"] tr.section input.section-name');
+  await sleep(200);
+  assert.equal(await rowsIn(0), shown, "clicking the section's name edits it instead");
+  await js(`document.activeElement.blur()`);
 
   const visibleParts = () => js(`[...document.querySelectorAll('tr.part')].map((r) => r.dataset.part)`);
   await type('[data-search]', '3529');
@@ -365,6 +377,11 @@ try {
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await until(() => js(`document.querySelectorAll('tr.part').length === 12`), 'Escape clears the search');
+  await type('[data-search]', 'engine');
+  await until(() => js(`document.querySelectorAll('tr.part').length === 3`), "search finds a section's parts by its name");
+  assert.equal(await js(`[...document.querySelectorAll('tr.part')].every((tr) => tr.closest('tbody').dataset.section === '2')`), true, 'only the Engine parts');
+  await click('[data-clear-search]');
+  await until(() => js(`document.querySelectorAll('tr.part').length === 12`), 'clearing the search shows every row');
   assert.equal(await textOf('tr[data-part=g7w1] .best'), 'no price', 'unpriced row flagged');
   assert.equal(await js(`document.querySelector('tr[data-part=b2k6]').classList.contains('zero')`), true, 'a qty 0 alternative is dimmed');
   assert.equal(await textOf('tr[data-part=b2k6] .best'), '', 'a qty 0 alternative has no best');
@@ -664,18 +681,20 @@ try {
     // A project can call its rows something other than parts.
     await click('[data-action=columns]');
     await until(() => js(`!!document.querySelector('[data-columns-form] [data-term]')`), 'the fields form asks what a row is');
-    await fill({ term: 'Battery' });
+    await fill({ term: 'Battery', sectionTerm: 'Shelf' });
     await click('[data-columns-form] [data-submit]');
-    await until(() => project().term === 'Battery', 'the term is saved');
+    await until(() => project().term === 'Battery' && project().sectionTerm === 'Shelf', 'both terms are saved');
     await idle();
+    assert.equal(await textOf('[data-action=add-section]'), 'Shelf', 'the add button uses the section term');
+    assert.equal(await js(`document.querySelector('[data-collapse-all]').getAttribute('aria-label')`), 'Collapse all shelves', 'and makes its plural');
     assert.equal(await js(`document.querySelector('[data-search]').placeholder`), 'Search batteries', 'the search uses the plural');
     assert.match(await textOf('tbody[data-section="0"] tr.section'), /\d+ batteries/, 'section counts use it');
     assert.equal(await js(`document.querySelector('tbody[data-section="0"] tr.add-row input').placeholder`), '+ Battery', 'and the add row');
     await click('[data-action=columns]');
     await until(() => js(`!!document.querySelector('[data-columns-form] [data-term]')`), 'the fields form again');
-    await fill({ term: 'Part' });
+    await fill({ term: 'Part', sectionTerm: '' });
     await click('[data-columns-form] [data-submit]');
-    await until(() => project().term === undefined, 'Part, the default, is not stored');
+    await until(() => project().term === undefined && project().sectionTerm === undefined, 'the defaults are not stored');
     await idle();
   }
   {
@@ -701,8 +720,9 @@ try {
       'a new field can follow any other',
     );
     await js(`(() => { const el = document.querySelector('[data-column-row="1"] [aria-label="Show after"]'); el.value = 'qty'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    await until(() => js(`document.querySelector('[data-column-preview]').textContent.includes('Qty · Installed · Shop prices')`), 'the preview places the field');
-    assert.equal(await textOf('[data-column-preview]'), 'The grid shows: Name · Part Name Code · Part Number · Qty · Installed · Shop prices · Best Remaining · Spent · Expected By');
+    const preview = () => js(`[...document.querySelectorAll('[data-column-preview] li')].map((li) => li.textContent).join(' · ')`);
+    await until(async () => (await preview()).includes('Qty · Installed · Shop prices'), 'the preview places the field');
+    assert.equal(await preview(), 'Name · Part Name Code · Part Number · Qty · Installed · Shop prices · Best Remaining · Spent · Expected By', 'the preview lists the grid in order');
     await click('[data-columns-form] [data-submit]');
     await until(() => project().columns?.length === 2, 'a new column is saved');
     assert.deepEqual(project().columns[1], { id: 'installed', name: 'Installed', type: 'check', at: 4 });
@@ -846,13 +866,14 @@ try {
   await until(() => js(`document.querySelectorAll('[data-order-form] [data-tracking] a').length === 2`), 'tracking numbers become links as they are typed');
   await submit();
   await until(() => orderList().length === 2, 'order recorded');
+  assert.ok(Math.abs(Date.parse(orderList()[1].created) - Date.now()) < 60000, 'a new order notes when it was entered');
   {
     const items = firstIds.map(lineOf);
     const subtotal = cents(items.reduce((s, l) => s + l.qty * l.price, 0));
     const tax = cents(subtotal * 0.09);
     assert.deepEqual(
-      { ...orderList()[1], id: 'x' },
-      { id: 'x', shop: 'amazon', date: new Date().toLocaleDateString('en-CA'), order: 'A-1', tracking: '1z999aa10123456784 1234567890', items, shipping: 6.5, tax, fees: 0, total: cents(subtotal + 6.5 + tax) },
+      { ...orderList()[1], id: 'x', created: undefined },
+      { id: 'x', created: undefined, shop: 'amazon', date: new Date().toLocaleDateString('en-CA'), order: 'A-1', tracking: '1z999aa10123456784 1234567890', items, shipping: 6.5, tax, fees: 0, total: cents(subtotal + 6.5 + tax) },
       'an order holds only the ticked parts, with tax worked out for them',
     );
   }
@@ -884,11 +905,13 @@ try {
   await click('[data-key="f9d1:v:amazon"]');
   await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'A-2'`), 'the price a part was bought at opens its order');
   assert.equal(await js(`getComputedStyle(document.querySelector('[data-key="f9d1:v:amazon"]')).cursor`), 'pointer', 'and shows the hand');
+  assert.equal(await textOf('[data-order-form] [data-line-expected=f9d1]'), 'Expected Jan 5, 2027', "the order form shows a part's own Expected By date");
   await js(`[...document.querySelectorAll('[data-order-form] button')].find((b) => b.textContent === 'Cancel').click()`);
   await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
   await click('[data-open-order=f9d1]');
   await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'A-2'`), "a row's ordered tag opens its order");
   await pickDate('[data-order-form] [data-date=expected]', '2026-12-22');
+  await until(() => js(`!document.querySelector('[data-order-form] [data-line-expected]')`), "a date for the whole order replaces the parts' own");
   await submit();
   await until(() => orderList()[2].expected === '2026-12-22' && part('f9d1').expected === undefined, "setting the order's date clears its rows' own");
   await idle();
@@ -898,12 +921,17 @@ try {
     assert.equal(await textOf('[data-foot-ordered=amazon]'), `$${amazonSpent.toFixed(2)}`, 'a column with everything ordered says so and shows what it cost');
     const font = (sel) => js(`(() => { const s = getComputedStyle(document.querySelector('${sel}')); return s.fontSize + ' ' + s.fontWeight; })()`);
     assert.equal(await font('[data-foot-ordered=amazon]'), await font('[data-foot=best]'), 'an all-ordered total uses the same font as the other totals');
+    const tip = await breakdown('[data-foot-ordered=amazon]', true);
+    assert.equal(tip.heading, 'Amazon', "a shop's total names the shop");
+    const count = orderList().filter((o) => o.shop === 'amazon').length;
+    assert.deepEqual(tip.split, { [`Ordered (${count} order${count === 1 ? '' : 's'})`]: `$${amazonSpent.toFixed(2)}`, 'Still to buy': '$0.00' }, 'and splits it into ordered and still to buy');
+    assert.equal(tip.total, `$${amazonSpent.toFixed(2)}`, 'then ends with the total');
   }
 
   await click('[data-action=orders]');
   await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'the orders list shows every order');
   {
-    // The legend narrows the grid to one kind of row, and a second click shows them all again.
+    // The legend narrows the grid to one kind of row or several, and unpicking them all shows every row.
     await js(`document.querySelector('.mantine-Drawer-close')?.click()`);
     await until(() => js(`!document.querySelector('[data-orders]')`), 'the orders panel closes');
     const rows = () => js(`[...document.querySelectorAll('tr.part')].map((tr) => tr.dataset.part).sort()`);
@@ -912,10 +940,14 @@ try {
     const ordered = orderList().flatMap((o) => o.items.map((i) => i.part)).filter((id) => all.includes(id)).sort();
     await until(async () => JSON.stringify(await rows()) === JSON.stringify(ordered), 'Ordered shows only ordered rows');
     assert.equal(await js(`document.querySelector('[data-legend=ordered]').getAttribute('aria-pressed')`), 'true', 'and stays pressed');
+    const best = Object.keys(planJson().best).sort();
     await click('[data-legend=best]');
-    await until(async () => JSON.stringify(await rows()) === JSON.stringify(Object.keys(planJson().best).sort()), 'Best price shows only rows still to buy');
+    await until(async () => JSON.stringify(await rows()) === JSON.stringify([...ordered, ...best].sort()), 'picking Needed too shows both kinds');
+    await click('[data-legend=ordered]');
+    await until(async () => JSON.stringify(await rows()) === JSON.stringify(best), 'unpicking Ordered leaves only rows still to buy');
+    assert.equal(await js(`document.querySelector('[data-legend=ordered]').getAttribute('aria-pressed')`), 'false', 'and Ordered is no longer pressed');
     await click('[data-legend=best]');
-    await until(async () => (await rows()).length === all.length, 'clicking it again shows every row');
+    await until(async () => (await rows()).length === all.length, 'with none picked, every row shows');
     await click('[data-action=orders]');
     await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'the orders panel opens again');
   }
@@ -930,6 +962,20 @@ try {
     await until(() => js(`[...document.querySelectorAll('[data-orders] [data-order]')].length === 2`), 'the shop filter shows only that shop');
     await pick('All shops');
     await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'All shops shows them all again');
+  }
+  {
+    // The orders search finds orders by their parts, the same way the grid's search does, section names included.
+    const search = (text) => js(`(() => { const el = document.querySelector('[data-orders-search]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(text)}); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const shownOrders = () => js(`[...document.querySelectorAll('[data-orders] [data-order]')].map((el) => el.dataset.order).sort().join()`);
+    const sectionOf = new Map(project().sections.flatMap((s) => s.parts.map((p) => [p.id, s.name])));
+    const section = sectionOf.get(orderList()[1].items[0].part);
+    const want = orderList().filter((o) => o.items.some((i) => sectionOf.get(i.part) === section)).map((o) => o.id).sort().join();
+    await search(section.split(' ')[0].toLowerCase());
+    await until(async () => (await shownOrders()) === want, `the orders search finds orders with parts in ${section}`);
+    await search('zzz');
+    await until(() => js(`!!document.querySelector('[data-orders-none]') && !document.querySelector('[data-orders] [data-order]')`), 'and says when no order matches');
+    await search('');
+    await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'clearing it shows every order');
   }
   const first = orderList()[1].id;
   {
@@ -986,6 +1032,20 @@ try {
     assert.match(await textOf('[data-key="f9d1:expected"]'), /^✓ [A-Z][a-z]{2} \d+, \d{4}$/, 'and Expected By says when');
     assert.equal(await js(`document.querySelector('[data-order="${second}"] [data-order-status]').dataset.orderStatus`), 'received', 'the card says received');
     assert.equal(await js(`[...document.querySelectorAll('[data-orders] [data-order]')].at(-1).dataset.order`), second, 'and a received order moves below those on their way');
+    assert.equal(await js(`!!document.querySelector('[data-orders-received] [data-order="${second}"]')`), true, 'into the Received section');
+    assert.equal(await js(`document.querySelector('[data-orders-archive]').getAttribute('aria-expanded')`), 'false', 'which starts folded');
+    assert.equal(await js(`document.querySelector('[data-orders-received] [data-order="${second}"]').getBoundingClientRect().height`), 0, 'so its orders are hidden');
+    await click('[data-orders-archive]');
+    await until(() => js(`document.querySelector('[data-orders-archive]').getAttribute('aria-expanded') === 'true'`), 'and unfolds on a click');
+    await until(() => js(`document.querySelector('[data-orders-received] [data-order="${second}"]').getBoundingClientRect().height > 0`), 'showing the received orders');
+    await click('[data-orders-archive]');
+    {
+      const expected = new Map(project().sections.flatMap((s) => s.parts).map((p) => [p.id, p.expected]));
+      const due = (o) => o.items.filter((i) => !(i.received ?? o.received)).map((i) => expected.get(i.part) ?? o.expected).filter(Boolean).sort()[0] ?? '￿';
+      const open = await js(`[...document.querySelectorAll('[data-orders] [data-order]')].filter((el) => !el.closest('[data-orders-received]')).map((el) => el.dataset.order)`);
+      const dues = open.map((id) => due(orderList().find((o) => o.id === id)));
+      assert.deepEqual(dues, [...dues].sort(), 'orders on their way are listed by when their parts start to arrive');
+    }
 
     const items = orderList()[1].items;
     await click(`[data-order="${first}"]`);
@@ -1155,6 +1215,37 @@ try {
     assert.equal(await js(`!!document.querySelector('[data-stale-days]')`), false, 'and hides the days');
     await click('[data-stale-on]');
     await until(() => settingsFile().staleDays === undefined, 'turning it back on returns to the default');
+    // What rows and sections are called, for every project that doesn't say otherwise.
+    await type('[data-settings-term]', 'Item');
+    await js(`document.querySelector('[data-settings-term]').blur()`);
+    await type('[data-settings-section-term]', 'Room');
+    await js(`document.querySelector('[data-settings-section-term]').blur()`);
+    await until(() => settingsFile().term === 'Item' && settingsFile().sectionTerm === 'Room', 'the words are saved in settings');
+    await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
+    await until(() => js(`!!document.querySelector('[data-row-menu=c1p7]')`), 'back to the project');
+    await idle();
+    assert.equal(await js(`document.querySelector('[data-search]').placeholder`), 'Search items', "a project uses the settings' word for rows");
+    assert.equal(await textOf('[data-action=add-section]'), 'Room', 'and for sections');
+    await click('[data-action=columns]');
+    await until(() => js(`document.querySelector('[data-columns-form] [data-term]')?.placeholder === 'Item'`), "the project's Fields show the settings' word");
+    await fill({ term: 'Item', sectionTerm: 'Shelf' });
+    await click('[data-columns-form] [data-submit]');
+    await until(() => project().sectionTerm === 'Shelf', 'a project can use its own word');
+    assert.equal(project().term, undefined, "and a word the same as the settings' is not stored");
+    await idle();
+    assert.equal(await textOf('[data-action=add-section]'), 'Shelf', "the project's own word wins");
+    await click('[data-action=columns]');
+    await until(() => js(`!!document.querySelector('[data-columns-form] [data-section-term]')`), 'the fields form again');
+    await fill({ sectionTerm: '' });
+    await click('[data-columns-form] [data-submit]');
+    await until(() => project().sectionTerm === undefined, 'clearing it follows the settings again');
+    await idle();
+    await js(`location.hash = '#/settings'`);
+    await until(() => js(`!!document.querySelector('[data-settings-term]')`), 'settings again');
+    await js(`(() => { const el = document.querySelector('[data-settings-term]'); el.focus(); el.value = ''; el.blur(); })()`);
+    await type('[data-settings-section-term]', 'Section');
+    await js(`document.querySelector('[data-settings-section-term]').blur()`);
+    await until(() => settingsFile().term === undefined && settingsFile().sectionTerm === undefined, 'clearing a word, or typing the built-in one, leaves it out');
     await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
     await until(() => js(`!!document.querySelector('[data-row-menu=c1p7]')`), 'back to the project');
     await idle();
