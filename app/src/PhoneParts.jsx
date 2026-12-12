@@ -1,8 +1,8 @@
 // The project on a phone: one line per part with its best price, and a sheet that edits a part and
 // its price at every shop. The grid needs a wide screen; this shows the same plan.
 import { Draggable, Droppable } from '@hello-pangea/dnd';
-import { ActionIcon, Anchor, Badge, Button, Checkbox, Drawer, Group, Menu, NativeSelect, ScrollArea, Stack, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
-import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconDotsVertical, IconPencil, IconPlus, IconTrash, IconGripVertical } from '@tabler/icons-react';
+import { Box, ActionIcon, Anchor, Badge, Button, Checkbox, Group, Menu, NativeSelect, ScrollArea, Stack, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconDotsVertical, IconPencil, IconPlus, IconTrash, IconGripVertical, IconTag } from '@tabler/icons-react';
 import { useState } from 'react';
 import { PART, allParts, delivery, expectedBy, isWebUrl, kindOf, webUrl } from '../../lib/partfolio.mjs';
 import { DateField } from './Columns.jsx';
@@ -10,6 +10,7 @@ import { openOrderForm } from './Orders.jsx';
 import { PriceForm } from './PriceForm.jsx';
 import { DELIVERY, KindTag, SectionTotal, ShopMenu, StaleMark, addPart, deliveryTitle, priceCharges, setExpected, shopTotal, useShopDrag } from './ProjectPage.jsx';
 import { day, taxLabel, today } from './format.js';
+import { Dialog } from './Dialog.jsx';
 import { askConfirm, askForm } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
@@ -23,7 +24,7 @@ export function ShopTotals({ g }) {
         {g.columns.map((shop) => (
           <ShopMenu key={shop} g={g} shop={shop}>
             <UnstyledButton className="shop-total" data-shop-total={shop} aria-label={`${g.shops[shop].name} options`}>
-              <Text size="xs" c="dimmed" truncate maw={150}>
+              <Text size="xs" c="dimmed" truncate>
                 {g.shops[shop].name}
               </Text>
               <ShopAmount g={g} shop={shop} />
@@ -66,6 +67,7 @@ export function PhoneParts({ g, shownParts, matching, searching, collapsed, togg
   const { project } = g;
   const add = async (si) => {
     const values = await askForm({
+      icon: IconTag,
       title: `Add ${g.term.a} to ${project.sections[si].name}`,
       submit: 'Add',
       fields: [
@@ -228,33 +230,34 @@ function PartLine({ g, part, index, locked }) {
 export function PartSheet({ g, part, shop }) {
   const back = () => g.setEditing({ part: part.id });
   return (
-    <Drawer
+    // A part and its prices show the same tag as the price popup on a wide screen. A price has a way back to the part on
+    // the right, where a phone's sheet has no close button.
+    <Dialog
+      icon={IconTag}
       opened={Boolean(part)}
       onClose={() => g.setEditing(null)}
-      position="bottom"
-      size="auto"
-      styles={{ content: { maxHeight: '90dvh' } }}
+      styles={{ title: { flex: 1 } }}
       title={
         part && (
-          <Group gap="xs" wrap="nowrap">
-            {shop && (
-              <ActionIcon variant="subtle" color="gray" onClick={back} aria-label="Back to the part" data-back>
-                <IconArrowLeft size={18} />
-              </ActionIcon>
-            )}
-            <div>
+          <>
+            <Box flex={1}>
               <Text fw={650}>{part.name}</Text>
-              <Text size="xs" c="dimmed">
+              <Text size="xs" c="dimmed" fw={400}>
                 {shop ? g.shops[shop].name : [part.partNumber, part.qty === 1 ? null : `Qty ${part.qty}`].filter(Boolean).join(' · ')}
               </Text>
-            </div>
-          </Group>
+            </Box>
+            {shop && (
+              <ActionIcon variant="subtle" color="gray" size="lg" onClick={back} aria-label="Back to the part" data-back>
+                <IconArrowLeft size={20} />
+              </ActionIcon>
+            )}
+          </>
         )
       }
       data-part-sheet
     >
       {part && (shop ? <PriceForm g={{ ...g, setEditing: back }} part={part} shop={shop} /> : <PartDetails key={part.id} g={g} part={part} />)}
-    </Drawer>
+    </Dialog>
   );
 }
 

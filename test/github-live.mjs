@@ -41,28 +41,36 @@ as(B); await connect(repo, token); const b = createCopy();
 await b.pull();
 assert.deepEqual(b.records.list().map((g) => [g.id, g.projects.map((p) => p.id)]), [['truck', ['brakes']]], 'second device sees the project');
 const pb = b.records.read('project', 'truck', 'brakes');
-b.records.write('project', ['truck', 'brakes'], { ...pb.data, name: 'Brakes (B)' }, pb.version);
+b.records.write('project', ['truck', 'brakes'], { ...pb.data, name: 'Brakes (B)', added: '2026-12-01' }, pb.version);
 await b.push();
 console.log('ok: second device edited and backed up');
 
 as(A);
 const pa = a.records.read('project', 'truck', 'brakes');
-a.records.write('project', ['truck', 'brakes'], { ...pa.data, name: 'Brakes (A)' }, pa.version);
+a.records.write('project', ['truck', 'brakes'], { ...pa.data, name: 'Brakes (A)', sections: [{ name: 'Front', parts: [] }] }, pa.version);
 a.records.write('shops', [], { rockauto: { name: 'RockAuto', tax: 'home' } }, a.records.read('shops').version);
-await assert.rejects(a.push(), (e) => e instanceof Clash && e.paths.join() === 'truck/brakes/project.json');
-assert.match(await raw('truck/brakes/project.json'), /Brakes \(B\)/, 'a clash pushes nothing');
-await a.push('github');
-assert.equal(a.records.read('project', 'truck', 'brakes').data.name, 'Brakes (B)', 'keep GitHub drops my edit');
-assert.match(await raw('shops.json'), /RockAuto/, 'the rest still backs up');
-console.log('ok: clash detected; keep GitHub works');
+await a.push();
+{
+  const merged = JSON.parse(await raw('truck/brakes/project.json'));
+  assert.equal(merged.name, 'Brakes (A)', 'where both changed the same field, the newer edit wins');
+  assert.equal(merged.added, '2026-12-01', "the other device's edit to another field survives");
+  assert.deepEqual(merged.sections, [{ name: 'Front', parts: [] }], 'and so does this one');
+}
+assert.match(await raw('shops.json'), /RockAuto/, 'the rest backs up too');
+console.log('ok: a file changed on two devices merges');
 
+// A project deleted on one device while edited on the other can't merge, so the owner picks.
+as(B); await b.pull();
+b.records.remove('project', ['truck', 'brakes'], b.records.read('project', 'truck', 'brakes').version);
+await b.push();
+as(A);
 const p2 = a.records.read('project', 'truck', 'brakes');
 a.records.write('project', ['truck', 'brakes'], { ...p2.data, name: 'Brakes (A2)' }, p2.version);
-as(B); await b.pull(); const pb2 = b.records.read('project', 'truck', 'brakes');
-b.records.write('project', ['truck', 'brakes'], { ...pb2.data, name: 'Brakes (B2)' }, pb2.version); await b.push();
-as(A); await a.push('mine');
-assert.match(await raw('truck/brakes/project.json'), /Brakes \(A2\)/, 'keep mine wins');
-console.log('ok: keep mine works');
+await assert.rejects(a.push(), (e) => e instanceof Clash && e.paths.join() === 'truck/brakes/project.json');
+assert.equal(await raw('truck/brakes/project.json'), null, 'a clash pushes nothing');
+await a.push('mine');
+assert.match(await raw('truck/brakes/project.json'), /Brakes \(A2\)/, 'keep mine brings it back');
+console.log('ok: clash detected; keep mine works');
 
 await fetch(`https://api.github.com/repos/${repo}/contents/truck/brakes/journal.md`, { method: 'PUT', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ message: 'journal', content: btoa('## 2026-12-11: note\n') }) });
 await a.pull();

@@ -134,7 +134,7 @@ export function PriceForm({ g, part, shop }) {
         ) : null}
         <Group gap="xs" grow align="flex-start">
           {field('price', { label: pack ? `Price for a set of ${pack}` : 'Unit price', inputMode: 'decimal', 'data-autofocus': true })}
-          {field('pack', { label: 'Sold as a set of', placeholder: '1', inputMode: 'numeric', maw: 110 })}
+          {field('pack', { label: 'Sold as a set of', placeholder: '1', inputMode: 'numeric' })}
         </Group>
         {pack && part.qty > 0 ? (
           <Text size="xs" c="dimmed" data-pack-note>
@@ -168,7 +168,7 @@ export function PriceForm({ g, part, shop }) {
           : null}
         {field('url', { label: 'Link', type: 'url', placeholder: 'https://' })}
         <Group gap="xs" justify="space-between" align="flex-end" wrap="nowrap">
-          {field('days', { label: 'Arrives in', placeholder: '–', inputMode: 'numeric', w: 110, rightSection: <Text size="xs" c="dimmed">days</Text>, rightSectionWidth: 44, 'data-days': true })}
+          {field('days', { label: 'Arrives in', placeholder: '–', inputMode: 'numeric', rightSection: <Text size="xs" c="dimmed">days</Text>, rightSectionWidth: 44, 'data-days': true })}
           {orderable ? (
             <Button size="xs" variant="light" leftSection={<IconReceipt size={14} />} onClick={record} data-record-order>
               Record order

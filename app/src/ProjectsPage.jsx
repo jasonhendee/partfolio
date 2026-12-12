@@ -1,7 +1,7 @@
 // Every project, under what it is for: a table on a wide screen, one line per project on a phone.
 // A row opens its project; renaming and deleting sit in its menu.
 import { ActionIcon, Button, Group, Menu, Progress, Table, Text, UnstyledButton } from '@mantine/core';
-import { IconDotsVertical, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconDotsVertical, IconPencil, IconPlus, IconTrash, IconFolder, IconFolders } from '@tabler/icons-react';
 import { Fragment } from 'react';
 import { allParts, plan, projectOrders, round, slug } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
@@ -35,6 +35,7 @@ export function ProjectsPage() {
   const newProject = (groupId) =>
     act(async () => {
       const v = await askForm({
+        icon: IconFolder,
         title: 'Add a project',
         submit: 'Create',
         fields: [
@@ -73,11 +74,11 @@ export function ProjectsPage() {
     });
   };
   const rename = async (r) => {
-    const v = await askForm({ title: 'Rename project', fields: [{ name: 'name', label: 'Name', value: r.name, required: true }] });
+    const v = await askForm({ icon: IconFolder, title: 'Rename project', fields: [{ name: 'name', label: 'Name', value: r.name, required: true }] });
     if (v?.name.trim()) act(() => api.edit(`projects/${r.group.id}/${r.id}`, (p) => void (p.name = v.name.trim())));
   };
   const renameGroup = async (group) => {
-    const v = await askForm({ title: 'Rename', fields: [{ name: 'name', label: 'What these projects are for', value: group.name, required: true }] });
+    const v = await askForm({ icon: IconFolders, title: 'Rename', fields: [{ name: 'name', label: 'What these projects are for', value: group.name, required: true }] });
     if (v?.name.trim()) act(() => api.edit(`groups/${group.id}`, (g) => void (g.name = v.name.trim())));
   };
   const p = { $, phone, rename, remove, renameGroup, newProject };

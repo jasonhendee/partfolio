@@ -1,29 +1,52 @@
-// App-wide settings: currency, the home tax rate, whether shipping is taxed, what rows and sections are called, and the kinds of row,
-// such as Part and Service, with whether each is taxed. A shop can say otherwise for itself.
-import { ActionIcon, Button, Checkbox, Grid, Group, Paper, Radio, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
-import { IconLock, IconPlus, IconTrash } from '@tabler/icons-react';
-import { PART, STALE_DAYS, allParts, defaultKind, kindOf, kindsOf, slug, staleDays } from '../../lib/partfolio.mjs';
+// App-wide settings, in a dialog over the page the owner was on: currency, the home tax rate,
+// whether shipping is taxed, what rows and sections are called, the kinds of row (such as Part and
+// Service, with whether each is taxed; a shop can say otherwise for itself), when prices count as
+// old, and when to back up. Each section has a link of its own, such as #/settings/prices.
+import { Dialog } from './Dialog.jsx';
+import { ActionIcon, Button, Checkbox, Group, NativeSelect, Radio, Stack, Switch, Table, Tabs, Text, TextInput, Title } from '@mantine/core';
+import { IconLock, IconPlus, IconSettings, IconTrash, IconTags } from '@tabler/icons-react';
+import { BACKUP_AFTER, PART, STALE_DAYS, allParts, backupAfter, defaultKind, kindOf, kindsOf, slug, staleDays } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { parseTax, pct, plural, sectionTermOf, termOf } from './format.js';
 import { loadAll } from './records.js';
-import { EditCell, Page, Problem, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
+import { EditCell, Problem, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
 
-// One part of the page: a titled card, with an optional button beside the title. Cards in a row match heights.
-const Card = ({ title, action, children, h = '100%' }) => (
-  <Paper withBorder radius="md" shadow="xs" p="md" h={h}>
-    <Stack gap="xs">
-      <Group justify="space-between" wrap="nowrap">
-        <Title order={2} size="h5">
-          {title}
-        </Title>
-        {action}
-      </Group>
-      {children}
-    </Stack>
-  </Paper>
+// How long to wait after the last edit before backing up on its own, in minutes; 0 is off.
+const BACKUP_WAITS = [0, 1, 2, 5, 10, 30, 60];
+const waitLabel = (n) => (n === 0 ? 'Only when I click Back up' : n === 60 ? 'After an hour without edits' : `After ${n === 1 ? 'a minute' : `${n} minutes`} without edits`);
+
+// The dialog's sections, in the order they are listed.
+export const SECTIONS = [
+  ['general', 'General'],
+  ['kinds', 'Kinds of row'],
+  ['prices', 'Prices'],
+  ['backup', 'Back up'],
+];
+
+// One titled part of a section, with an optional button beside the title.
+const Card = ({ title, action, children }) => (
+  <Stack gap="xs">
+    <Group justify="space-between" wrap="nowrap">
+      <Title order={2} size="h5">
+        {title}
+      </Title>
+      {action}
+    </Group>
+    {children}
+  </Stack>
 );
 
-export function SettingsPage() {
+// Settings as a dialog. `tab` is the section shown; `onTab` picks another, and `onClose` closes it.
+export function SettingsDialog({ opened, tab, onTab, onClose }) {
+  const phone = usePhone();
+  return (
+    <Dialog kind="page" icon={IconSettings} opened={opened} onClose={onClose} title="Settings" styles={{ body: { minHeight: phone ? undefined : 520 } }} data-settings-dialog>
+      {opened ? <Settings tab={tab} onTab={onTab} /> : null}
+    </Dialog>
+  );
+}
+
+function Settings({ tab, onTab }) {
   const { data, error, act } = usePage(loadAll);
   const phone = usePhone();
   if (!data) return <Problem error={error} />;
@@ -51,6 +74,7 @@ export function SettingsPage() {
 
   const addKind = async () => {
     const v = await askForm({
+      icon: IconTags,
       title: 'Add a kind',
       submit: 'Add',
       fields: [
@@ -98,16 +122,15 @@ export function SettingsPage() {
     });
   };
 
-  return (
-    <Page title="Settings" plain>
-      <Grid gutter="md" data-settings>
-        <Grid.Col span={{ base: 12, md: 6, xl: 4 }}>
-          <Card title="Money and tax">
+  // Each section is one pane of the dialog.
+  const panes = {
+    general: (
+      <>
+        <Card title="Money and tax">
           <Group gap="md" align="flex-end">
             <TextInput
               label="Currency"
               defaultValue={settings.currency}
-              w={110}
               maxLength={3}
               aria-label="Currency"
               data-currency
@@ -119,7 +142,6 @@ export function SettingsPage() {
             <TextInput
               label="Home sales tax"
               defaultValue={pct(settings.homeTaxRate ?? 0)}
-              w={140}
               inputMode="decimal"
               aria-label="Home tax rate"
               data-home-rate
@@ -148,136 +170,174 @@ export function SettingsPage() {
             }}
             data-tax-shipping
           />
-          </Card>
-        </Grid.Col>
-        <Grid.Col span={{ base: 12, md: 6, xl: 4 }}>
-          <Stack gap="md" h="100%">
-            <Card title="Old prices" h="auto">
-              <Checkbox
-                label="Mark old prices"
-                description="A clock marks a price you haven't checked in a while, so you check it before ordering. A shop can set its own number of days."
-                checked={staleDays(settings) > 0}
-                onChange={(e) => {
-                  const on = e.currentTarget.checked;
-                  edit((x) => (on ? delete x.staleDays : (x.staleDays = 0)));
-                }}
-                data-stale-on
-              />
-              {staleDays(settings) > 0 ? (
-                <TextInput
-                  key={staleDays(settings)}
-                  label="Old after"
-                  aria-label="Days before a price is old"
-                  defaultValue={String(staleDays(settings))}
-                  w={120}
-                  ml={34}
-                  inputMode="numeric"
-                  rightSection={<Text size="xs" c="dimmed" pr={8}>days</Text>}
-                  rightSectionWidth={44}
-                  data-stale-days
-                  onBlur={(e) => {
-                    const typed = e.currentTarget.value.trim();
-                    if (typed === String(staleDays(settings))) return;
-                    edit((x) => {
-                      const n = Number(typed);
-                      if (!Number.isInteger(n) || n < 1) throw new Error('Enter a whole number of days, such as 90.');
-                      if (n === STALE_DAYS) delete x.staleDays;
-                      else x.staleDays = n;
-                    });
-                  }}
-                />
-              ) : null}
-            </Card>
-            <Card title="Rows and sections" h="auto">
-              <Group gap="xs" rowGap="sm" data-words>
-                <Group gap="xs" wrap="nowrap" w={phone ? '100%' : undefined}>
-                  <Text fw={600} size="sm" className="nowrap">
-                    Each row is {termOf(null, settings).a.split(' ')[0]}
-                  </Text>
-                  <TextInput key={settings.term ?? ''} aria-label="What each row is" placeholder="Part" defaultValue={settings.term ?? ''} maxLength={30} w={140} onBlur={(e) => saveWord('term', e.currentTarget.value, 'Part')} data-settings-term />
-                </Group>
-                <Group gap="xs" wrap="nowrap" w={phone ? '100%' : undefined}>
-                  <Text fw={600} size="sm" className="nowrap">
-                    grouped by
-                  </Text>
-                  <TextInput key={settings.sectionTerm ?? ''} aria-label="What groups the rows" placeholder="Section" defaultValue={settings.sectionTerm ?? ''} maxLength={30} w={140} onBlur={(e) => saveWord('sectionTerm', e.currentTarget.value, 'Section')} data-settings-section-term />
-                </Group>
-              </Group>
-              <Text size="xs" c="dimmed">
-                What projects call their {termOf(null, settings).words} and the {sectionTermOf(null, settings).words} they sit in. A project can use its own words in its Fields.
-              </Text>
-            </Card>
-          </Stack>
-        </Grid.Col>
-        <Grid.Col span={{ base: 12, xl: 4 }}>
-
-        <Card
-          title="Kinds of row"
-          action={
-            <Button variant="default" size="xs" leftSection={<IconPlus size={14} />} onClick={addKind} data-add-kind>
-              Kind
-            </Button>
-          }
-        >
-          <Text size="xs" c="dimmed">
-            What a row in a project can be, such as a part or a service. Each kind is taxed or not, and a shop can say otherwise or say which kinds it sells.
-          </Text>
-          <Radio.Group value={chosen} onChange={(id) => edit((x) => (id === PART.id ? delete x.defaultKind : (x.defaultKind = id)))}>
-            <Table className="grid list kinds-table" verticalSpacing={0} horizontalSpacing={0} fz="sm" data-kinds>
-              <Table.Thead>
-                <Table.Tr className="heads">
-                  <Table.Th className="col-name">Name</Table.Th>
-                  <Table.Th>Taxed</Table.Th>
-                  <Table.Th>{phone ? 'Default' : 'New rows start as'}</Table.Th>
-                  <Table.Th className="num">Rows</Table.Th>
-                  <Table.Th className="col-menu" />
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {kinds.map((k) => (
-                  <Table.Tr key={k.id} data-kind={k.id}>
-                    <Table.Td className="col-name">
-                      <EditCell
-                        value={k.name}
-                        aria-label={`${k.name} name`}
-                        onCommit={(typed) =>
-                          editKinds((list) => {
-                            if (!typed.trim()) throw new Error('A kind needs a name.');
-                            list.find((o) => o.id === k.id).name = typed.trim();
-                          })
-                        }
-                      />
-                    </Table.Td>
-                    <Table.Td className="pad">
-                      <Switch checked={k.taxed} aria-label={`${k.name} is taxed`} data-kind-taxed={k.id} onChange={(e) => editKinds((list) => void (list.find((o) => o.id === k.id).taxed = e.currentTarget.checked))} />
-                    </Table.Td>
-                    <Table.Td className="pad">
-                      <Radio value={k.id} aria-label={`New rows start as ${k.name}`} data-kind-default={k.id} />
-                    </Table.Td>
-                    <Table.Td className="num pad">{rows[k.id] ?? 0}</Table.Td>
-                    <Table.Td className="col-menu">
-                      {k.id === PART.id ? (
-                        <ActionIcon variant="subtle" color="gray" disabled aria-label="Part is always a kind" title="Part is always a kind. Rename it if you like.">
-                          <IconLock size={14} />
-                        </ActionIcon>
-                      ) : rows[k.id] ? (
-                        <ActionIcon variant="subtle" color="gray" disabled aria-label={`${k.name} is in use`} title={`${plural(rows[k.id], 'row')} ${rows[k.id] === 1 ? 'is' : 'are'} this kind. Change ${rows[k.id] === 1 ? 'it' : 'them'} to another kind first.`}>
-                          <IconLock size={14} />
-                        </ActionIcon>
-                      ) : (
-                        <ActionIcon variant="subtle" color="gray" aria-label={`Remove ${k.name}`} data-remove-kind={k.id} onClick={() => removeKind(k)}>
-                          <IconTrash size={14} />
-                        </ActionIcon>
-                      )}
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Radio.Group>
         </Card>
-        </Grid.Col>
-      </Grid>
-    </Page>
+        <Card title="Rows and sections">
+          <Group gap="xs" data-words>
+            <Group gap="xs" wrap="nowrap" w={phone ? '100%' : undefined}>
+              <Text fw={600} size="sm" className="nowrap">
+                Each row is {termOf(null, settings).a.split(' ')[0]}
+              </Text>
+              <TextInput key={settings.term ?? ''} aria-label="What each row is" placeholder="Part" defaultValue={settings.term ?? ''} maxLength={30} onBlur={(e) => saveWord('term', e.currentTarget.value, 'Part')} data-settings-term />
+            </Group>
+            <Group gap="xs" wrap="nowrap" w={phone ? '100%' : undefined}>
+              <Text fw={600} size="sm" className="nowrap">
+                grouped by
+              </Text>
+              <TextInput key={settings.sectionTerm ?? ''} aria-label="What groups the rows" placeholder="Section" defaultValue={settings.sectionTerm ?? ''} maxLength={30} onBlur={(e) => saveWord('sectionTerm', e.currentTarget.value, 'Section')} data-settings-section-term />
+            </Group>
+          </Group>
+          <Text size="xs" c="dimmed">
+            What projects call their {termOf(null, settings).words} and the {sectionTermOf(null, settings).words} they sit in. A project can use its own words in its Fields.
+          </Text>
+        </Card>
+      </>
+    ),
+    kinds: (
+      <Card
+        title="Kinds of row"
+        action={
+          <Button variant="default" size="xs" leftSection={<IconPlus size={14} />} onClick={addKind} data-add-kind>
+            Kind
+          </Button>
+        }
+      >
+        <Text size="xs" c="dimmed">
+          What a row in a project can be, such as a part or a service. Each kind is taxed or not, and a shop can say otherwise or say which kinds it sells.
+        </Text>
+        <Radio.Group value={chosen} onChange={(id) => edit((x) => (id === PART.id ? delete x.defaultKind : (x.defaultKind = id)))}>
+          <Table className="grid list kinds-table" verticalSpacing={0} horizontalSpacing={0} fz="sm" data-kinds>
+            <Table.Thead>
+              <Table.Tr className="heads">
+                <Table.Th className="col-name">Name</Table.Th>
+                <Table.Th>Taxed</Table.Th>
+                <Table.Th>{phone ? 'Default' : 'New rows start as'}</Table.Th>
+                <Table.Th className="num">Rows</Table.Th>
+                <Table.Th className="col-menu" />
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {kinds.map((k) => (
+                <Table.Tr key={k.id} data-kind={k.id}>
+                  <Table.Td className="col-name">
+                    <EditCell
+                      value={k.name}
+                      aria-label={`${k.name} name`}
+                      onCommit={(typed) =>
+                        editKinds((list) => {
+                          if (!typed.trim()) throw new Error('A kind needs a name.');
+                          list.find((o) => o.id === k.id).name = typed.trim();
+                        })
+                      }
+                    />
+                  </Table.Td>
+                  <Table.Td className="pad">
+                    <Switch checked={k.taxed} aria-label={`${k.name} is taxed`} data-kind-taxed={k.id} onChange={(e) => editKinds((list) => void (list.find((o) => o.id === k.id).taxed = e.currentTarget.checked))} />
+                  </Table.Td>
+                  <Table.Td className="pad">
+                    <Radio value={k.id} aria-label={`New rows start as ${k.name}`} data-kind-default={k.id} />
+                  </Table.Td>
+                  <Table.Td className="num pad">{rows[k.id] ?? 0}</Table.Td>
+                  <Table.Td className="col-menu">
+                    {k.id === PART.id ? (
+                      <ActionIcon variant="subtle" color="gray" disabled aria-label="Part is always a kind" title="Part is always a kind. Rename it if you like.">
+                        <IconLock size={14} />
+                      </ActionIcon>
+                    ) : rows[k.id] ? (
+                      <ActionIcon variant="subtle" color="gray" disabled aria-label={`${k.name} is in use`} title={`${plural(rows[k.id], 'row')} ${rows[k.id] === 1 ? 'is' : 'are'} this kind. Change ${rows[k.id] === 1 ? 'it' : 'them'} to another kind first.`}>
+                        <IconLock size={14} />
+                      </ActionIcon>
+                    ) : (
+                      <ActionIcon variant="subtle" color="gray" aria-label={`Remove ${k.name}`} data-remove-kind={k.id} onClick={() => removeKind(k)}>
+                        <IconTrash size={14} />
+                      </ActionIcon>
+                    )}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Radio.Group>
+      </Card>
+    ),
+    prices: (
+      <Card title="Old prices">
+        <Checkbox
+          label="Mark old prices"
+          description="A clock marks a price you haven't checked in a while, so you check it before ordering. A shop can set its own number of days."
+          checked={staleDays(settings) > 0}
+          onChange={(e) => {
+            const on = e.currentTarget.checked;
+            edit((x) => (on ? delete x.staleDays : (x.staleDays = 0)));
+          }}
+          data-stale-on
+        />
+        {staleDays(settings) > 0 ? (
+          <TextInput
+            key={staleDays(settings)}
+            label="Old after"
+            aria-label="Days before a price is old"
+            defaultValue={String(staleDays(settings))}
+            ml={34}
+            inputMode="numeric"
+            rightSection={<Text size="xs" c="dimmed" pr={8}>days</Text>}
+            rightSectionWidth={44}
+            data-stale-days
+            onBlur={(e) => {
+              const typed = e.currentTarget.value.trim();
+              if (typed === String(staleDays(settings))) return;
+              edit((x) => {
+                const n = Number(typed);
+                if (!Number.isInteger(n) || n < 1) throw new Error('Enter a whole number of days, such as 90.');
+                if (n === STALE_DAYS) delete x.staleDays;
+                else x.staleDays = n;
+              });
+            }}
+          />
+        ) : null}
+      </Card>
+    ),
+    backup: (
+      <Card title="Back up">
+        <NativeSelect
+          aria-label="When to back up"
+          value={String(backupAfter(settings))}
+          data={[...new Set([...BACKUP_WAITS, backupAfter(settings)])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: waitLabel(n) }))}
+          onChange={(e) => {
+            const n = Number(e.currentTarget.value);
+            edit((x) => (n === BACKUP_AFTER ? delete x.backupAfter : (x.backupAfter = n)));
+          }}
+          data-backup-after
+        />
+        <Text size="xs" c="dimmed">
+          Changes go to GitHub on their own once you stop editing for this long, and when you leave the app, so other devices see them. Each back up is one commit.
+        </Text>
+      </Card>
+    ),
+  };
+
+  return (
+    // A list down the left, as in most apps' settings; on a phone, one row across the top that scrolls sideways.
+    <Tabs
+      value={tab in panes ? tab : 'general'}
+      onChange={onTab}
+      orientation={phone ? 'horizontal' : 'vertical'}
+      variant="pills"
+      keepMounted={false}
+      styles={{ list: phone ? { flexWrap: 'nowrap', overflowX: 'auto' } : undefined, tab: phone ? { flex: 'none' } : undefined, tabLabel: phone ? undefined : { flex: 1, textAlign: 'left' } }}
+      data-settings
+    >
+      <Tabs.List mb={phone ? 'md' : 0}>
+        {SECTIONS.map(([id, label]) => (
+          <Tabs.Tab key={id} value={id} data-settings-tab={id}>
+            {label}
+          </Tabs.Tab>
+        ))}
+      </Tabs.List>
+      {SECTIONS.map(([id]) => (
+        <Tabs.Panel key={id} value={id} pl={phone ? 0 : 'xl'}>
+          <Stack gap="xl">{panes[id]}</Stack>
+        </Tabs.Panel>
+      ))}
+    </Tabs>
   );
 }

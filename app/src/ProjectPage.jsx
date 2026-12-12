@@ -2,7 +2,7 @@
 import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Divider, Group, Indicator, List, Menu, Popover, Stack, Table, Text, TextInput, Textarea, Title, Tooltip, UnstyledButton } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
-import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCheck, IconClock, IconClockCheck, IconFilter } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCheck, IconClock, IconClockCheck, IconFilter, IconBuildingStore, IconLayoutRows, IconTag } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { Fragment, useEffect, useReducer, useRef, useState } from 'react';
 import { PART, allParts, columnOrder, defaultKind, importCharges, delivery, expectedBy, kindOf, kindsOf, newId, offers, orderedParts, plan, projectOrders, round, staleDays } from '../../lib/partfolio.mjs';
@@ -14,6 +14,7 @@ import { PriceForm } from './PriceForm.jsx';
 import { ProjectSwitcher } from './ProjectSwitcher.jsx';
 import { ago, day, isStale, money, parseMoney, partMatcher, plural, sectionTermOf, taxLabel, termOf, today, when } from './format.js';
 import { byShopName, createShop, shopFields } from './records.js';
+import { FORM_WIDTH, PopupTitle, openDialog } from './Dialog.jsx';
 import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, notify, usePage, usePhone } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
@@ -87,6 +88,7 @@ export function ProjectPage({ groupId, projectId }) {
   const addShop = async () => {
     const others = Object.entries(shops).filter(([id, v]) => !v.archived && !project.shops.includes(id)).sort(byShopName);
     const values = await askForm({
+      icon: IconBuildingStore,
       title: 'Add a shop',
       submit: 'Add',
       fields: [
@@ -115,6 +117,7 @@ export function ProjectPage({ groupId, projectId }) {
   const addSection = () =>
     act(async () => {
       const v = await askForm({
+        icon: IconLayoutRows,
         title: `Add ${g.section.a}`,
         submit: 'Add',
         fields: [
@@ -291,6 +294,7 @@ export function ProjectPage({ groupId, projectId }) {
             moveSection={moveSection}
             rename={async (si) => {
               const v = await askForm({
+                icon: IconLayoutRows,
                 title: `Rename ${g.section.word}`,
                 fields: [
                   {
@@ -575,7 +579,7 @@ function Legend({ g, kinds, only, setOnly }) {
             <Menu.Item leftSection={<IconClockCheck size={14} />} onClick={() => markSeen(g)} data-all-current>
               All prices are still current
             </Menu.Item>
-            <Menu.Item component="a" href="#/settings">
+            <Menu.Item component="a" href="#/settings/prices">
               Change in Settings
             </Menu.Item>
           </Menu.Dropdown>
@@ -672,7 +676,7 @@ export function ShopMenu({ g, shop, children }) {
   const v = shops[shop];
   const setShipping = () => {
     const modalId = `shipping-${shop}`;
-    modals.open({ modalId, title: `Estimated shipping from ${v.name}`, children: <ShippingForm g={g} shop={shop} close={() => modals.close(modalId)} /> });
+    openDialog('form', { modalId, icon: IconTruckDelivery, title: `Estimated shipping from ${v.name}`, children: <ShippingForm g={g} shop={shop} close={() => modals.close(modalId)} /> });
   };
   const orderable = orderableParts(g, shop).length > 0;
   const removeShop = async () => {
@@ -758,8 +762,8 @@ const sumPiece = (totals, piece) => round(totals.reduce((s, t) => s + t[piece], 
 // tax, duties and shipping, then the total itself.
 function Total({ g, heading, value, pieces, split, ...attrs }) {
   const lines = PIECES.filter(([key]) => pieces(key));
-  const line = (name, amount, props) => (
-    <Group justify="space-between" gap="xl" wrap="nowrap" {...props}>
+  const line = (name, amount, { key, ...props } = {}) => (
+    <Group key={key} justify="space-between" gap="xl" wrap="nowrap" {...props}>
       <span>{name}</span>
       <span className="tabular" data-amount>
         {g.$(amount)}
@@ -768,7 +772,7 @@ function Total({ g, heading, value, pieces, split, ...attrs }) {
   );
   const rule = <Divider color="dark.3" my={4} />;
   const label = (
-    <Stack gap={2} miw={200} data-breakdown>
+    <Stack gap={2} data-breakdown>
       <Text size="sm" fw={600} mb={2}>
         {heading}
       </Text>
@@ -975,7 +979,7 @@ function NotesButton({ g, part }) {
     write(text.trim());
   };
   return (
-    <Popover opened={open} onChange={setOpen} position="bottom-start" shadow="md" trapFocus returnFocus withinPortal>
+    <Popover opened={open} onChange={setOpen} width={FORM_WIDTH} position="bottom-start" shadow="md" trapFocus returnFocus withinPortal>
       <Popover.Target>
         <ActionIcon
           variant="subtle"
@@ -995,10 +999,18 @@ function NotesButton({ g, part }) {
         </ActionIcon>
       </Popover.Target>
       <Popover.Dropdown>
+        <PopupTitle icon={IconNotes}>
+          <div>
+            <Text fw={700}>Notes</Text>
+            <Text size="xs" c="dimmed" fw={400}>
+              {part.name}
+            </Text>
+          </div>
+        </PopupTitle>
         <form onSubmit={save} aria-label={`Notes on ${part.name}`}>
-          <Stack gap="xs" w={300}>
+          <Stack gap="xs">
             <Textarea
-              label={`Notes on ${part.name}`}
+              aria-label={`Notes on ${part.name}`}
               value={text}
               onChange={(e) => setText(e.currentTarget.value)}
               // Opening selects the notes, ready to copy or type over; focusing it again later doesn't.
@@ -1040,14 +1052,14 @@ export const StaleMark = ({ g, shop, seen, locked }) =>
   ) : null;
 
 const PriceTitle = ({ part, shop }) => (
-  <div>
-    <Text fw={600} size="sm">
-      {part.name}
-    </Text>
-    <Text size="xs" c="dimmed">
-      {shop.name}
-    </Text>
-  </div>
+  <PopupTitle icon={IconTag}>
+    <div>
+      <Text fw={700}>{part.name}</Text>
+      <Text size="xs" c="dimmed" fw={400}>
+        {shop.name}
+      </Text>
+    </div>
+  </PopupTitle>
 );
 
 function PriceCell({ g, part, shop }) {
@@ -1069,7 +1081,7 @@ function PriceCell({ g, part, shop }) {
   }, [open]);
   return (
     <Table.Td className={cls}>
-      <Popover opened={open && !g.phone} onChange={(o) => o || g.setEditing(null)} position="bottom-start" shadow="md" trapFocus returnFocus withinPortal>
+      <Popover opened={open && !g.phone} onChange={(o) => o || g.setEditing(null)} width={FORM_WIDTH} position="bottom-start" shadow="md" trapFocus returnFocus withinPortal>
         <Popover.Target>
           <UnstyledButton
             ref={cell}

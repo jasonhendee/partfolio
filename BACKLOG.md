@@ -44,12 +44,15 @@ Publish a project as a starting point for others, such as a suspension overhaul 
 
 Journals are not shared. A journal is `journal.md` beside `project.json`: dated notes that an AI agent writes when the owner asks, or when the owner made a decision worth recording. The app doesn't show it today.
 
-## 6. Reconsider GitHub as the database
+## 6. Merge clashes in the local app
 
-Keeping the data in a private GitHub repo hurts when the owner works from more than one device. Each browser keeps its own copy and only syncs on Back up, so edits made on two devices clash and have to be merged by hand.
+The web app merges a file changed in two places field by field (`lib/merge.mjs`). The local app still takes in GitHub's changes with `git pull --rebase`, so a clash there needs an agent to merge. It could use the same merge.
+
+## 7. Chrome on iPad keeps a stale layout after rotating
+
+On an iPad Mini (about 744 wide in portrait, 1133 in landscape), Chrome keeps the width the page loaded at: loaded in portrait, landscape shows the phone layout in the left two thirds of the screen; loaded in landscape, portrait stays on the desktop layout. Reloading doesn't always help. Safari switches layouts correctly, and Chrome's zoom and desktop-site settings make no difference, so the app's breakpoint (767) is behaving.
 
 Still to work out:
 
-- What hurts most in practice: clashes, stale copies, the manual Back up, or the token setup on each device.
-- Whether to sync with GitHub more often and merge on its own, or move to a real backend (a hosted database or sync service) and keep GitHub only as a backup or export.
-- What a move costs: the owner's data stays private, the local app and `validate` keep working on files, and the web app's Content-Security-Policy would need the new host.
+- Whether rewriting the viewport meta tag on rotation (`orientationchange` or `resize`) makes Chrome lay the page out again. Test it on the iPad through `npm run tunnel` before shipping.
+- If not, whether to read the width from `visualViewport` or `screen` instead of the CSS media query for the phone layout.

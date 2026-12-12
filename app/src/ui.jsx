@@ -2,6 +2,7 @@
 import { Button, Group, Input, NativeSelect, Paper, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
+import { openConfirm, openDialog } from './Dialog.jsx';
 import { notifications } from '@mantine/notifications';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
@@ -96,17 +97,17 @@ export function notify(message, kind = 'error') {
 
 let formSeq = 0;
 
-// A modal form. fields: [{ name, label, type, value, options: [[value, label]], money, required, showIf(values) }].
+// A modal form, with `icon` beside its title. fields: [{ name, label, type, value, options: [[value, label]], money, required, showIf(values) }].
 // derive(name, values) can return changed values as the owner types. Resolves with the values, or
 // null when cancelled.
-export function askForm({ title, fields, submit = 'Save', derive }) {
+export function askForm({ icon, title, fields, submit = 'Save', derive }) {
   return new Promise((resolve) => {
     const modalId = `form-${++formSeq}`;
     const done = (values) => {
       resolve(values);
       modals.close(modalId);
     };
-    modals.open({ modalId, title, onClose: () => resolve(null), children: <FormBody fields={fields} submit={submit} derive={derive} done={done} /> });
+    openDialog('form', { modalId, icon, title, onClose: () => resolve(null), children: <FormBody fields={fields} submit={submit} derive={derive} done={done} /> });
   });
 }
 
@@ -127,9 +128,9 @@ function FormBody({ fields, submit, derive, done }) {
         {fields
           .filter((f) => !f.showIf || f.showIf(values))
           .map((f, i) => {
-            const props = { key: f.name, name: f.name, label: f.label, value: values[f.name], onChange: change(f.name), 'data-autofocus': i === 0 || undefined };
-            if (f.type === 'select') return <NativeSelect {...props} data={f.options.map(([value, label]) => ({ value, label }))} />;
-            return <TextInput {...props} type={f.type ?? 'text'} required={f.required} placeholder={f.placeholder} inputMode={f.money ? 'decimal' : undefined} />;
+            const props = { name: f.name, label: f.label, value: values[f.name], onChange: change(f.name), 'data-autofocus': i === 0 || undefined };
+            if (f.type === 'select') return <NativeSelect key={f.name} {...props} data={f.options.map(([value, label]) => ({ value, label }))} />;
+            return <TextInput key={f.name} {...props} type={f.type ?? 'text'} required={f.required} placeholder={f.placeholder} inputMode={f.money ? 'decimal' : undefined} />;
           })}
         <Group justify="flex-end" gap="xs" mt="xs">
           <Button variant="default" onClick={() => done(null)}>
@@ -146,7 +147,7 @@ function FormBody({ fields, submit, derive, done }) {
 
 export const askConfirm = (title, message, confirm) =>
   new Promise((resolve) =>
-    modals.openConfirmModal({
+    openConfirm({
       title,
       children: <Text size="sm">{message}</Text>,
       labels: { confirm, cancel: 'Cancel' },

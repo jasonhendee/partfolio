@@ -45,3 +45,7 @@ When an order arrives, open it and pick the day under **Received**. If its parts
 Every change saves the moment you make it: to your browser on the web, or to the `data` folder on your computer. Press **Cmd+Z** (Ctrl+Z on Windows) to undo, and **Cmd+Shift+Z** to redo.
 
 On your computer, if your `data` folder is a git repo with a GitHub remote, a **Back up** button appears whenever something is not on GitHub yet. Click it to commit and push. If GitHub has changes made elsewhere, Back up takes them in first. If they clash with yours, it tells you and keeps your changes.
+
+Partfolio also backs up on its own once you stop editing for 2 minutes, and when you leave the app, so a burst of edits becomes one commit and your other devices see it. Until then the button says **Back up now** in gray; it turns orange only if a back up fails. Change the wait, or turn it off, under **Back up** in **Settings**. On the web, Partfolio also checks GitHub every minute while it is in front, for edits from another device.
+
+When the same file changed on two devices, Partfolio merges them field by field: a part added on each device keeps both, and an edit to a price on one and a quantity on the other keeps both. Where both changed the same thing, the newer edit wins. Only a change it can't merge, such as a project deleted on one device and edited on the other, asks you which to keep.

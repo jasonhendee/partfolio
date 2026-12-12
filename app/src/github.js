@@ -1,6 +1,7 @@
 // The web app's copy of your data: the files in your private GitHub repo, kept in this browser
 // together with the changes that are not backed up yet. Back up puts those changes on GitHub as
 // one commit. The key and the copy never leave this browser except to go to api.github.com.
+import { mergeText } from '../../lib/merge.mjs';
 import { createRecords } from '../../lib/records.mjs';
 
 const AUTH = 'partfolio:auth';
@@ -103,8 +104,9 @@ export function createCopy(auth = connection()) {
   }
 
   // Brings in what changed on GitHub, such as edits from another device or an agent. A file changed
-  // both there and here keeps this browser's version and is listed in copy.clash. True when
-  // anything came in.
+  // both there and here is merged field by field, the newer edit winning where both changed the same
+  // field; one that can't be merged keeps this browser's version and is listed in copy.clash. True
+  // when anything came in.
   async function pull() {
     const head = await remoteHead();
     if (head === copy.head) return false;
@@ -115,6 +117,9 @@ export function createCopy(auth = connection()) {
     const clash = new Set(copy.clash);
     for (const [p, sha] of Object.entries(shas)) {
       if (copy.shas[p] === sha) continue;
+      // What this browser last had from GitHub, and when it changed the file itself, for merging.
+      const old = copy.base[p];
+      const editedHere = copy.modified[p] ?? '';
       const text = p.endsWith('.json') ? await github(auth, 'GET', `/git/blobs/${sha}`, null, true) : undefined;
       if (text !== undefined) copy.base[p] = text;
       copy.modified[p] = commit.committer.date;
@@ -123,8 +128,10 @@ export function createCopy(auth = connection()) {
         if (last) copy.modified[p] = last.commit.committer.date;
       }
       if (p in copy.local) {
-        if (copy.local[p] === text) delete copy.local[p];
-        else clash.add(p);
+        const merged = text === undefined ? null : mergeText(p, old, copy.local[p], text, editedHere > commit.committer.date ? 'mine' : 'theirs');
+        if (merged == null) clash.add(p);
+        else if (merged === text) delete copy.local[p];
+        else copy.local[p] = merged;
       }
     }
     for (const p of Object.keys(copy.shas)) {

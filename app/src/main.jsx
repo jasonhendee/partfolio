@@ -2,23 +2,25 @@ import '@mantine/core/styles.layer.css';
 import '@mantine/notifications/styles.layer.css';
 import '@mantine/dates/styles.layer.css';
 import './styles.css';
-import { ActionIcon, Anchor, AppShell, Button, Center, Container, Group, List, Loader, MantineProvider, Menu, Modal, Stack, Text, createTheme } from '@mantine/core';
+import { ActionIcon, Anchor, AppShell, Button, Center, Container, Group, List, Loader, MantineProvider, Menu, Stack, Text, createTheme } from '@mantine/core';
 import { DatesProvider } from '@mantine/dates';
 import { useHash, useWindowEvent } from '@mantine/hooks';
 import { ModalsProvider, useModals } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
-import { IconCloudCheck, IconCloudUpload, IconDotsVertical, IconLock, IconLogout, IconRobot, IconSettings } from '@tabler/icons-react';
-import { StrictMode, useCallback, useEffect, useState } from 'react';
+import { IconCloudCheck, IconCloudUpload, IconDotsVertical, IconLock, IconLogout, IconRobot, IconSettings, IconGitMerge } from '@tabler/icons-react';
+import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { backupAfter } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { ConnectPage } from './Connect.jsx';
 import { connection, disconnect } from './github.js';
-import { AgentsPage } from './AgentsPage.jsx';
-import { PrivacyPage } from './PrivacyPage.jsx';
+import { AGENTS_TITLE, AgentsPage } from './AgentsPage.jsx';
+import { PRIVACY_TITLE, PrivacyPage } from './PrivacyPage.jsx';
 import { ProjectPage } from './ProjectPage.jsx';
 import { ProjectsPage } from './ProjectsPage.jsx';
-import { SettingsPage } from './SettingsPage.jsx';
+import { SettingsDialog } from './SettingsPage.jsx';
 import { ShopsPage } from './ShopsPage.jsx';
+import { Dialog } from './Dialog.jsx';
 import { Refresh, notify } from './ui.jsx';
 
 const theme = createTheme({
@@ -79,6 +81,18 @@ function keepSelection(e) {
   justFocused = null;
 }
 
+// Routes that open as a dialog over the page instead of replacing it.
+const DIALOGS = ['settings', 'agents', 'privacy'];
+
+// A dialog of text to read, such as the privacy notes.
+function ReadingDialog({ opened, icon, title, onClose, children }) {
+  return (
+    <Dialog kind="page" icon={icon} opened={opened} onClose={onClose} title={title}>
+      {opened ? children : null}
+    </Dialog>
+  );
+}
+
 function App() {
   useWindowEvent('mouseover', showFullText);
   useWindowEvent('focusin', selectOnFocus);
@@ -87,10 +101,21 @@ function App() {
   const [rev, setRev] = useState(0);
   const { modals: open } = useModals();
   // Files may change on disk while the window is in the background, such as an agent's edit.
-  useWindowEvent('focus', async () => {
+  const pullIn = async () => {
     if (open.length) return;
     if (await api.refresh()) setRev((r) => r + 1);
-  });
+  };
+  useWindowEvent('focus', pullIn);
+  // The web app also looks at GitHub every minute while it is in front, for edits from another device,
+  // but never while the owner is typing or has a box open, so nothing changes under them.
+  useEffect(() => {
+    if (!api.HOSTED) return;
+    const timer = setInterval(() => {
+      const busy = document.activeElement?.closest?.('input, textarea, select, [contenteditable], [role=dialog], .mantine-Popover-dropdown, .mantine-Menu-dropdown');
+      if (document.visibilityState === 'visible' && !busy && !document.querySelector('.mantine-Popover-dropdown, .mantine-Menu-dropdown')) pullIn();
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [open.length]);
   // Cmd+Z undoes the last saved change and Cmd+Shift+Z redoes it, the same as a spreadsheet. Text
   // the owner is still typing, and open forms, keep the browser's own undo.
   useWindowEvent('keydown', async (e) => {
@@ -107,18 +132,29 @@ function App() {
     setRev((r) => r + 1);
   });
 
-  const [route, groupId, projectId] = hash.replace(/^#\/?/, '').split('/');
+  // Settings, the agent tips and privacy open as dialogs over the page the owner was on, which stays
+  // where it was underneath. `dialog` is which one, and `tab` the Settings section.
+  const [current, dialog, tab] = (() => {
+    const [r, ...rest] = hash.replace(/^#\/?/, '').split('/');
+    return DIALOGS.includes(r) ? [null, r, rest[0] || 'general'] : [hash, null, null];
+  })();
+  const setting = dialog === 'settings' ? tab : null;
+  const behind = useRef('#/');
+  if (current != null) behind.current = current || '#/';
+  const under = current ?? behind.current;
+  const [route, groupId, projectId] = under.replace(/^#\/?/, '').split('/');
+  const close = () => location.replace(under);
+  // Closing Settings reloads the page underneath, so what changed shows at once.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && setting == null) setRev((r) => r + 1);
+    wasOpen.current = setting != null;
+  }, [setting]);
   const page =
     route === 'p' ? (
-      <ProjectPage key={hash} groupId={groupId} projectId={projectId} />
+      <ProjectPage key={under} groupId={groupId} projectId={projectId} />
     ) : route === 'shops' ? (
       <ShopsPage key="shops" />
-    ) : route === 'settings' ? (
-      <SettingsPage key="settings" />
-    ) : route === 'agents' ? (
-      <AgentsPage key="agents" />
-    ) : route === 'privacy' ? (
-      <PrivacyPage key="privacy" />
     ) : (
       <ProjectsPage key="projects" />
     );
@@ -142,7 +178,7 @@ function App() {
           <Group ml="auto" gap="md" wrap="nowrap">
             <RestartNotice />
             <Backup />
-            <ActionIcon component="a" href="#/settings" variant={route === 'settings' ? 'light' : 'subtle'} color={route === 'settings' ? 'blue' : 'gray'} aria-label="Settings" title="Settings" aria-current={route === 'settings' ? 'page' : undefined} data-settings-link>
+            <ActionIcon component="a" href="#/settings" variant={setting ? 'light' : 'subtle'} color={setting ? 'blue' : 'gray'} aria-label="Settings" title="Settings" data-settings-link>
               <IconSettings size={18} />
             </ActionIcon>
             <AccountMenu />
@@ -150,7 +186,16 @@ function App() {
         </Group>
       </AppShell.Header>
       <AppShell.Main className="main">
-        <Refresh.Provider value={rev}>{page}</Refresh.Provider>
+        <Refresh.Provider value={rev}>
+          {page}
+          <SettingsDialog opened={setting != null} tab={setting} onTab={(t) => location.replace(`#/settings/${t}`)} onClose={close} />
+          <ReadingDialog opened={dialog === 'agents'} icon={IconRobot} title={AGENTS_TITLE} onClose={close}>
+            <AgentsPage />
+          </ReadingDialog>
+          <ReadingDialog opened={dialog === 'privacy'} icon={IconLock} title={PRIVACY_TITLE} onClose={close}>
+            <PrivacyPage />
+          </ReadingDialog>
+        </Refresh.Provider>
       </AppShell.Main>
     </AppShell>
   );
@@ -189,14 +234,19 @@ function urgency(since) {
 }
 
 // Every change is saved at once: to the data folder in the local app, to this browser in the web
-// app. This shows what is not on GitHub yet, backs it up in one click, and asks harder the longer
-// changes wait.
+// app. This shows what is not on GitHub yet and backs it up in one click. Unless Settings turns it
+// off, it also backs up on its own once the owner stops editing for a while, or leaves the app.
+// While a back up keeps failing, it asks harder the longer changes wait.
 function Backup() {
   const [state, setState] = useState(null);
+  const [after, setAfter] = useState(0);
   const [busy, setBusy] = useState(false);
   const [clash, setClash] = useState(null);
   const [, tick] = useState(0);
-  const check = useCallback(async () => setState(await api.backupStatus()), []);
+  const check = useCallback(async () => {
+    setState(await api.backupStatus());
+    setAfter(backupAfter(await api.load('settings').catch(() => null)));
+  }, []);
   useEffect(() => {
     check();
     const timer = setInterval(() => tick((n) => n + 1), 60_000);
@@ -204,23 +254,42 @@ function Backup() {
   }, [check]);
   useWindowEvent('partfolio:saved', check);
   useWindowEvent('focus', check);
-  if (!state?.repo) return null;
-  const pending = state.changed + state.ahead;
-  const run = async (keep) => {
+  const pending = state?.repo ? state.changed + state.ahead : 0;
+  // `quiet` is a back up the app started itself: it says nothing when it works, and when it can't,
+  // the button stays for the owner to click.
+  const run = async (keep, quiet) => {
     setClash(null);
     setBusy(true);
     try {
       setState(await api.backup(keep));
-      notify(state.remote ? 'Backed up to GitHub.' : 'Saved a snapshot. This data folder has no GitHub remote to push to.', 'info');
+      if (!quiet) notify(state.remote ? 'Backed up to GitHub.' : 'Saved a snapshot. This data folder has no GitHub remote to push to.', 'info');
     } catch (e) {
-      if (e.clash) setClash(e.clash);
-      else notify(e.message);
-      await check();
+      if (quiet) setState({ ...(await api.backupStatus()), failed: true });
+      else {
+        if (e.clash) setClash(e.clash);
+        else notify(e.message);
+        await check();
+      }
     }
     setBusy(false);
   };
+  const auto = after > 0 && pending > 0 && !busy && !clash && !state?.failed;
+  // Each save starts the wait again, so a burst of edits becomes one commit.
+  useEffect(() => {
+    if (!auto) return;
+    const timer = setTimeout(() => run(undefined, true), after * 60_000);
+    return () => clearTimeout(timer);
+  }, [auto, after, state]);
+  // Leaving the app, such as switching tabs or closing the laptop, backs up what is waiting.
+  useEffect(() => {
+    if (!auto) return;
+    const leave = () => document.visibilityState === 'hidden' && run(undefined, true);
+    document.addEventListener('visibilitychange', leave);
+    return () => document.removeEventListener('visibilitychange', leave);
+  }, [auto]);
+  if (!state?.repo) return null;
   const choice = (
-    <Modal opened={Boolean(clash)} onClose={() => setClash(null)} title="Changed in two places" data-clash>
+    <Dialog icon={IconGitMerge} color="orange" opened={Boolean(clash)} onClose={() => setClash(null)} title="Changed in two places" data-clash>
       <Stack>
         <Text size="sm">These files changed on GitHub, maybe on another device, and here too since the last back up:</Text>
         <List size="sm">
@@ -238,7 +307,7 @@ function Backup() {
           </Button>
         </Group>
       </Stack>
-    </Modal>
+    </Dialog>
   );
   if (!pending)
     return (
@@ -249,8 +318,11 @@ function Backup() {
         </Text>
       </Group>
     );
-  const look = urgency(state.since);
+  // Waiting for its own back up, the button stays quiet; once one fails, or with it off, it asks.
+  const waitingOnItsOwn = after > 0 && !state.failed && !state.clash?.length;
+  const look = waitingOnItsOwn ? { color: 'gray', variant: 'subtle', label: busy ? 'Backing up' : 'Back up now' } : urgency(state.since);
   const waiting = state.since ? ` since ${new Date(state.since).toLocaleString()}` : '';
+  const soon = waitingOnItsOwn ? `. Backs up on its own after ${after === 1 ? 'a minute' : `${after} minutes`} without an edit` : '';
   return (
     <>
       {choice}
@@ -262,7 +334,7 @@ function Backup() {
         loading={busy}
         onClick={() => run()}
         data-backup="pending"
-        title={state.changed ? `${state.changed} changed file${state.changed === 1 ? '' : 's'} not on GitHub yet${waiting}` : 'Saved here, not pushed to GitHub yet'}
+        title={(state.changed ? `${state.changed} changed file${state.changed === 1 ? '' : 's'} not on GitHub yet${waiting}` : 'Saved here, not pushed to GitHub yet') + soon}
       >
         {look.label}
       </Button>
@@ -325,7 +397,7 @@ function Root() {
         <Anchor href="#/" size="sm">
           Back to connecting
         </Anchor>
-        <PrivacyPage />
+        <PrivacyPage heading />
       </Container>
     );
   if (!connected) return <ConnectPage onConnected={start} />;

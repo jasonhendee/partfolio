@@ -1,13 +1,17 @@
-// Exactly where your data is kept and where it goes. Reachable before connecting, at #/privacy.
+// Exactly where your data is kept and where it goes. A dialog at #/privacy, and a page of its own
+// before connecting.
 import { Anchor, Code, List, Stack, Text, Title } from '@mantine/core';
 
 const SOURCE = import.meta.env.VITE_SOURCE || 'https://github.com/jasonhendee/partfolio';
 const GITHUB_PRIVACY = 'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement';
 
-export function PrivacyPage() {
+export const PRIVACY_TITLE = 'Privacy: where your data is kept';
+
+// `heading` shows the title, for the page before connecting; a dialog has its own.
+export function PrivacyPage({ heading }) {
   return (
-    <Stack maw={720} gap="md" data-privacy>
-      <Title order={2}>Privacy: where your data is kept</Title>
+    <Stack gap="md" data-privacy>
+      {heading ? <Title order={2}>{PRIVACY_TITLE}</Title> : null}
       <Text>
         Partfolio has no server or database of its own. It's a web page that runs in your browser. Your lists are kept in two places you control: your private GitHub repo,
         and this browser.

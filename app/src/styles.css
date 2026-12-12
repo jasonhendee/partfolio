@@ -185,7 +185,7 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .grid tr.section .section-tools { opacity: 0; }
 .grid tr.section:hover .section-tools, .grid tr.section:has(:focus-visible) .section-tools { opacity: 1; }
 /* A section's name is as wide as its text, so its part count and total sit just after it. */
-.cell.section-name { width: calc(var(--chars, 12) * 1ch + 12px); min-width: 80px; max-width: 320px; height: 28px; padding: 0 4px; font-weight: 650; }
+.cell.section-name { width: calc(var(--chars, 12) * 1ch + 12px); min-width: 80px; height: 28px; padding: 0 4px; font-weight: 650; }
 @supports (field-sizing: content) {
   .cell.section-name { field-sizing: content; width: auto; }
 }
@@ -220,7 +220,6 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .grid tbody tr.part:hover > td, .grid tbody tr.add-row:hover > td, .grid tbody tr.row:hover > td { background-image: linear-gradient(rgb(127 127 127 / 0.025), rgb(127 127 127 / 0.025)); }
 [data-tag] { flex: none; }
 .stale { color: var(--mantine-color-orange-7); margin-left: 3px; vertical-align: -1px; }
-.price-form { width: 270px; }
 
 @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
   :root { --name-w: 150px; }
@@ -236,8 +235,12 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
   .col-qty { min-width: 40px; width: 44px; }
   .col-shop { min-width: 96px; }
   .col-best { min-width: 120px; }
-  .price-form { width: auto; }
 }
+/* A phone's dialogs are sheets (Dialog.jsx): a handle on top, and the header drags them down. The
+   close button stays in the page, hidden, because the drag closes a sheet by clicking it. */
+.sheet-header { touch-action: none; padding-top: 24px; }
+.sheet-header::before { content: ''; position: absolute; top: 8px; left: 50%; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: var(--mantine-color-gray-4); }
+.sheet-header .mantine-Modal-close { display: none; }
 /* The project on a phone (PhoneParts.jsx): shop totals, then one line per part. */
 .shop-totals { flex: none; }
 .shop-total { display: block; flex: none; min-width: 92px; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: var(--mantine-radius-md); background: var(--mantine-color-white); }
@@ -252,11 +255,11 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .phone-line.dragging { box-shadow: var(--mantine-shadow-md); }
 .phone-grip { display: flex; align-items: center; padding: 0 6px 0 8px; color: var(--mantine-color-gray-5); touch-action: none; }
 .phone-add { padding-left: 8px; }
-.phone-line > .phone-ordered { flex: none; align-self: center; margin-right: 12px; max-width: 45%; cursor: pointer; }
+.phone-line > .phone-ordered { flex: none; align-self: center; margin-right: 12px; cursor: pointer; }
 .phone-part-name { min-width: 0; }
 .phone-qty { color: var(--mantine-color-dimmed); }
 .phone-part.zero, .phone-part.is-ordered .phone-part-name { color: var(--mantine-color-dimmed); }
-.phone-best { text-align: right; max-width: 45%; flex: none; }
+.phone-best { text-align: right; flex: none; }
 .phone-add { justify-content: flex-start; gap: 6px; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-sm); }
 .order-card { cursor: pointer; }
 .order-card:hover { background: var(--mantine-color-gray-0); }

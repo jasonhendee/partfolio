@@ -3,11 +3,12 @@
 import { ActionIcon, Button, Checkbox, Group, List, NativeSelect, Paper, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { modals } from '@mantine/modals';
-import { IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconExternalLink, IconPlus, IconTrash, IconForms } from '@tabler/icons-react';
 import { useState } from 'react';
 import { BUILT_IN_COLUMNS, COLUMN_TYPES, allParts, columnOrder, fieldFits, isWebUrl, newId, slug, webUrl } from '../../lib/partfolio.mjs';
 import { sectionTermOf, termOf } from './format.js';
-import { EditCell, isPhone, notify, usePhone } from './ui.jsx';
+import { openDialog } from './Dialog.jsx';
+import { EditCell, notify, usePhone } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
 
@@ -98,7 +99,7 @@ export function CustomCell({ g, part, column }) {
 let seq = 0;
 export function openColumnsForm(g) {
   const modalId = `columns-${++seq}`;
-  modals.open({ modalId, size: 'lg', fullScreen: isPhone(), title: 'Fields', children: <ColumnsForm g={g} close={() => modals.close(modalId)} /> });
+  openDialog('form', { modalId, icon: IconForms, title: 'Fields', children: <ColumnsForm g={g} close={() => modals.close(modalId)} /> });
 }
 
 const BUILT_IN_NAMES = { ...BUILT_IN_COLUMNS, shops: 'Shop prices' };
@@ -185,38 +186,37 @@ function ColumnsForm({ g, close }) {
   return (
     <form onSubmit={save} data-columns-form>
       <Stack gap="sm">
-        <Group gap="xs" rowGap="sm" wrap={phone ? 'wrap' : 'nowrap'} data-terms>
-          <Group gap="xs" wrap="nowrap" w={phone ? '100%' : undefined}>
+        <Group gap="xs" data-terms>
+          <Group gap="xs" wrap="nowrap" w="100%">
             <Text fw={600} size="sm" className="nowrap">
               Each row is {termOf({ term }, g.settings).a.split(' ')[0]}
             </Text>
-            <TextInput aria-label="What each row is" placeholder={termOf(null, g.settings).one} value={term} onChange={(e) => setTerm(e.currentTarget.value)} maxLength={30} w={150} name="term" data-term />
+            <TextInput flex={1} aria-label="What each row is" placeholder={termOf(null, g.settings).one} value={term} onChange={(e) => setTerm(e.currentTarget.value)} maxLength={30} name="term" data-term />
           </Group>
-          <Group gap="xs" wrap="nowrap" w={phone ? '100%' : undefined}>
+          <Group gap="xs" wrap="nowrap" w="100%">
             <Text fw={600} size="sm" className="nowrap">
               grouped by
             </Text>
-            <TextInput aria-label="What groups the rows" placeholder={sectionTermOf(null, g.settings).one} value={sectionTerm} onChange={(e) => setSectionTerm(e.currentTarget.value)} maxLength={30} w={150} name="sectionTerm" data-section-term />
+            <TextInput flex={1} aria-label="What groups the rows" placeholder={sectionTermOf(null, g.settings).one} value={sectionTerm} onChange={(e) => setSectionTerm(e.currentTarget.value)} maxLength={30} name="sectionTerm" data-section-term />
           </Group>
         </Group>
         <Text size="sm" c="dimmed">
           Track more about each {termOf({ term }, g.settings).word}, such as a code from a catalog or whether it's installed.
         </Text>
         {rows.map((r, i) => {
-          // On a phone each field is a card with its name on a line of its own; labels repeat so each card reads alone.
-          const label = (text) => (phone || !i ? text : undefined);
+          // Each field is a card with its name on a line of its own; labels repeat so each card reads alone.
           const anchors = order.filter((key) => key !== `col:${r.key}` && !follows(rows, key, r.key)).map((key) => ({ value: key, label: nameOf(key) }));
-          const name = <TextInput label={label('Name')} aria-label="Field name" value={r.name} onChange={(e) => set(i, { name: e.currentTarget.value })} flex={1} data-autofocus={!r.id || undefined} />;
+          const name = <TextInput label="Name" aria-label="Field name" value={r.name} onChange={(e) => set(i, { name: e.currentTarget.value })} flex={1} data-autofocus={!r.id || undefined} />;
           const rest = (
             <>
-              <Select label={label('Type')} aria-label="Field type" data={types} value={r.type} onChange={(type) => type && set(i, { type })} allowDeselect={false} w={phone ? undefined : 120} flex={phone ? 1 : undefined} />
-              <NativeSelect label={label('Show after')} aria-label="Show after" data={anchors} value={r.after} onChange={(e) => set(i, { after: e.currentTarget.value })} w={phone ? undefined : 160} flex={phone ? 1 : undefined} />
+              <Select label="Type" aria-label="Field type" data={types} value={r.type} onChange={(type) => type && set(i, { type })} allowDeselect={false} flex={1} />
+              <NativeSelect label="Show after" aria-label="Show after" data={anchors} value={r.after} onChange={(e) => set(i, { after: e.currentTarget.value })} flex={1} />
               <ActionIcon variant="subtle" color="gray" size="lg" aria-label={`Remove ${r.name || 'field'}`} onClick={() => remove(i)}>
                 <IconTrash size={16} />
               </ActionIcon>
             </>
           );
-          return phone ? (
+          return (
             <Paper key={r.key} withBorder radius="md" p="sm" data-column-row={i}>
               <Stack gap="xs">
                 {name}
@@ -225,11 +225,6 @@ function ColumnsForm({ g, close }) {
                 </Group>
               </Stack>
             </Paper>
-          ) : (
-            <Group key={r.key} gap="xs" wrap="nowrap" align="flex-end" data-column-row={i}>
-              {name}
-              {rest}
-            </Group>
           );
         })}
         <Group>

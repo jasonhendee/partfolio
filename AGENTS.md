@@ -30,7 +30,7 @@ Your data lives in `data/`. It is its own private git repo, ignored by this one.
 
 ```
 data/
-  settings.json                    { "currency": "USD", "homeTaxRate": 0.091, "kinds"?, "defaultKind"?, "taxShipping"?, "staleDays"?, "term"?, "sectionTerm"? }
+  settings.json                    { "currency": "USD", "homeTaxRate": 0.091, "kinds"?, "defaultKind"?, "taxShipping"?, "staleDays"?, "term"?, "sectionTerm"?, "backupAfter"? }
   shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "duty"?, "taxed"?, "offers"?, "taxShipping"?, "staleDays"?, "archived"?, "notes"? } }
   orders.json                      { "<order-id>": the order (below) }
   <group>/group.json               { "name": "Workshop 3D printer", "notes"? }
@@ -40,7 +40,7 @@ data/
 
 Folder names and ids are lowercase letters, digits and dashes.
 
-Each row is a kind of thing. `kinds` in `settings.json` lists them, such as `{ "id": "service", "name": "Service", "taxed": false }`. Part (`"part"`) always exists and is taxed unless listed otherwise. `defaultKind` is the kind new rows start as (Part when missing). `taxShipping: true` means shops charge tax on shipping unless a shop says otherwise; missing means they don't. `staleDays` is how many days after its `seen` date a price is marked as old (90 when missing, 0 for never). `term` and `sectionTerm` are what projects call their rows and sections unless a project says otherwise (Part and Section when missing).
+Each row is a kind of thing. `kinds` in `settings.json` lists them, such as `{ "id": "service", "name": "Service", "taxed": false }`. Part (`"part"`) always exists and is taxed unless listed otherwise. `defaultKind` is the kind new rows start as (Part when missing). `taxShipping: true` means shops charge tax on shipping unless a shop says otherwise; missing means they don't. `staleDays` is how many days after its `seen` date a price is marked as old (90 when missing, 0 for never). `term` and `sectionTerm` are what projects call their rows and sections unless a project says otherwise (Part and Section when missing). `backupAfter` is how many minutes without an edit the app waits before backing up on its own (2 when missing, 0 for only when the owner clicks Back up).
 
 A shop is domestic unless `international` is `true`. `archived: true` hides a shop the owner no longer uses from the Shops list and from new shop columns; projects that use it keep it.
 
@@ -123,11 +123,11 @@ Keep `README.md` short: what Partfolio is, how to start, and links. How each fea
 All business logic is pure, in `lib/partfolio.mjs`: validation and the buy plan. `lib/records.mjs` turns a folder of files into records with versioned, validated reads and writes, and `lib/api.mjs` is the JSON API over them. Neither touches the disk or the network. They run in two places:
 
 - The local app: `lib/store.mjs` gives the records the disk, and `lib/server.mjs` answers the API over HTTP. Back up is `lib/backup.mjs`.
-- The web app on GitHub Pages, built with `VITE_HOSTED=1`: `app/src/github.js` gives the records a copy of the owner's private GitHub repo kept in the browser, and `app/src/api.js` answers the API in the page. Back up commits the browser's changes to GitHub. The owner connects with a fine-grained token limited to that one repo, which stays in the browser.
+- The web app on GitHub Pages, built with `VITE_HOSTED=1`: `app/src/github.js` gives the records a copy of the owner's private GitHub repo kept in the browser, and `app/src/api.js` answers the API in the page. Back up commits the browser's changes to GitHub. The owner connects with a fine-grained token limited to that one repo, which stays in the browser. A file changed both in the browser and on GitHub merges field by field (`lib/merge.mjs`), the newer edit winning where both changed the same field.
 
 The page's Content-Security-Policy lets it talk only to its own origin and `api.github.com`. Links in the data must be `http` or `https` (`isWebUrl`).
 
-The browser app is React with Mantine (`@mantine/core`, `hooks`, `modals`, `notifications`) and Tabler icons, in plain JavaScript with JSX under `app/src`. It imports the plan from `lib/partfolio.mjs`, so the grid and the CLI always agree. Vite builds it into `app/dist`, which the server serves. `partfolio ui` builds it first when `app/dist` is missing or older than the source. An icon inside a grid cell, such as a date's clear button or the note button, shows only while the pointer is on that cell or the keyboard is in it, never for the whole row. Icons that tell the owner something is there, such as a part's notes or a price's link, stay visible. Use Mantine components and theme props before adding CSS; `app/src/styles.css` holds only the window layout, sticky table parts and cell states. Keep the `data-*` attributes; `test/ui-smoke.mjs` finds things by them.
+The browser app is React with Mantine (`@mantine/core`, `hooks`, `modals`, `notifications`) and Tabler icons, in plain JavaScript with JSX under `app/src`. It imports the plan from `lib/partfolio.mjs`, so the grid and the CLI always agree. Vite builds it into `app/dist`, which the server serves. `partfolio ui` builds it first when `app/dist` is missing or older than the source. An icon inside a grid cell, such as a date's clear button or the note button, shows only while the pointer is on that cell or the keyboard is in it, never for the whole row. Icons that tell the owner something is there, such as a part's notes or a price's link, stay visible. Open every dialog through `app/src/Dialog.jsx`: a `page` dialog for anything page-like, a `form` dialog for a short task, each with an `icon` beside its title. A popup tied to a cell, such as a price, gets the same title from `PopupTitle`. They share two widths on a wide screen and become sheets from the bottom on a phone; a test fails on a Modal or Drawer opened anywhere else. Don't cap the width of text or inputs; let content flow until the owner calls something out. Use Mantine components and theme props before adding CSS; `app/src/styles.css` holds only the window layout, sticky table parts and cell states. Keep the `data-*` attributes; `test/ui-smoke.mjs` finds things by them.
 
 ```sh
 npm install         # once, and after package.json changes

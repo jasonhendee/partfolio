@@ -1,16 +1,18 @@
-// Tips for working on your data with your own AI agent, such as Claude Code or Codex.
+// Tips for working on your data with your own AI agent, such as Claude Code or Codex. Shown in a
+// dialog, at #/agents.
 import { Anchor, Button, Code, CopyButton, List, Stack, Text, Title } from '@mantine/core';
 import { connection } from './github.js';
 
 const SOURCE = import.meta.env.VITE_SOURCE || 'https://github.com/jasonhendee/partfolio';
+
+export const AGENTS_TITLE = 'Use your own AI agent';
 
 export function AgentsPage() {
   const repo = connection()?.repo ?? 'yourname/partfolio-data';
   const guide = `${SOURCE.replace('https://github.com/', 'https://raw.githubusercontent.com/')}/main/AGENTS.md`;
   const prompt = `This folder is my Partfolio data. Read ${guide} for the file formats and rules. Only change what I ask for. When you're done, commit and push.`;
   return (
-    <Stack maw={720} gap="md" data-agents>
-      <Title order={2}>Use your own AI agent</Title>
+    <Stack gap="md" data-agents>
       <Text>
         Your lists are plain files in your GitHub repo, so any AI agent that works with files can read them, answer questions and make changes you ask for. It uses your own
         GitHub sign-in, never your Partfolio key.

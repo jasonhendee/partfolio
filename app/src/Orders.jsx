@@ -1,13 +1,14 @@
 // Orders: recording or editing one order and the parts it covers, and the list of a project's orders
 // with links to track each shipment.
-import { Alert, Anchor, Box, Button, Checkbox, CloseButton, Collapse, Drawer, FocusTrap, Group, Input, Paper, Select, SimpleGrid, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { Alert, Anchor, Box, Button, Checkbox, CloseButton, Collapse, FocusTrap, Group, Input, Paper, Select, SimpleGrid, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { modals } from '@mantine/modals';
-import { IconAlertTriangle, IconChevronDown, IconChevronRight, IconSearch, IconTruckDelivery } from '@tabler/icons-react';
+import { IconAlertTriangle, IconChevronDown, IconChevronRight, IconPackage, IconReceipt, IconSearch, IconTruckDelivery } from '@tabler/icons-react';
 import { useState } from 'react';
 import { allParts, arrivesBy, listings, newId, orderDelivery, orderEstimate, orderedParts, round } from '../../lib/partfolio.mjs';
 import { trackingLinks } from '../../lib/tracking.mjs';
 import { day, dayRange, parseMoney, partMatcher, today } from './format.js';
 import { DateField } from './Columns.jsx';
+import { SidePanel, openDialog } from './Dialog.jsx';
 import { askConfirm, notify, usePhone } from './ui.jsx';
 
 // Parts that can go in an order at this shop: priced there and not in another order.
@@ -34,9 +35,9 @@ let seq = 0;
 // `part`, for a new order, is the row it was recorded from, ticked even when it is cheaper elsewhere.
 export function openOrderForm(g, shop, order, part) {
   const modalId = `order-${++seq}`;
-  modals.open({
+  openDialog('page', {
     modalId,
-    size: 'lg',
+    icon: IconReceipt,
     title: order ? `${g.shops[shop].name} order` : `Record an order at ${g.shops[shop].name}`,
     children: <OrderForm g={g} shop={shop} order={order} part={part} close={() => modals.close(modalId)} />,
   });
@@ -86,7 +87,7 @@ function OrderForm({ g, shop, order, part, close }) {
   const shown = { ...v, tax: v.tax ?? String(estimate.tax), fees: v.fees ?? String(estimate.fees) };
   const amount = (key) => Number(String(shown[key]).replace(/[$,]/g, '')) || 0;
   shown.total = v.total ?? String(round(subtotal + amount('shipping') + amount('tax') + amount('fees')));
-  const field = (name, label, props) => <TextInput name={name} label={label} value={shown[name]} onChange={(e) => setV({ ...v, [name]: e.currentTarget.value })} {...props} />;
+  const field = (name, label, { key, ...props } = {}) => <TextInput key={key} name={name} label={label} value={shown[name]} onChange={(e) => setV({ ...v, [name]: e.currentTarget.value })} {...props} />;
   const date = (name, label, props) => <DateField name={name} label={label} value={shown[name]} onChange={(day) => setV({ ...v, [name]: day })} data-date={name} {...props} />;
 
   // When each part should come: the day picked for it, else its line's date in this order, else the
@@ -478,7 +479,7 @@ export function OrdersDrawer({ g, opened, onClose }) {
           </Text>
         </div>
         {status(o).text ? (
-          <Text size="xs" fw={600} c={status(o).color} ta="right" maw="60%" style={{ flex: 'none' }} data-order-status={status(o).state}>
+          <Text size="xs" fw={600} c={status(o).color} ta="right" data-order-status={status(o).state}>
             {status(o).parts.map((part, i) => (
               <span key={part}>
                 {i ? ', ' : ''}
@@ -507,7 +508,7 @@ export function OrdersDrawer({ g, opened, onClose }) {
     </Paper>
   );
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" size="md" title={`Orders (${g.orders.length})`}>
+    <SidePanel icon={IconPackage} opened={opened} onClose={onClose} title={`Orders (${g.orders.length})`}>
       <Stack gap="sm" data-orders>
         {shopIds.length > 1 ? (
           <Select
@@ -556,6 +557,6 @@ export function OrdersDrawer({ g, opened, onClose }) {
           </div>
         ) : null}
       </Stack>
-    </Drawer>
+    </SidePanel>
   );
 }

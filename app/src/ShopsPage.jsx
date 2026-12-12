@@ -1,12 +1,13 @@
 // Every shop you buy from: a table to edit them in place on a wide screen, and on a phone, one line
 // per shop that opens a sheet to edit it.
-import { ActionIcon, Anchor, Button, Checkbox, Drawer, Group, Menu, Modal, NativeSelect, Popover, Stack, Table, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Anchor, Button, Checkbox, Group, Menu, NativeSelect, Popover, Stack, Table, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
 import { useState } from 'react';
-import { IconArchive, IconArchiveOff, IconChevronDown, IconChevronRight, IconDotsVertical, IconExternalLink, IconLock, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArchive, IconArchiveOff, IconChevronDown, IconChevronRight, IconDotsVertical, IconExternalLink, IconLock, IconPencil, IconPlus, IconTrash, IconBuildingStore } from '@tabler/icons-react';
 import * as api from './api.js';
 import { pct, plural, taxLabel } from './format.js';
 import { isWebUrl, kindsOf, staleDays, webUrl } from '../../lib/partfolio.mjs';
 import { WHERE, byShopName, createShop, loadAll, rateOf, setTax, shopFields, taxKind, taxKinds } from './records.js';
+import { Dialog } from './Dialog.jsx';
 import { EditCell, Page, Problem, Stat, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
 
 const COLUMNS = [
@@ -54,7 +55,7 @@ export function ShopsPage() {
   };
   const add = () =>
     act(async () => {
-      const v = await askForm({ title: 'Add a shop', submit: 'Add', fields: shopFields(settings) });
+      const v = await askForm({ icon: IconBuildingStore, title: 'Add a shop', submit: 'Add', fields: shopFields(settings) });
       if (v) await createShop(v);
     });
   const homeTax = (
@@ -123,7 +124,7 @@ export function ShopsPage() {
           </Table.Tbody>
         </Table>
       )}
-      <ShopSheet s={s} id={open} shop={shops[open]} phone={phone} onClose={() => setOpen(null)} />
+      <ShopSheet s={s} id={open} shop={shops[open]} onClose={() => setOpen(null)} />
     </Page>
   );
 }
@@ -298,17 +299,13 @@ function ShopLine({ s, id, shop, onOpen }) {
 }
 
 // Everything about one shop, saved together, then archive or delete: a sheet on a phone, a dialog on a wide screen.
-function ShopSheet({ s, id, shop, phone, onClose }) {
-  const title = shop && <Text fw={650}>{shop.name}</Text>;
+function ShopSheet({ s, id, shop, onClose }) {
+  const title = shop?.name;
   const form = shop && <ShopForm key={id} s={s} id={id} shop={shop} onDone={onClose} />;
-  return phone ? (
-    <Drawer opened={Boolean(shop)} onClose={onClose} position="bottom" size="auto" styles={{ content: { maxHeight: '90dvh' } }} title={title} data-shop-sheet>
+  return (
+    <Dialog icon={IconBuildingStore} opened={Boolean(shop)} onClose={onClose} title={title} data-shop-sheet>
       {form}
-    </Drawer>
-  ) : (
-    <Modal opened={Boolean(shop)} onClose={onClose} title={title} size="md" data-shop-sheet>
-      {form}
-    </Modal>
+    </Dialog>
   );
 }
 
@@ -383,11 +380,11 @@ function ShopForm({ s, id, shop, onDone }) {
         <TextInput label="Website" name="url" type="url" placeholder="https://" value={v.url} onChange={set('url')} />
         <Group gap="xs" grow align="flex-start">
           <NativeSelect label="Ships from" name="where" data={WHERE.map(([value, label]) => ({ value, label }))} value={v.where} onChange={set('where')} />
-          {v.where === 'international' ? <TextInput label="Duty rate" name="duty" placeholder="15%" inputMode="decimal" value={v.duty} onChange={set('duty')} maw={110} /> : null}
+          {v.where === 'international' ? <TextInput label="Duty rate" name="duty" placeholder="15%" inputMode="decimal" value={v.duty} onChange={set('duty')} /> : null}
         </Group>
         <Group gap="xs" grow align="flex-start">
           <NativeSelect label="Tax" name="tax" data={taxKinds(s.settings).map(([value, label]) => ({ value, label }))} value={v.tax} onChange={set('tax')} />
-          {v.tax === 'own' ? <TextInput label="Its rate" name="rate" placeholder="8%" inputMode="decimal" value={v.rate} onChange={set('rate')} maw={110} /> : null}
+          {v.tax === 'own' ? <TextInput label="Its rate" name="rate" placeholder="8%" inputMode="decimal" value={v.rate} onChange={set('rate')} /> : null}
         </Group>
         {kind === 'unset' ? (
           <Text size="xs" c="orange.8">
@@ -412,7 +409,7 @@ function ShopForm({ s, id, shop, onDone }) {
             value={v.stale}
             onChange={set('stale')}
           />
-          {v.stale === 'days' ? <TextInput label="Days" name="staleDays" placeholder="30" inputMode="numeric" value={v.staleDays} onChange={set('staleDays')} maw={110} /> : null}
+          {v.stale === 'days' ? <TextInput label="Days" name="staleDays" placeholder="30" inputMode="numeric" value={v.staleDays} onChange={set('staleDays')} /> : null}
         </Group>
         {kinds.length > 1 ? (
           <Stack gap={6} data-shop-kinds>

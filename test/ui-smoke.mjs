@@ -289,7 +289,18 @@ try {
     await fill({ price: '' });
     await submit();
     await until(() => part('k3f9').prices.amazon === undefined, 'an emptied price is removed');
-    await js(`document.querySelector('.mantine-Drawer-close').click()`);
+    {
+      // Pulling the sheet down by its header closes it.
+      const [x, y] = await js(`(() => { const r = document.querySelector('[data-part-sheet] .sheet-header').getBoundingClientRect(); return [r.x + r.width / 3, r.y + 8]; })()`);
+      const touch = (type, ty) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: ty }] });
+      await touch('touchStart', y);
+      for (let i = 1; i <= 10; i++) {
+        await touch('touchMove', y + i * 40);
+        await sleep(30);
+      }
+      await touch('touchEnd');
+      await until(() => js(`!document.querySelector('[data-part-sheet] .sheet-header')`), 'pulling a sheet down closes it');
+    }
     await click('.phone-part[data-part=o2f4]');
     await until(() => js(`!!document.querySelector('[data-phone-price=amazon]')`), 'the ordered part sheet');
     assert.deepEqual(await js(`[...document.querySelectorAll('[data-phone-price]')].map((b) => [b.dataset.phonePrice, Boolean(b.dataset.opensOrder)])`), [...new Set([...project().shops, 'rockauto'])].map((shop) => [shop, shop === 'rockauto']), 'an ordered part lists every shop, and the one it was bought from opens the order');
@@ -1259,13 +1270,18 @@ try {
   {
     // Kinds of row: add Service in Settings, untaxed, and make a row one.
     const settingsFile = () => JSON.parse(readFileSync(join(copy, 'settings.json'), 'utf8'));
-    await js(`location.hash = '#/settings'`);
-    await until(() => js(`!!document.querySelector('[data-add-kind]')`), 'the settings page');
+    await click('[data-settings-link]');
+    await until(() => js(`!!document.querySelector('[data-settings-dialog] [data-settings-tab=general]')`), 'the gear opens Settings');
+    assert.equal(await js(`!!document.querySelector('tr[data-part]')`), true, 'as a dialog over the project');
+    await click('[data-settings-tab=kinds]');
+    await until(() => js(`location.hash === '#/settings/kinds' && !!document.querySelector('[data-add-kind]')`), 'each section has its own link');
     await click('[data-add-kind]');
     await fill({ name: 'Service', taxed: 'no' });
     await submit();
     await until(() => settingsFile().kinds?.some((k) => k.id === 'service' && k.taxed === false), 'a new kind is saved in settings');
     // Old prices: the owner picks how many days, or turns the mark off.
+    await click('[data-settings-tab=prices]');
+    await until(() => js(`!!document.querySelector('[data-stale-days]')`), 'the Prices section');
     await type('[data-stale-days]', '30');
     await js(`document.querySelector('[data-stale-days]').blur()`);
     await until(() => settingsFile().staleDays === 30, 'the days before a price is old are saved');
@@ -1274,14 +1290,32 @@ try {
     assert.equal(await js(`!!document.querySelector('[data-stale-days]')`), false, 'and hides the days');
     await click('[data-stale-on]');
     await until(() => settingsFile().staleDays === undefined, 'turning it back on returns to the default');
+    // How long the app waits after the last edit before backing up on its own, or never.
+    await click('[data-settings-tab=backup]');
+    await until(() => js(`!!document.querySelector('[data-backup-after]')`), 'the Back up section');
+    const pickWait = (n) => js(`(() => { const el = document.querySelector('[data-backup-after]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, '${n}'); el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    assert.equal(await js(`document.querySelector('[data-backup-after]').value`), '2', 'backing up on its own starts at 2 minutes');
+    await pickWait(0);
+    await until(() => settingsFile().backupAfter === 0, 'turning it off saves 0');
+    await pickWait(2);
+    await until(() => settingsFile().backupAfter === undefined, 'the default leaves it out');
     // What rows and sections are called, for every project that doesn't say otherwise.
+    await click('[data-settings-tab=general]');
+    await until(() => js(`!!document.querySelector('[data-settings-term]')`), 'the General section');
     await type('[data-settings-term]', 'Item');
     await js(`document.querySelector('[data-settings-term]').blur()`);
     await type('[data-settings-section-term]', 'Room');
     await js(`document.querySelector('[data-settings-section-term]').blur()`);
     await until(() => settingsFile().term === 'Item' && settingsFile().sectionTerm === 'Room', 'the words are saved in settings');
-    await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
-    await until(() => js(`!!document.querySelector('[data-row-menu=c1p7]')`), 'back to the project');
+    await click('[data-settings-dialog] .mantine-Modal-close');
+    await until(() => js(`location.hash === '#/p/tacoma/front-end-refresh' && !document.querySelector('[data-settings-tab]')`), 'closing Settings goes back to the project');
+    // The agent tips and privacy notes open as dialogs over the page too.
+    for (const [route, attr] of [['agents', 'data-agents'], ['privacy', 'data-privacy']]) {
+      await js(`location.hash = '#/${route}'`);
+      await until(() => js(`!!document.querySelector('.mantine-Modal-content [${attr}]') && !!document.querySelector('tr[data-part]')`), `#/${route} opens over the project`);
+      await click('.mantine-Modal-content .mantine-Modal-close');
+      await until(() => js(`location.hash === '#/p/tacoma/front-end-refresh' && !document.querySelector('[${attr}]')`), `and closes back to it`);
+    }
     await idle();
     assert.equal(await js(`document.querySelector('[data-search]').placeholder`), 'Search items', "a project uses the settings' word for rows");
     assert.equal(await textOf('[data-action=add-section]'), 'Room', 'and for sections');
@@ -1313,7 +1347,7 @@ try {
     await until(() => js(`document.querySelector('tr[data-part=c1p7] [data-kind-tag]')?.textContent === 'Service'`), 'and says so beside its name');
     await idle();
     await footerMatchesPlan('with an untaxed service');
-    await js(`location.hash = '#/settings'`);
+    await js(`location.hash = '#/settings/kinds'`);
     await until(() => js(`!!document.querySelector('[data-kind=service]')`), 'settings lists the kind');
     assert.equal(await js(`!!document.querySelector('[data-remove-kind=service]')`), false, 'a kind a row uses cannot be removed');
     await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
@@ -1325,7 +1359,7 @@ try {
   await click('.mantine-Modal-content [data-submit]');
   await until(() => !part('c1p7'), "the row's menu deletes a part");
   {
-    await js(`location.hash = '#/settings'`);
+    await js(`location.hash = '#/settings/kinds'`);
     await until(() => js(`!!document.querySelector('[data-remove-kind=service]')`), 'with no rows of it, a kind can be removed');
     await click('[data-remove-kind=service]');
     await until(() => js(`!!document.querySelector('.mantine-Modal-content [data-submit]')`), 'removing a kind asks first');
