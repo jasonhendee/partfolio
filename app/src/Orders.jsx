@@ -191,7 +191,7 @@ export function OrdersDrawer({ g, opened, onClose }) {
       <Stack gap="sm" data-orders>
         {orders.length ? null : (
           <Text size="sm" c="dimmed">
-            No orders yet. Record one from a shop column's ⋯ menu.
+            No orders yet. Record one from a shop's ⋯ menu.
           </Text>
         )}
         {orders.map((o) => (

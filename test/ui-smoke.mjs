@@ -60,6 +60,11 @@ async function until(check, what) {
 const idle = () => sleep(300);
 const OPEN = `.mantine-Modal-content form, .mantine-Popover-dropdown form, .mantine-Drawer-content form`;
 const click = (selector) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
+// A real mouse click at the element's centre, which moves focus the way a person's click does.
+const mouseClick = async (selector) => {
+  const { x, y } = await js(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+};
 const textOf = (selector) => js(`document.querySelector(${JSON.stringify(selector)})?.textContent`);
 const press = async (key) => {
   const keys = { Enter: { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' } };
@@ -127,6 +132,8 @@ try {
   };
   await send('Runtime.enable');
   await send('Page.enable');
+  // Act as the focused window, as a real one is, so focus styles apply.
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 
   const api = (path, headers = { 'X-Partfolio': '1' }) => fetch(`http://localhost:${PORT}/api/${path}`, { headers }).then((r) => r.status);
   assert.equal(await api('shops', {}), 403, 'API refuses requests without the Partfolio header');
@@ -146,13 +153,55 @@ try {
   await idle();
   assert.equal(await js(`document.documentElement.scrollWidth <= window.innerWidth`), true, 'no sideways page scroll on a phone');
   await shot('phone.png');
+  {
+    const plan = planJson();
+    assert.equal(await js(`document.querySelectorAll('.phone-part[data-part]').length`), 12, 'a phone lists every part');
+    assert.deepEqual(
+      await js(`Object.fromEntries([...document.querySelectorAll('[data-shop-total] [data-foot]')].map((el) => [el.dataset.foot, el.textContent]))`),
+      Object.fromEntries(Object.entries(plan.shops).map(([id, t]) => [id, num(t.total)])),
+      'a phone shows each shop total from the plan',
+    );
+    assert.deepEqual(
+      await js(`Object.fromEntries([...document.querySelectorAll('.phone-part[data-part]')].filter((el) => el.querySelector('.phone-best')).map((el) => [el.dataset.part, el.querySelector('.phone-best').textContent]))`),
+      Object.fromEntries(Object.entries(plan.best).map(([p, b]) => [p, `${num(b.amount)}${shopsFile()[b.shop].name}`])),
+      'a phone shows each part at its best shop and amount',
+    );
+    await click('.phone-part[data-part=k3f9]');
+    await until(() => js(`!!document.querySelector('[data-phone-price=amazon]')`), 'the part sheet');
+    await click('[data-phone-price=amazon]');
+    await fill({ price: '55.50' });
+    await submit();
+    await until(() => part('k3f9').prices.amazon?.price === 55.5, 'a price set on a phone is saved');
+    await until(() => js(`document.querySelector('[data-phone-price=amazon]')?.textContent === '$55.50'`), 'saving a price goes back to the part');
+    await click('[data-phone-price=amazon]');
+    await fill({ price: '' });
+    await submit();
+    await until(() => part('k3f9').prices.amazon === undefined, 'an emptied price is removed');
+    await js(`document.querySelector('.mantine-Drawer-close').click()`);
+    await click('.phone-part[data-part=o2f4]');
+    await until(() => js(`!!document.querySelector('[data-phone-price=amazon]')`), 'the ordered part sheet');
+    assert.deepEqual(await js(`[...document.querySelectorAll('[data-phone-price]')].map((b) => [b.dataset.phonePrice, b.disabled])`), [...project().shops.filter((shop) => part('o2f4').prices?.[shop]), 'rockauto'].map((shop) => [shop, true]), 'an ordered part lists where it was bought and the shops it had prices at, locked');
+    assert.equal(await textOf('[data-phone-price=rockauto]'), '$6.20', 'the shop it was bought from shows what was paid');
+    assert.equal(await js(`!!document.querySelector('[data-prices-locked]')`), true, 'and says why');
+    await js(`document.querySelector('.mantine-Drawer-close').click()`);
+    await idle();
+    await menuItem('[data-action=project-menu]', 'Fields');
+    await until(() => js(`!!document.querySelector('[data-columns-form]')`), 'the fields form from the phone menu');
+    assert.equal(
+      await js(`[...document.querySelectorAll('[data-columns-form] input[aria-label="Field name"]')].every((el) => el.offsetWidth > 200)`),
+      true,
+      'on a phone each field name gets the full width',
+    );
+    await js(`[...document.querySelectorAll('[data-columns-form] button')].find((b) => b.textContent === 'Cancel').click()`);
+    await idle();
+  }
   await send('Emulation.clearDeviceMetricsOverride');
   await idle();
   assert.equal(await textOf('tr[data-part=o2f4] .best'), 'RockAutoordered', 'an ordered row shows where it was ordered');
   assert.equal(await textOf('tr[data-part=o2f4] .spent'), '$6.20', 'ordered row shows what it cost');
   await click('[data-key="o2f4:v:amazon"]');
   await idle();
-  assert.equal(await js(`document.querySelectorAll('.mantine-Popover-dropdown').length`), 0, 'an ordered part has no price form');
+  assert.equal(await js(`document.querySelectorAll('.mantine-Popover-dropdown form').length`), 0, 'an ordered part has no price form');
   const cursor = (sel) => js(`getComputedStyle(document.querySelector('${sel}')).cursor`);
   assert.deepEqual(
     [await cursor('[data-key="k3f9:v:amazon"]'), await cursor('[data-key="k3f9:expected"]'), await cursor('[data-key="k3f9:partNumber"]'), await cursor('[data-key="o2f4:v:amazon"]'), await cursor('tr[data-part=k3f9] a.link'), await cursor('[data-action=toggle-totals]')],
@@ -264,9 +313,11 @@ try {
     const shown = await js(`Object.fromEntries([...document.querySelectorAll('tr.breakdown')].map((tr) => { const td = tr.querySelector('[data-shop=overseas-parts]'); return [tr.dataset.piece, td.querySelector('input')?.value ?? td.textContent]; }))`);
     assert.deepEqual(shown, { subtotal: num(t.subtotal), tax: num(t.tax), fees: num(t.fees), shipping: num(t.shipping) }, 'the breakdown shows parts, tax, duties and shipping per shop');
   }
-  await type('[data-key="shipping:amazon"]', '6.5');
-  await press('Enter');
-  await until(() => project().shipping?.amazon === 6.5, 'shipping typed into the breakdown is saved on the project');
+  await shopAction('amazon', 'Estimate shipping');
+  await fill({ amount: '6.5' });
+  await submit();
+  await until(() => project().shipping?.amazon === 6.5, "shipping estimated from a shop's menu is saved on the project");
+  await until(() => js(`document.querySelector('tr[data-piece=shipping] [data-shop=amazon]').textContent === '$6.50'`), 'the breakdown shows the shipping');
   assert.equal(planJson().shops.amazon.shipping, 6.5, 'the plan adds the project shipping to that shop');
   await idle();
   await footerMatchesPlan('after shipping');
@@ -373,7 +424,7 @@ try {
     await until(() => project().sections[2].parts.length === count + 1, 'clicking an empty price cell adds the typed part');
     const id = project().sections[2].parts.at(-1).id;
     assert.equal(project().sections[2].parts.at(-1).name, 'Coolant');
-    await until(() => js(`document.querySelector('.mantine-Popover-dropdown')?.textContent.includes('Coolant')`), "the new part's price editor opens at once");
+    await until(() => js(`[...document.querySelectorAll('.mantine-Popover-dropdown')].some((d) => d.textContent.includes('Coolant'))`), "the new part's price editor opens at once");
     await fill({ price: '9' });
     await submit();
     await until(() => part(id).prices.amazon?.price === 9, 'the price is saved on the new part');
@@ -386,25 +437,30 @@ try {
     await until(() => js(`!!document.querySelector('[data-columns-form]')`), 'the columns editor opens');
     await click('[data-add-column]');
     await until(() => js(`document.querySelectorAll('[data-column-row]').length === 2`), 'a new column row');
-    await type('[data-column-row="1"] [aria-label="Column name"]', 'Installed');
+    await type('[data-column-row="1"] [aria-label="Field name"]', 'Installed');
     // Mantine's select opens and picks on real mouse events, not element.click().
     const mouse = async (find) => {
       const at = await js(`(() => { const el = ${find}; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
     };
-    await mouse(`document.querySelector('[data-column-row="1"] [aria-label="Column type"]')`);
+    await mouse(`document.querySelector('[data-column-row="1"] [aria-label="Field type"]')`);
     await until(() => js(`[...document.querySelectorAll('[role=option]')].some((o) => o.textContent === 'Yes/No' && o.getBoundingClientRect().height > 0)`), 'the type list opens');
     await idle();
     await mouse(`[...document.querySelectorAll('[role=option]')].find((o) => o.textContent === 'Yes/No' && o.getBoundingClientRect().height > 0)`);
-    await until(() => js(`document.querySelector('[data-column-row="1"] [aria-label="Column type"]').value === 'Yes/No'`), 'the type is picked');
-    await type('[data-column-row="1"] [aria-label="Column position"]', '4');
-    await until(() => js(`document.querySelector('[data-column-preview]').textContent.includes('4 Installed · 5 Shops')`), 'the preview numbers the columns');
-    assert.match(await textOf('[data-column-preview]'), /^0 Description · 1 Part Name Code · 2 Part Number · 3 Qty · 4 Installed/);
+    await until(() => js(`document.querySelector('[data-column-row="1"] [aria-label="Field type"]').value === 'Yes/No'`), 'the type is picked');
+    assert.deepEqual(
+      await js(`[...document.querySelector('[data-column-row="1"] [aria-label="Show after"]').options].map((o) => o.textContent)`),
+      ['Name', 'Part Name Code', 'Part Number', 'Qty', 'Shop prices', 'Best', 'Spent', 'Expected By'],
+      'a new field can follow any other',
+    );
+    await js(`(() => { const el = document.querySelector('[data-column-row="1"] [aria-label="Show after"]'); el.value = 'qty'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await until(() => js(`document.querySelector('[data-column-preview]').textContent.includes('Qty · Installed · Shop prices')`), 'the preview places the field');
+    assert.equal(await textOf('[data-column-preview]'), 'The grid shows: Name · Part Name Code · Part Number · Qty · Installed · Shop prices · Best · Spent · Expected By');
     await click('[data-columns-form] [data-submit]');
     await until(() => project().columns?.length === 2, 'a new column is saved');
     assert.deepEqual(project().columns[1], { id: 'installed', name: 'Installed', type: 'check', at: 4 });
     await idle();
-    assert.deepEqual((await heads()).slice(0, 5), ['Description', 'Part Name Code', 'Part Number', 'Qty', 'Installed'], 'the column sits at its position');
+    assert.deepEqual((await heads()).slice(0, 5), ['Name', 'Part Name Code', 'Part Number', 'Qty', 'Installed'], 'the column sits at its position');
     await click('[data-key="k3f9:col:installed"]');
     await until(() => part('k3f9').fields?.installed === true, 'a Yes/No column saves a tick');
     await idle();
@@ -415,6 +471,22 @@ try {
     await click('[data-columns-form] [data-submit]');
     await until(() => project().columns.length === 1 && part('k3f9').fields?.installed === undefined, 'removing a column clears its values');
     await idle();
+  }
+  {
+    await click('[data-notes=k3f9]');
+    await until(() => js(`!!document.querySelector('form[aria-label="Notes on Disc, front"] textarea')`), 'the notes editor opens');
+    await type('form[aria-label="Notes on Disc, front"] textarea', 'Check the runout first.');
+    await click('form[aria-label="Notes on Disc, front"] [data-submit]');
+    await until(() => part('k3f9').notes === 'Check the runout first.', 'notes typed in the grid are saved');
+    await until(() => js(`document.querySelector('[data-notes=k3f9]').classList.contains('has-notes')`), 'a part with notes shows its note button');
+    await mouseClick('[data-notes=k3f9]');
+    await until(() => js(`document.querySelector('form[aria-label="Notes on Disc, front"] textarea')?.value === 'Check the runout first.'`), 'the editor shows the saved notes');
+    await js(`(() => { const el = document.querySelector('form[aria-label="Notes on Disc, front"] textarea');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await mouseClick('form[aria-label="Notes on Disc, front"] [data-submit]');
+    await until(() => part('k3f9').notes === undefined, 'emptied notes are removed');
+    await idle();
+    assert.equal(await js(`getComputedStyle(document.querySelector('[data-notes=k3f9]')).opacity`), '0', 'the note button hides once its notes are gone');
   }
   await idle();
   assert.equal(await js(`document.querySelector('tbody[data-section="2"] tr.add-row input').value`), '', 'the add row clears after adding');
@@ -435,8 +507,12 @@ try {
   await idle();
 
   await click('[data-action=add-shop]');
-  await fill({ pick: '', name: 'Parts Barn', kind: 'international', url: 'https://example.com/parts-barn' });
-  assert.equal(await js(`!!document.querySelector(${JSON.stringify(OPEN)}).elements.tax`), false, 'an international shop has no sales tax field');
+  await fill({ pick: '', name: 'Parts Barn' });
+  assert.equal(await js(`document.querySelector(${JSON.stringify(OPEN)}).elements.tax.value`), 'home', 'a new shop charges the home rate unless told otherwise');
+  await fill({ tax: 'own' });
+  assert.equal(await js(`!!document.querySelector(${JSON.stringify(OPEN)}).elements.rate`), true, 'its own rate asks for the rate');
+  await fill({ tax: 'international', url: 'https://example.com/parts-barn' });
+  assert.equal(await js(`!!document.querySelector(${JSON.stringify(OPEN)}).elements.rate`), false, 'an international shop has no rate field');
   await submit();
   await until(() => project().shops.includes('parts-barn'), 'shop column added');
   assert.deepEqual(JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))['parts-barn'], { name: 'Parts Barn', url: 'https://example.com/parts-barn', international: true }, 'new shop saved with its website');
@@ -450,7 +526,7 @@ try {
   const lineOf = (id) => ({ part: id, qty: parts[id].qty, price: parts[id].prices.amazon.price });
   const cents = (n) => Math.round(n * 100) / 100;
   const firstIds = amazon.parts.filter((id) => id !== 'f9d1');
-  await shopAction('amazon', 'Record order…');
+  await shopAction('amazon', 'Record an order');
   await until(() => js(`!!document.querySelector('[data-order-form] input[value=f9d1]')`), 'the order form lists the parts to tick');
   assert.deepEqual(
     await js(`[...document.querySelectorAll('[data-order-form] input[name=part]')].filter((c) => c.checked).map((c) => c.value).sort()`),
@@ -481,7 +557,7 @@ try {
   }
   await idle();
   assert.equal(planJson().best.f9d1?.shop, 'amazon', 'an unticked part stays on the buy list');
-  await shopAction('amazon', 'Record order…');
+  await shopAction('amazon', 'Record an order');
   await until(() => js(`!!document.querySelector('[data-order-form]')`), 'a second order form opens');
   await fill({ order: 'A-2' });
   await submit();
@@ -537,35 +613,55 @@ try {
     ['amazon', 'maker-supply', 'overseas-parts', 'parts-barn', 'rockauto', 'valley-toyota'],
     'shops are listed by name',
   );
-  await type('[aria-label="Valley Toyota tax"]', '8.5%');
+  const pickTax = (shop, kind) => js(`(() => { const el = document.querySelector('[data-key="shop:${shop}:tax"]'); el.value = '${kind}'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await type('[aria-label="Valley Toyota tax rate"]', '8.5%');
   await press('Enter');
-  await until(() => shopsFile()['valley-toyota'].tax === 0.085, 'shop tax edited');
+  await until(() => shopsFile()['valley-toyota'].tax === 0.085, 'shop tax rate edited');
   await idle();
   assert.equal(await textOf('tr[data-shop=rockauto] [data-used]'), '1', 'a shop in an order counts as used');
-  await click('[data-key="shop:maker-supply:international"]');
+  await pickTax('maker-supply', 'international');
   await until(() => shopsFile()['maker-supply'].international === true, 'shop switched to international');
   assert.deepEqual(shopsFile()['maker-supply'], { name: 'Maker Supply Co', notes: 'Fictional online shop for printer parts.', international: true }, 'an international shop drops its sales tax');
   await idle();
-  assert.equal(await js(`!!document.querySelector('[aria-label="Maker Supply Co tax"]')`), false, 'no tax input for an international shop');
+  assert.equal(await js(`!!document.querySelector('[aria-label="Maker Supply Co tax rate"]')`), false, 'no rate for an international shop');
+  await pickTax('maker-supply', 'own');
+  await until(() => js(`!!document.querySelector('[aria-label="Maker Supply Co tax rate"]')`), 'its own rate asks for the rate');
+  assert.equal(shopsFile()['maker-supply'].international, true, 'nothing is saved until the rate is typed');
+  await type('[aria-label="Maker Supply Co tax rate"]', '7%');
+  await press('Enter');
+  await until(() => shopsFile()['maker-supply'].tax === 0.07 && !shopsFile()['maker-supply'].international, 'a typed rate saves the shop as charging its own rate');
+  await pickTax('maker-supply', 'home');
+  await until(() => shopsFile()['maker-supply'].tax === 'home', 'the home rate is one pick away');
+  await idle();
   await shot('shops.png');
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await idle();
   await shot('shops-phone.png');
+  assert.equal(await js(`document.querySelectorAll('.phone-part[data-shop]').length`), 6, 'a phone lists every shop');
+  await click('.phone-part[data-shop=amazon]');
+  await until(() => js(`!!document.querySelector('[data-shop-form]')`), 'a shop opens in a sheet on a phone');
+  await fill({ notes: 'Prime shipping.' });
+  await click('[data-shop-form] [data-submit]');
+  await until(() => shopsFile().amazon.notes === 'Prime shipping.', 'the sheet saves the shop');
+  await idle();
   await send('Emulation.clearDeviceMetricsOverride');
-  assert.equal(await js(`!!document.querySelector('[aria-label="Delete RockAuto"]')`), false, 'a shop in use has no delete button');
-  await click('[aria-label="Archive RockAuto"]');
+  await idle();
+  await menuItem('[data-shop-menu=rockauto]', 'Delete');
+  await idle();
+  assert.equal(shopsFile().rockauto?.name, 'RockAuto', 'a shop in use cannot be deleted');
+  await menuItem('[data-shop-menu=rockauto]', 'Archive');
   await until(() => shopsFile().rockauto?.archived === true, 'a shop in use can be archived');
   await until(() => js(`!document.querySelector('tr[data-shop=rockauto]') && !!document.querySelector('[data-archived-toggle]')`), 'archived shops sit in a collapsed section');
   await click('[data-archived-toggle] button');
   await until(() => js(`!!document.querySelector('tr[data-shop=rockauto].archived')`), 'the archived section opens');
-  await click('[aria-label="Restore RockAuto"]');
+  await menuItem('[data-shop-menu=rockauto]', 'Restore');
   await until(() => shopsFile().rockauto?.archived === undefined, 'an archived shop can be restored');
 
   await send('Page.navigate', { url: `http://localhost:${PORT}/#/` });
   await until(() => js(`document.querySelectorAll('tr[data-project]').length === 2`), 'projects page lists every project');
   const remainingAll = ['tacoma/front-end-refresh', 'printer/hotend-rebuild'].reduce((s, ref) => s + JSON.parse(cli('plan', ref, '--json')).remaining, 0);
   assert.equal(await js(`document.querySelector('[data-remaining]').textContent`), num(remainingAll), 'projects page totals what is left to buy');
-  assert.deepEqual(await js(`[...document.querySelectorAll('tr[data-group] input')].map((i) => i.value)`), ['2004 Toyota Tacoma', 'Workshop 3D printer'], 'projects are grouped under their names');
+  assert.deepEqual(await js(`[...document.querySelectorAll('tr[data-group] [data-group-name]')].map((el) => el.textContent)`), ['2004 Toyota Tacoma', 'Workshop 3D printer'], 'projects are grouped under their names');
   await shot('projects.png');
   await click('[data-action=add-project]');
   await fill({ group: '', name: 'Spring tune up', newGroup: 'Garden mower' });
@@ -576,18 +672,36 @@ try {
 
   await send('Page.navigate', { url: `http://localhost:${PORT}/#/` });
   await until(() => js(`document.querySelectorAll('tr[data-project]').length === 3`), 'projects page lists the new project');
-  assert.equal(await textOf('tr[data-project="tacoma/front-end-refresh"] td:nth-child(7)'), 'Nov 28, 2026', 'projects show the day they were added');
-  assert.match(await textOf('tr[data-project="tacoma/front-end-refresh"] td:nth-child(8)'), /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/, 'projects show when they last changed');
-  await type('[data-key="project:tacoma/front-end-refresh:name"]', 'Front end, round 2');
-  await press('Enter');
-  await until(() => project().name === 'Front end, round 2', 'a project is renamed in the grid, like a shop');
-  await click('[aria-label="Delete Spring tune up"]');
+  assert.match(await textOf('tr[data-project="tacoma/front-end-refresh"] td:nth-child(6)'), /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/, 'projects show when they last changed');
+  await menuItem('[data-project-menu="tacoma/front-end-refresh"]', 'Rename');
+  await fill({ name: 'Front end, round 2' });
+  await submit();
+  await until(() => project().name === 'Front end, round 2', "a project is renamed from its menu");
+  await idle();
+  await menuItem('[data-project-menu="garden-mower/spring-tune-up"]', 'Delete');
   await until(() => js(`!!document.querySelector('.mantine-Modal-content [data-submit]')`), 'delete asks first');
   await click('.mantine-Modal-content [data-submit]');
   await until(() => !existsSync(join(copy, 'garden-mower', 'spring-tune-up')), 'the project folder is deleted');
   await until(() => js(`document.querySelectorAll('tr[data-project]').length === 2`), 'the deleted project leaves the list');
-  await click('[aria-label="Open Front end, round 2"]');
-  await until(() => js(`location.hash === '#/p/tacoma/front-end-refresh' && !!document.querySelector('tr[data-part]')`), 'the arrow opens the project');
+  await click('tr[data-project="tacoma/front-end-refresh"] td:nth-child(3)');
+  await until(() => js(`location.hash === '#/p/tacoma/front-end-refresh' && !!document.querySelector('tr[data-part]')`), 'clicking anywhere on a row opens the project');
+  await click('[data-project-title]');
+  await until(() => js(`!!document.querySelector('[data-project-title-input]')`), 'clicking the name lets you rename the project');
+  await type('[data-project-title-input]', 'Front end refresh');
+  await press('Enter');
+  await until(() => project().name === 'Front end refresh', 'the project is renamed from its title');
+  await idle();
+  assert.equal(await textOf('[data-project-title]'), 'Front end refresh', 'the title shows the new name');
+  await click('[data-project-switch]');
+  await until(() => js(`document.querySelectorAll('[data-switch-to]').length > 1`), 'the switcher lists every project');
+  assert.deepEqual(await js(`[...document.querySelectorAll('.mantine-Combobox-group')].map((g) => g.querySelector('.mantine-Combobox-groupLabel').textContent)`), ['2004 Toyota Tacoma', 'Workshop 3D printer'], 'projects are grouped and sorted as on the Projects page');
+  await type('[aria-label="Search projects"]', 'hotend');
+  await until(() => js(`[...document.querySelectorAll('[data-switch-to]')].map((o) => o.dataset.switchTo).join() === 'printer/hotend-rebuild'`), 'search narrows the projects');
+  await click('[data-switch-to="printer/hotend-rebuild"]');
+  await until(() => js(`location.hash === '#/p/printer/hotend-rebuild' && !!document.querySelector('tr[data-part]')`), 'picking a project opens it');
+  await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
+  await until(() => js(`!!document.querySelector('[data-project-title]') && document.querySelector('[data-project-title]').textContent === 'Front end refresh'`), 'back to the first project');
+  await idle();
   await click('[aria-label="Delete Cotter pin"]');
   await until(() => js(`!!document.querySelector('.mantine-Modal-content [data-submit]')`), 'deleting a part asks first');
   await click('.mantine-Modal-content [data-submit]');

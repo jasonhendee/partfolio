@@ -1,21 +1,23 @@
 // The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
-import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Drawer, Group, List, Menu, Popover, Table, Text, TextInput, UnstyledButton } from '@mantine/core';
-import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
-import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconColumns, IconChevronDown, IconChevronRight, IconDots, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck } from '@tabler/icons-react';
+import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Group, List, Menu, Popover, Stack, Table, Text, TextInput, Textarea, Title, UnstyledButton } from '@mantine/core';
+import { useLocalStorage } from '@mantine/hooks';
+import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconSquareMinus, IconSquarePlus, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { Fragment, useReducer, useState } from 'react';
 import { allParts, columnOrder, newId, orderedParts, plan, round } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { CustomCell, DateCell, openColumnsForm } from './Columns.jsx';
 import { OrdersDrawer, openOrderForm, orderableParts } from './Orders.jsx';
+import { PartSheet, PhoneParts, ShopTotals } from './PhoneParts.jsx';
 import { PriceForm } from './PriceForm.jsx';
+import { ProjectSwitcher } from './ProjectSwitcher.jsx';
 import { day, money, parseMoney, plural, taxLabel, when } from './format.js';
 import { byShopName, createShop, shopFields } from './records.js';
-import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, usePage } from './ui.jsx';
+import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
 
-// A test for parts matching every word typed, in the description, part number or a custom column.
+// A test for parts matching every word typed, in the name, part number or a custom field.
 // Dashes and spaces are ignored, so 4851060121 finds 48510-60121. Null when nothing is typed.
 const squash = (text) => String(text ?? '').toLowerCase().replace(/[\s-]/g, '');
 function partMatcher(query) {
@@ -32,7 +34,7 @@ async function loadProject(groupId, projectId) {
   const [settings, shops, project, group, list] = await Promise.all([api.load('settings'), api.load('shops'), api.load(path), api.load(`groups/${groupId}`), api.load('list')]);
   if (!project) throw new Error('This project does not exist.');
   const modified = list.find((g) => g.id === groupId)?.projects.find((p) => p.id === projectId)?.modified;
-  return { settings, shops, project, group, modified };
+  return { settings, shops, project, group, modified, list };
 }
 
 // What each part has cost so far, from every order it is in.
@@ -48,13 +50,13 @@ export function ProjectPage({ groupId, projectId }) {
   const [editing, setEditing] = useState(null);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [, redraw] = useReducer((n) => n + 1, 0);
-  const phone = useMediaQuery('(max-width: 720px)');
+  const phone = usePhone();
   // Collapsed sections, by name, remembered per project in this browser.
   const [collapsed, setCollapsed] = useLocalStorage({ key: `partfolio-collapsed:${groupId}/${projectId}`, defaultValue: [] });
   const [query, setQuery] = useState('');
   if (!data) return <Problem error={error} />;
 
-  const { settings, shops, project, group, modified } = data;
+  const { settings, shops, project, group, modified, list } = data;
   const result = plan(settings, shops, project);
   const g = {
     settings,
@@ -78,11 +80,21 @@ export function ProjectPage({ groupId, projectId }) {
   const addShop = async () => {
     const others = Object.entries(shops).filter(([id, v]) => !v.archived && !project.shops.includes(id)).sort(byShopName);
     const values = await askForm({
-      title: 'Add a shop column',
+      title: 'Add a shop',
       submit: 'Add',
       fields: [
-        { name: 'pick', label: 'Shop', type: 'select', value: others[0]?.[0] ?? '', options: [...others.map(([id, v]) => [id, v.name]), ['', 'New shop']] },
-        ...shopFields().map((f) => ({ ...f, required: false, showIf: (v) => v.pick === '' && (!f.showIf || f.showIf(v)) })),
+        {
+          name: 'pick',
+          label: 'Shop',
+          type: 'select',
+          value: others[0]?.[0] ?? '',
+          options: [...others.map(([id, v]) => [id, v.name]), ['', 'New shop']],
+        },
+        ...shopFields(settings).map((f) => ({
+          ...f,
+          required: false,
+          showIf: (v) => v.pick === '' && (!f.showIf || f.showIf(v)),
+        })),
       ],
     });
     if (!values) return;
@@ -95,7 +107,17 @@ export function ProjectPage({ groupId, projectId }) {
 
   const addSection = () =>
     act(async () => {
-      const v = await askForm({ title: 'New section', submit: 'Add', fields: [{ name: 'name', label: 'Name, such as Brakes or Engine', required: true }] });
+      const v = await askForm({
+        title: 'Add a section',
+        submit: 'Add',
+        fields: [
+          {
+            name: 'name',
+            label: 'Name, such as Brakes or Engine',
+            required: true,
+          },
+        ],
+      });
       if (v?.name.trim()) await api.edit(path, (p) => void p.sections.push({ name: v.name.trim(), parts: [] }));
     });
 
@@ -123,7 +145,42 @@ export function ProjectPage({ groupId, projectId }) {
       p.sections.splice(si + by, 0, section);
     });
 
+  // The project's tools: buttons on a wide screen, one menu on a phone.
+  const actions = [
+    {
+      key: 'add-shop',
+      label: 'Shop',
+      icon: <IconPlus size={16} />,
+      onClick: addShop,
+    },
+    {
+      key: 'add-section',
+      label: 'Section',
+      icon: <IconPlus size={16} />,
+      onClick: addSection,
+    },
+    {
+      key: 'columns',
+      label: 'Fields',
+      icon: <IconForms size={16} />,
+      onClick: () => openColumnsForm(g),
+    },
+    {
+      key: 'orders',
+      label: `Orders (${project.orders?.length ?? 0})`,
+      icon: <IconPackage size={16} />,
+      onClick: () => setOrdersOpen(true),
+    },
+  ];
   const editingPart = editing && findPart(project, editing.part);
+  const toggleSection = (name) => setCollapsed(collapsed.includes(name) ? collapsed.filter((n) => n !== name) : [...collapsed, name]);
+  const renameSection = (si, text) => {
+    const name = text.trim();
+    const old = project.sections[si].name;
+    if (!name || name === old) return;
+    if (collapsed.includes(old)) setCollapsed(collapsed.map((n) => (n === old ? name : n)));
+    return g.edit((p) => void (p.sections[si].name = name));
+  };
   const matches = partMatcher(query);
   const searching = Boolean(matches);
   const shownParts = (section) => (matches ? section.parts.filter(matches) : collapsed.includes(section.name) ? [] : section.parts);
@@ -135,154 +192,179 @@ export function ProjectPage({ groupId, projectId }) {
           Projects / {group?.name ?? groupId}
         </Anchor>
       }
-      title={project.name}
+      title={<ProjectTitle g={g} groupId={groupId} projectId={projectId} list={list} />}
       subtitle={[project.added && `Added ${day(project.added)}`, modified && `Modified ${when(modified)}`].filter(Boolean).join(' · ')}
       stats={[<Stat key="r" label="Remaining" value={$(result.remaining)} main data-remaining />, <Stat key="s" label="Spent" value={$(result.spent)} data-spent />]}
       tools={[
-        <Button key="shop" variant="default" leftSection={<IconPlus size={16} />} onClick={addShop} data-action="add-shop">
-          Shop
-        </Button>,
-        <Button key="section" variant="default" leftSection={<IconPlus size={16} />} onClick={addSection} data-action="add-section">
-          Section
-        </Button>,
-        <Button key="columns" variant="default" leftSection={<IconColumns size={16} />} onClick={() => openColumnsForm(g)} data-action="columns">
-          Columns
-        </Button>,
-        <Button key="orders" variant="default" leftSection={<IconPackage size={16} />} onClick={() => setOrdersOpen(true)} data-action="orders">
-          Orders ({project.orders?.length ?? 0})
-        </Button>,
+        ...(phone
+          ? [
+              <Menu key="more" position="bottom-start" withinPortal>
+                <Menu.Target>
+                  <Button variant="default" px="xs" aria-label="Project options" data-action="project-menu">
+                    <IconDotsVertical size={18} />
+                  </Button>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  {actions.map((a) => (
+                    <Menu.Item key={a.key} leftSection={a.icon} onClick={a.onClick} data-action={a.key}>
+                      {a.label}
+                    </Menu.Item>
+                  ))}
+                </Menu.Dropdown>
+              </Menu>,
+            ]
+          : actions.map((a) => (
+              <Button key={a.key} variant="default" leftSection={a.icon} onClick={a.onClick} data-action={a.key}>
+                {a.label}
+              </Button>
+            ))),
         <TextInput
           key="search"
           placeholder="Search parts"
-          aria-label="Search parts by description, part number or your own columns"
+          aria-label="Search parts by name, part number or your own fields"
           leftSection={<IconSearch size={16} />}
           rightSection={query ? <CloseButton size="sm" aria-label="Clear search" data-clear-search onClick={() => setQuery('')} /> : null}
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-          w={220}
+          w={phone ? undefined : 220}
+          flex={phone ? 1 : undefined}
           data-search
         />,
-        <Legend key="legend" />,
+        phone ? null : <Legend key="legend" />,
       ]}
       after={
         <>
           <Warnings warnings={result.warnings} />
           {columns.length ? null : <Text c="dimmed">Add a shop to start entering prices.</Text>}
-          {searching && !allParts(project).some(matches) ? <Text c="dimmed" data-no-match>No parts match "{query.trim()}".</Text> : null}
+          {searching && !allParts(project).some(matches) ? (
+            <Text c="dimmed" data-no-match>
+              No parts match "{query.trim()}".
+            </Text>
+          ) : null}
+          {phone && <ShopTotals g={g} />}
         </>
       }
     >
-      <Table className="grid" stickyHeader verticalSpacing={0} horizontalSpacing={0} fz="sm" onKeyDown={onGridKey}>
-        <Table.Thead>
-          <Totals g={g} />
-          <Table.Tr className="heads">
-            {g.order.map((key) => (
-              <Fragment key={key}>
-                {key === 'name' ? (
-                  <Table.Th className="col-name">
-                    <Group gap={4} wrap="nowrap">
-                      {project.sections.length > 0 &&
-                        (() => {
-                          const allShut = project.sections.every((s) => collapsed.includes(s.name));
-                          const label = allShut ? 'Expand all sections' : 'Collapse all sections';
-                          return (
-                            <ActionIcon variant="subtle" color="gray" size="sm" aria-label={label} title={label} data-collapse-all onClick={() => setCollapsed(allShut ? [] : project.sections.map((s) => s.name))}>
-                              {allShut ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
-                            </ActionIcon>
-                          );
-                        })()}
-                      Description
-                    </Group>
-                  </Table.Th>
-                ) : key === 'shops' ? (
-                  columns.map((v) => <ShopHead key={v} g={g} shop={v} />)
-                ) : key.startsWith('col:') ? (
-                  <Table.Th className={g.custom.get(key.slice(4)).type === 'number' ? 'col-custom num' : 'col-custom'} data-column={key.slice(4)}>
-                    {g.custom.get(key.slice(4)).name}
-                  </Table.Th>
-                ) : (
-                  <Table.Th className={HEAD_CLASS[key]}>{HEAD_TEXT[key]}</Table.Th>
-                )}
-              </Fragment>
-            ))}
-            <Table.Th className="col-menu" />
-          </Table.Tr>
-        </Table.Thead>
-        <DragDropContext onBeforeCapture={onBeforeCapture} onDragEnd={onDragEnd}>
-          {project.sections.map((section, si) => searching && !shownParts(section).length ? null : (
-            <Droppable key={si} droppableId={String(si)}>
-              {(drop) => (
-                <Table.Tbody ref={drop.innerRef} {...drop.droppableProps} data-section={si}>
-                  <Table.Tr className="section">
-                    <Table.Th colSpan={g.order.length + columns.length}>
-                      <Group gap="sm" wrap="nowrap" className="section-head">
-                        <ActionIcon
-                          variant="subtle"
-                          color="gray"
-                          size="sm"
-                          aria-label={`${collapsed.includes(section.name) ? 'Expand' : 'Collapse'} ${section.name}`}
-                          aria-expanded={!collapsed.includes(section.name)}
-                          data-collapse={si}
-                          onClick={() => setCollapsed(collapsed.includes(section.name) ? collapsed.filter((n) => n !== section.name) : [...collapsed, section.name])}
-                        >
-                          {collapsed.includes(section.name) ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
-                        </ActionIcon>
-                        <EditCell
-                          value={section.name}
-                          inputClass="section-name"
-                          aria-label="Section name"
-                          onCommit={(text) => {
-                            const name = text.trim();
-                            if (!name) return;
-                            if (collapsed.includes(section.name)) setCollapsed(collapsed.map((n) => (n === section.name ? name : n)));
-                            return g.edit((p) => void (p.sections[si].name = name));
-                          }}
-                        />
-                        <Text size="xs" c="dimmed" className="nowrap">
-                          {searching ? `${shownParts(section).length} of ${plural(section.parts.length, 'part')}` : plural(section.parts.length, 'part')}
-                        </Text>
-                        <Group gap={0} wrap="nowrap">
-                          {si > 0 && (
-                            <ActionIcon variant="subtle" color="gray" size="sm" onClick={() => moveSection(si, -1)} aria-label={`Move ${section.name} up`} title="Move section up">
-                              <IconArrowUp size={14} />
-                            </ActionIcon>
-                          )}
-                          {si < project.sections.length - 1 && (
-                            <ActionIcon variant="subtle" color="gray" size="sm" onClick={() => moveSection(si, 1)} aria-label={`Move ${section.name} down`} title="Move section down">
-                              <IconArrowDown size={14} />
-                            </ActionIcon>
-                          )}
-                        </Group>
-                        {section.parts.length ? null : (
-                          <Button size="compact-sm" variant="subtle" color="gray" onClick={() => g.edit((p) => void p.sections.splice(si, 1))}>
-                            Remove section
-                          </Button>
-                        )}
+      {phone ? (
+        <PhoneParts
+          g={g}
+          shownParts={shownParts}
+          searching={searching}
+          collapsed={collapsed}
+          toggle={toggleSection}
+          moveSection={moveSection}
+          rename={async (si) => {
+            const v = await askForm({
+              title: 'Rename section',
+              fields: [
+                {
+                  name: 'name',
+                  label: 'Name',
+                  value: project.sections[si].name,
+                  required: true,
+                },
+              ],
+            });
+            if (v) renameSection(si, v.name);
+          }}
+        />
+      ) : (
+        <Table className="grid" stickyHeader verticalSpacing={0} horizontalSpacing={0} fz="sm" onKeyDown={onGridKey}>
+          <Table.Thead>
+            <Totals g={g} />
+            <Table.Tr className="heads">
+              {g.order.map((key) => (
+                <Fragment key={key}>
+                  {key === 'name' ? (
+                    <Table.Th className="col-name">
+                      <Group gap={16} wrap="nowrap">
+                        {project.sections.length > 0 &&
+                          (() => {
+                            const allShut = project.sections.every((s) => collapsed.includes(s.name));
+                            const label = allShut ? 'Expand all sections' : 'Collapse all sections';
+                            return (
+                              <ActionIcon variant="subtle" color="gray" size="sm" aria-label={label} title={label} data-collapse-all onClick={() => setCollapsed(allShut ? [] : project.sections.map((s) => s.name))}>
+                                {allShut ? <IconArrowsMoveVertical size={15} /> : <IconFold size={15} />}
+                              </ActionIcon>
+                            );
+                          })()}
+                        Name
                       </Group>
                     </Table.Th>
-                  </Table.Tr>
-                  {shownParts(section).map((part, pi) => (
-                    <PartRow key={part.id} g={g} part={part} index={pi} locked={searching} />
-                  ))}
-                  {drop.placeholder}
-                  {searching || collapsed.includes(section.name) ? null : <AddRow g={g} section={section} si={si} />}
-                </Table.Tbody>
-              )}
-            </Droppable>
-          ))}
-        </DragDropContext>
-      </Table>
+                  ) : key === 'shops' ? (
+                    columns.map((v) => <ShopHead key={v} g={g} shop={v} />)
+                  ) : key.startsWith('col:') ? (
+                    <Table.Th className={g.custom.get(key.slice(4)).type === 'number' ? 'col-custom num' : 'col-custom'} data-column={key.slice(4)}>
+                      {g.custom.get(key.slice(4)).name}
+                    </Table.Th>
+                  ) : (
+                    <Table.Th className={HEAD_CLASS[key]}>{HEAD_TEXT[key]}</Table.Th>
+                  )}
+                </Fragment>
+              ))}
+              <Table.Th className="col-menu" />
+            </Table.Tr>
+          </Table.Thead>
+          <DragDropContext onBeforeCapture={onBeforeCapture} onDragEnd={onDragEnd}>
+            {project.sections.map((section, si) =>
+              searching && !shownParts(section).length ? null : (
+                <Droppable key={si} droppableId={String(si)}>
+                  {(drop) => (
+                    <Table.Tbody ref={drop.innerRef} {...drop.droppableProps} data-section={si}>
+                      <Table.Tr className="section">
+                        <Table.Th colSpan={g.order.length + columns.length}>
+                          <Group gap="sm" wrap="nowrap" className="section-head">
+                            <ActionIcon
+                              variant="subtle"
+                              color="gray"
+                              size="sm"
+                              aria-label={`${collapsed.includes(section.name) ? 'Expand' : 'Collapse'} ${section.name}`}
+                              aria-expanded={!collapsed.includes(section.name)}
+                              data-collapse={si}
+                              onClick={() => toggleSection(section.name)}
+                            >
+                              {collapsed.includes(section.name) ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
+                            </ActionIcon>
+                            <EditCell value={section.name} inputClass="section-name" aria-label="Section name" onCommit={(text) => renameSection(si, text)} />
+                            <Text size="xs" c="dimmed" className="nowrap">
+                              {searching ? `${shownParts(section).length} of ${plural(section.parts.length, 'part')}` : plural(section.parts.length, 'part')}
+                            </Text>
+                            <Group gap={0} wrap="nowrap">
+                              {si > 0 && (
+                                <ActionIcon variant="subtle" color="gray" size="sm" onClick={() => moveSection(si, -1)} aria-label={`Move ${section.name} up`} title="Move section up">
+                                  <IconArrowUp size={14} />
+                                </ActionIcon>
+                              )}
+                              {si < project.sections.length - 1 && (
+                                <ActionIcon variant="subtle" color="gray" size="sm" onClick={() => moveSection(si, 1)} aria-label={`Move ${section.name} down`} title="Move section down">
+                                  <IconArrowDown size={14} />
+                                </ActionIcon>
+                              )}
+                            </Group>
+                            {section.parts.length ? null : (
+                              <Button size="compact-sm" variant="subtle" color="gray" onClick={() => g.edit((p) => void p.sections.splice(si, 1))}>
+                                Remove section
+                              </Button>
+                            )}
+                          </Group>
+                        </Table.Th>
+                      </Table.Tr>
+                      {shownParts(section).map((part, pi) => (
+                        <PartRow key={part.id} g={g} part={part} index={pi} locked={searching} />
+                      ))}
+                      {drop.placeholder}
+                      {searching || collapsed.includes(section.name) ? null : <AddRow g={g} section={section} si={si} />}
+                    </Table.Tbody>
+                  )}
+                </Droppable>
+              ),
+            )}
+          </DragDropContext>
+        </Table>
+      )}
       <OrdersDrawer g={g} opened={ordersOpen} onClose={() => setOrdersOpen(false)} />
-      <Drawer
-        opened={Boolean(editingPart) && phone}
-        onClose={() => setEditing(null)}
-        position="bottom"
-        styles={{ content: { height: 'auto' } }}
-        title={editingPart && <PriceTitle part={editingPart} shop={shops[editing.shop]} />}
-      >
-        {editingPart && <PriceForm g={g} part={editingPart} shop={editing.shop} />}
-      </Drawer>
+      {phone && <PartSheet g={g} part={editingPart} shop={editing?.shop} />}
     </Page>
   );
 }
@@ -333,7 +415,7 @@ function rowCells(g, render, blank = {}) {
 }
 
 const Legend = () => (
-  <Group gap={6} ml="auto" visibleFrom="sm" className="legend">
+  <Group gap={6} ml="auto" className="legend">
     <span className="swatch chosen" />
     Best price
     <span className="swatch bought" />
@@ -361,8 +443,38 @@ function Warnings({ warnings }) {
 }
 
 function ShopHead({ g, shop }) {
-  const { shops, result, project } = g;
+  const v = g.shops[shop];
+  return (
+    <Table.Th className="col-shop num" data-shop={shop} title={taxLabel(v, g.settings)}>
+      {v.name}
+      <ShopMenu g={g} shop={shop}>
+        <ActionIcon variant="subtle" color="gray" size="sm" className="shop-menu" aria-label={`${v.name} options`} title={`${v.name} options`}>
+          <IconDotsVertical size={16} />
+        </ActionIcon>
+      </ShopMenu>
+    </Table.Th>
+  );
+}
+
+// A shop column's options, opened from its header, or from its total on a phone.
+export function ShopMenu({ g, shop, children }) {
+  const { shops, project } = g;
   const v = shops[shop];
+  const setShipping = async () => {
+    const values = await askForm({
+      title: `Estimate shipping from ${v.name}`,
+      fields: [
+        {
+          name: 'amount',
+          label: 'What you expect to pay for shipping, empty for none',
+          value: project.shipping?.[shop] ?? '',
+          money: true,
+        },
+      ],
+    });
+    if (values) g.edit((p) => saveShipping(p, shop, values.amount));
+  };
+  const orderable = orderableParts(project, shop).length > 0;
   const removeShop = async () => {
     const priced = allParts(project).filter((p) => p.prices?.[shop]).length;
     if (!(await askConfirm('Remove shop', `Remove ${v.name} from this project${priced ? ` and its ${priced} price(s)` : ''}?`, 'Remove'))) return;
@@ -373,48 +485,87 @@ function ShopHead({ g, shop }) {
     });
   };
   return (
-    <Table.Th className="col-shop num" data-shop={shop} title={taxLabel(v, g.settings)}>
-      {v.name}
-      <Menu position="bottom-end" width={220} withinPortal>
-        <Menu.Target>
-          <ActionIcon variant="subtle" color="gray" size="sm" className="shop-menu" aria-label={`${v.name} options`} title={`${v.name} options`}>
-            <IconDots size={16} />
-          </ActionIcon>
-        </Menu.Target>
-        <Menu.Dropdown>
-          <Menu.Label>{taxLabel(v, g.settings)}</Menu.Label>
-          {orderableParts(project, shop).length > 0 && <Menu.Item onClick={() => openOrderForm(g, shop)}>Record order…</Menu.Item>}
-          {v.url && (
-            <Menu.Item component="a" href={v.url} target="_blank" rel="noreferrer" rightSection={<IconExternalLink size={14} />}>
-              Open website
-            </Menu.Item>
-          )}
-          {(orderableParts(project, shop).length > 0 || v.url) && <Menu.Divider />}
-          {project.orders?.some((o) => o.shop === shop) ? (
-            <Menu.Item disabled leftSection={<IconLock size={14} />}>
-              Has orders, so it stays
-            </Menu.Item>
-          ) : (
-            <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={removeShop}>
-              Remove from project
-            </Menu.Item>
-          )}
-        </Menu.Dropdown>
-      </Menu>
-    </Table.Th>
+    <Menu position="bottom-end" width={220} withinPortal>
+      <Menu.Target>{children}</Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Label>{[taxLabel(v, g.settings), orderable && project.shipping?.[shop] != null && `shipping ${g.$(project.shipping[shop])}`].filter(Boolean).join(' · ')}</Menu.Label>
+        {orderable && (
+          <Menu.Item onClick={setShipping} rightSection={<IconTruckDelivery size={14} />}>
+            Estimate shipping
+          </Menu.Item>
+        )}
+        {orderable && (
+          <Menu.Item onClick={() => openOrderForm(g, shop)} rightSection={<IconReceipt size={14} />}>
+            Record an order
+          </Menu.Item>
+        )}
+        {v.url && (
+          <Menu.Item component="a" href={v.url} target="_blank" rel="noreferrer" rightSection={<IconExternalLink size={14} />}>
+            Open website
+          </Menu.Item>
+        )}
+        {(orderable || v.url) && <Menu.Divider />}
+        {project.orders?.some((o) => o.shop === shop) ? (
+          <Menu.Item disabled rightSection={<IconLock size={14} />} title={`${v.name} has orders in this project, so it stays.`}>
+            Remove from project
+          </Menu.Item>
+        ) : (
+          <Menu.Item color="red" rightSection={<IconTrash size={14} />} onClick={removeShop}>
+            Remove from project
+          </Menu.Item>
+        )}
+      </Menu.Dropdown>
+    </Menu>
   );
 }
 
 // A column with nothing left to buy: if it has orders, say so and show what they cost.
-function AllOrdered({ g, shop }) {
-  const orders = (g.project.orders ?? []).filter((o) => o.shop === shop);
-  if (!orders.length) return null;
-  const spent = round(orders.reduce((s, o) => s + (o.total ?? 0), 0));
+// A shop's orders in this project and what they cost.
+export function shopOrders(project, shop) {
+  const orders = (project.orders ?? []).filter((o) => o.shop === shop);
+  return {
+    count: orders.length,
+    spent: round(orders.reduce((s, o) => s + (o.total ?? 0), 0)),
+  };
+}
+
+// A shop column's total. A check after it says the shop has orders: grey while parts are left to
+// buy there, blue with what the orders cost once everything is ordered. Either opens the orders.
+function ColumnTotal({ g, shop }) {
+  const total = g.result.shops[shop];
+  const { count, spent } = shopOrders(g.project, shop);
+  if (total)
+    return (
+      <Group justify="flex-end" gap={4} wrap="nowrap">
+        <span data-foot={shop}>{g.$(total.total)}</span>
+        {count ? (
+          <ActionIcon
+            variant="transparent"
+            color="gray"
+            size="xs"
+            onClick={g.showOrders}
+            title={`${plural(count, 'order')} so far came to ${g.$(spent)}. Click to see them.`}
+            aria-label={`Orders at ${g.shops[shop].name}`}
+            data-some-ordered={shop}
+          >
+            <IconCircleCheck size={15} />
+          </ActionIcon>
+        ) : null}
+      </Group>
+    );
+  if (!count) return null;
   return (
-    <UnstyledButton onClick={g.showOrders} title={`All ordered: ${plural(orders.length, 'order')} came to ${g.$(spent)}. Click to see them.`} aria-label={`All ordered at ${g.shops[shop].name}, ${g.$(spent)}`} data-foot-ordered={shop} fz="inherit" fw="inherit">
+    <UnstyledButton
+      onClick={g.showOrders}
+      title={`All ordered: ${plural(count, 'order')} came to ${g.$(spent)}. Click to see them.`}
+      aria-label={`All ordered at ${g.shops[shop].name}, ${g.$(spent)}`}
+      data-foot-ordered={shop}
+      fz="inherit"
+      fw="inherit"
+    >
       <Group justify="flex-end" gap={4} wrap="nowrap" c="blue.7">
-        <IconCircleCheck size={15} />
         <span className="tabular">{g.$(spent)}</span>
+        <IconCircleCheck size={15} />
       </Group>
     </UnstyledButton>
   );
@@ -459,14 +610,14 @@ function Totals({ g }) {
             key === 'name' ? (
               <Table.Th className="col-name label">
                 <UnstyledButton onClick={() => setOpen(!open)} aria-expanded={open} data-action="toggle-totals" className="totals-toggle">
-                  {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+                  <span className="toggle-icon">{open ? <IconSquareMinus size={15} /> : <IconSquarePlus size={15} />}</span>
                   Totals
                 </UnstyledButton>
               </Table.Th>
             ) : key === 'shops' ? (
               columns.map((v) => (
                 <Table.Td key={v} className="num pad">
-                  {result.shops[v] ? <span data-foot={v}>{g.$(result.shops[v].total)}</span> : <AllOrdered g={g} shop={v} />}
+                  <ColumnTotal g={g} shop={v} />
                 </Table.Td>
               ))
             ) : key === 'best' ? (
@@ -488,9 +639,11 @@ function Totals({ g }) {
               g,
               (col) =>
                 col === 'name' ? (
-                  <Table.Th className="col-name label">{label}</Table.Th>
+                  <Table.Th className="col-name label" title={key === 'shipping' ? "Set each shop's shipping from its ⋯ menu." : undefined}>
+                    {label}
+                  </Table.Th>
                 ) : col === 'shops' ? (
-                  columns.map((v) => (key === 'shipping' ? <ShippingCell key={v} g={g} shop={v} /> : cell(result.shops[v]?.[key], { key: v, 'data-shop': v })))
+                  columns.map((v) => cell(result.shops[v]?.[key], { key: v, 'data-shop': v }))
                 ) : col === 'best' ? (
                   cell(best[key])
                 ) : col === 'spent' ? (
@@ -504,29 +657,12 @@ function Totals({ g }) {
   );
 }
 
-// The shipping you expect to pay this shop for this project's order, typed into the totals breakdown.
-function ShippingCell({ g, shop }) {
-  const value = g.project.shipping?.[shop];
-  return (
-    <Table.Td data-shop={shop}>
-      <EditCell
-        value={value == null ? '' : g.$(value)}
-        inputClass="num"
-        placeholder="add"
-        aria-label={`Shipping from ${g.shops[shop].name}`}
-        data-key={`shipping:${shop}`}
-        onCommit={(typed) =>
-          g.edit((p) => {
-            const amount = parseMoney(typed);
-            p.shipping ??= {};
-            if (amount === undefined) delete p.shipping[shop];
-            else p.shipping[shop] = amount;
-            if (!Object.keys(p.shipping).length) delete p.shipping;
-          })
-        }
-      />
-    </Table.Td>
-  );
+function saveShipping(p, shop, typed) {
+  const amount = parseMoney(typed);
+  p.shipping ??= {};
+  if (amount === undefined) delete p.shipping[shop];
+  else p.shipping[shop] = amount;
+  if (!Object.keys(p.shipping).length) delete p.shipping;
 }
 
 const Tag = ({ color, children, ...props }) => (
@@ -542,7 +678,6 @@ function PartRow({ g, part, index, locked }) {
     <EditCell
       value={part[key]}
       inputClass={inputClass}
-      tooltip={key === 'name' ? (part.notes ?? '') : undefined}
       aria-label={`${label} of ${part.name}`}
       inputMode={key === 'qty' ? 'numeric' : undefined}
       data-col={key}
@@ -554,7 +689,7 @@ function PartRow({ g, part, index, locked }) {
           if (key === 'qty') {
             if (!/^\d+$/.test(raw)) throw new Error('Quantity must be a whole number. Use 0 to keep a part as an alternative.');
             target.qty = Number(raw);
-          } else if (key === 'name' && !raw) throw new Error('A part needs a description.');
+          } else if (key === 'name' && !raw) throw new Error('A part needs a name.');
           else if (raw) target[key] = raw;
           else delete target[key];
         })
@@ -576,7 +711,8 @@ function PartRow({ g, part, index, locked }) {
                     <span {...drag.dragHandleProps} className="grip" aria-label={`Drag ${part.name} to move it`} title="Drag to move">
                       <IconGripVertical size={14} />
                     </span>
-                    {field('name', 'Description')}
+                    {field('name', 'Name')}
+                    <NotesButton g={g} part={part} />
                   </Group>
                 </Table.Td>
               );
@@ -617,6 +753,59 @@ function PartRow({ g, part, index, locked }) {
         </Table.Tr>
       )}
     </Draggable>
+  );
+}
+
+// A part's notes, from a note button in its name cell. It shows when a part has notes, and
+// on the row being pointed at or used so notes can be added.
+function NotesButton({ g, part }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const has = Boolean(part.notes);
+  const save = (e) => {
+    e.preventDefault();
+    setOpen(false);
+    g.edit((p) => {
+      const target = findPart(p, part.id);
+      if (text.trim()) target.notes = text.trim();
+      else delete target.notes;
+    });
+  };
+  return (
+    <Popover opened={open} onChange={setOpen} position="bottom-start" shadow="md" trapFocus returnFocus withinPortal>
+      <Popover.Target>
+        <ActionIcon
+          variant="subtle"
+          color={has ? 'blue' : 'gray'}
+          size="sm"
+          className={has ? 'notes-button has-notes' : 'notes-button'}
+          aria-label={has ? `Notes on ${part.name}: ${part.notes}` : `Add notes to ${part.name}`}
+          title={part.notes || 'Add notes'}
+          data-notes={part.id}
+          onClick={() => {
+            setText(part.notes ?? '');
+            setOpen(!open);
+          }}
+        >
+          <IconNotes size={15} />
+        </ActionIcon>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <form onSubmit={save} aria-label={`Notes on ${part.name}`}>
+          <Stack gap="xs" w={300}>
+            <Textarea label={`Notes on ${part.name}`} value={text} onChange={(e) => setText(e.currentTarget.value)} autosize minRows={3} maxRows={10} data-autofocus />
+            <Group justify="space-between">
+              <Text size="xs" c="dimmed">
+                Empty removes them
+              </Text>
+              <Button size="xs" type="submit" data-submit>
+                Save
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      </Popover.Dropdown>
+    </Popover>
   );
 }
 
@@ -703,27 +892,34 @@ function BestCell({ g, part }) {
   return <Table.Td className="best pad">{content}</Table.Td>;
 }
 
+// Adds a part to a section from typed text. Gives the new part's id, or nothing if it wasn't added.
+export async function addPart(g, si, { name, partNumber = '', qty = '' }) {
+  const id = newId(allParts(g.project).map((x) => x.id));
+  const added = await g.edit((p) => {
+    const part = {
+      id: allParts(p).some((x) => x.id === id) ? newId(allParts(p).map((x) => x.id)) : id,
+      name: name.trim(),
+      qty: /^\d+$/.test(qty.trim()) ? Number(qty.trim()) : 1,
+      prices: {},
+    };
+    if (partNumber.trim()) part.partNumber = partNumber.trim();
+    p.sections[si].parts.push(part);
+  });
+  return added ? id : undefined;
+}
+
 function AddRow({ g, section, si }) {
   const blank = { name: '', partNumber: '', qty: '1' };
   const [v, setV] = useState(blank);
-  const input = (key, props) => (
-    <CellInput value={v[key]} onChange={(e) => setV({ ...v, [key]: e.currentTarget.value })} data-dirty={v[key] !== blank[key] || undefined} {...props} />
-  );
-  // Saves the new part on Enter, when focus leaves the row with a description typed, or when a
+  const input = (key, props) => <CellInput value={v[key]} onChange={(e) => setV({ ...v, [key]: e.currentTarget.value })} data-dirty={v[key] !== blank[key] || undefined} {...props} />;
+  // Saves the new part on Enter, when focus leaves the row with a name typed, or when a
   // shop's price cell is clicked. Gives the new part's id, or nothing if it wasn't added.
   const add = async () => {
-    const name = v.name.trim();
-    if (!name) return;
-    const qty = /^\d+$/.test(v.qty.trim()) ? Number(v.qty.trim()) : 1;
-    const id = newId(allParts(g.project).map((x) => x.id));
+    if (!v.name.trim()) return;
     setV(blank);
-    const added = await g.edit((p) => {
-      const part = { id: allParts(p).some((x) => x.id === id) ? newId(allParts(p).map((x) => x.id)) : id, name, qty, prices: {} };
-      if (v.partNumber.trim()) part.partNumber = v.partNumber.trim();
-      p.sections[si].parts.push(part);
-    });
-    if (!added) setV(v);
-    return added ? id : undefined;
+    const id = await addPart(g, si, v);
+    if (!id) setV(v);
+    return id;
   };
   // Clicking a shop's empty price cell adds the part from what is typed, then opens that price's editor.
   const addPrice = async (shop, e) => {
@@ -744,7 +940,12 @@ function AddRow({ g, section, si }) {
     <Table.Tr className="add-row" onKeyDown={onKeyDown} onBlur={onBlur}>
       {rowCells(g, (key) =>
         key === 'name' ? (
-          <Table.Td className="col-name">{input('name', { placeholder: '+ Add a part', 'aria-label': `New part description in ${section.name}` })}</Table.Td>
+          <Table.Td className="col-name">
+            {input('name', {
+              placeholder: '+ Part',
+              'aria-label': `New part name in ${section.name}`,
+            })}
+          </Table.Td>
         ) : key === 'partNumber' ? (
           <Table.Td>{input('partNumber', { placeholder: 'Part number', 'aria-label': `New part number in ${section.name}`, inputClass: 'mono' })}</Table.Td>
         ) : key === 'qty' ? (
@@ -764,5 +965,44 @@ function AddRow({ g, section, si }) {
         ) : null,
       )}
     </Table.Tr>
+  );
+}
+
+// The project's name, renamed by clicking it, and a picker for every other project.
+function ProjectTitle({ g, groupId, projectId, list }) {
+  const [draft, setDraft] = useState(null);
+  const name = g.project.name;
+  const commit = () => {
+    const text = draft?.trim();
+    setDraft(null);
+    if (text && text !== name) g.edit((p) => void (p.name = text));
+  };
+  return (
+    <Group gap={4} wrap="nowrap" preventGrowOverflow={false} className="project-title">
+      <Title order={1} size="h3" className="title-name">
+        {draft == null ? (
+          <UnstyledButton className="title-button" title="Rename" aria-label={`Rename ${name}`} data-project-title onClick={() => setDraft(name)}>
+            {name}
+          </UnstyledButton>
+        ) : (
+          <TextInput
+            className="title-input"
+            aria-label="Project name"
+            data-project-title-input
+            style={{ width: `calc(${Math.max(draft.length, 8)}ch + 24px)`, maxWidth: '100%' }}
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.currentTarget.value)}
+            onFocus={(e) => e.currentTarget.select()}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+              if (e.key === 'Escape') setDraft(null);
+            }}
+          />
+        )}
+      </Title>
+      <ProjectSwitcher list={list} current={`${groupId}/${projectId}`} />
+    </Group>
   );
 }

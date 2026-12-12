@@ -1,0 +1,392 @@
+// The project on a phone: one line per part with its best price, and a sheet that edits a part and
+// its price at every shop. The grid needs a wide screen; this shows the same plan.
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Drawer, Group, Menu, ScrollArea, Stack, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconCircleCheck, IconDotsVertical, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
+import { useState } from 'react';
+import { allParts, isWebUrl, round, webUrl } from '../../lib/partfolio.mjs';
+import { PriceForm } from './PriceForm.jsx';
+import { ShopMenu, addPart, shopOrders } from './ProjectPage.jsx';
+import { day, plural, taxLabel } from './format.js';
+import { askConfirm, askForm } from './ui.jsx';
+
+const findPart = (project, id) => allParts(project).find((x) => x.id === id);
+
+// Each shop's total. Tapping one opens that shop's options, including its shipping.
+export function ShopTotals({ g }) {
+  if (!g.columns.length) return null;
+  return (
+    <ScrollArea type="never" className="shop-totals">
+      <Group gap={6} wrap="nowrap">
+        {g.columns.map((shop) => (
+          <ShopMenu key={shop} g={g} shop={shop}>
+            <UnstyledButton className="shop-total" data-shop-total={shop} aria-label={`${g.shops[shop].name} options`}>
+              <Text size="xs" c="dimmed" truncate maw={150}>
+                {g.shops[shop].name}
+              </Text>
+              <ShopAmount g={g} shop={shop} />
+            </UnstyledButton>
+          </ShopMenu>
+        ))}
+      </Group>
+    </ScrollArea>
+  );
+}
+
+// What a shop comes to: its total, or once everything there is ordered, what its orders cost.
+function ShopAmount({ g, shop }) {
+  const { count, spent } = shopOrders(g.project, shop);
+  if (g.result.shops[shop])
+    return (
+      <Group gap={4} wrap="nowrap">
+        <Text size="sm" fw={650} className="tabular" data-foot={shop}>
+          {g.$(g.result.shops[shop].total)}
+        </Text>
+        {count ? <IconCircleCheck size={15} color="var(--mantine-color-gray-6)" aria-label="Some ordered" /> : null}
+      </Group>
+    );
+  if (!count)
+    return (
+      <Text size="sm" c="dimmed">
+        nothing yet
+      </Text>
+    );
+  return (
+    <Group gap={4} wrap="nowrap" c="blue.7" title="All ordered" data-foot-ordered={shop}>
+      <Text size="sm" fw={650} c="blue.7" className="tabular">
+        {g.$(spent)}
+      </Text>
+      <IconCircleCheck size={15} />
+    </Group>
+  );
+}
+
+// The sections and their parts, one line each.
+export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename, moveSection }) {
+  const { project } = g;
+  const add = async (si) => {
+    const values = await askForm({
+      title: `Add a part to ${project.sections[si].name}`,
+      submit: 'Add',
+      fields: [
+        { name: 'name', label: 'Name', required: true },
+        { name: 'partNumber', label: 'Part number' },
+        { name: 'qty', label: 'Qty', value: '1', type: 'text' },
+      ],
+    });
+    if (!values?.name.trim()) return;
+    const id = await addPart(g, si, values);
+    if (id) g.setEditing({ part: id });
+  };
+  return (
+    <div className="phone-parts">
+      {project.sections.map((section, si) => {
+        const parts = shownParts(section);
+        if (searching && !parts.length) return null;
+        const shut = collapsed.includes(section.name);
+        return (
+          <section key={si} data-section={si}>
+            <Group className="phone-section" gap={4} wrap="nowrap">
+              <UnstyledButton onClick={() => toggle(section.name)} aria-expanded={!shut} data-collapse={si} className="phone-section-name">
+                {shut ? <IconChevronRight size={16} /> : <IconChevronDown size={16} />}
+                <Text fw={700} size="sm" truncate>
+                  {section.name}
+                </Text>
+              </UnstyledButton>
+              <Text size="xs" c="dimmed" className="nowrap" ml="auto">
+                {searching ? `${parts.length} of ${plural(section.parts.length, 'part')}` : plural(section.parts.length, 'part')}
+              </Text>
+              <Menu position="bottom-end" withinPortal>
+                <Menu.Target>
+                  <ActionIcon variant="subtle" color="gray" aria-label={`${section.name} options`}>
+                    <IconDotsVertical size={16} />
+                  </ActionIcon>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item onClick={() => rename(si)} rightSection={<IconPencil size={14} />}>
+                    Rename
+                  </Menu.Item>
+                  {si > 0 && (
+                    <Menu.Item onClick={() => moveSection(si, -1)} rightSection={<IconArrowUp size={14} />}>
+                      Move up
+                    </Menu.Item>
+                  )}
+                  {si < project.sections.length - 1 && (
+                    <Menu.Item onClick={() => moveSection(si, 1)} rightSection={<IconArrowDown size={14} />}>
+                      Move down
+                    </Menu.Item>
+                  )}
+                  {section.parts.length ? null : (
+                    <Menu.Item color="red" rightSection={<IconTrash size={14} />} onClick={() => g.edit((p) => void p.sections.splice(si, 1))}>
+                      Remove section
+                    </Menu.Item>
+                  )}
+                </Menu.Dropdown>
+              </Menu>
+            </Group>
+            {parts.map((part) => (
+              <PartLine key={part.id} g={g} part={part} />
+            ))}
+            {searching || shut ? null : (
+              <UnstyledButton className="phone-part phone-add" onClick={() => add(si)} data-phone-add={si}>
+                <IconPlus size={14} /> Part
+              </UnstyledButton>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+// What a part comes to: its best price and shop, or why it has none.
+function Outcome({ g, part, long }) {
+  const best = g.result.best[part.id];
+  const order = g.ordered.get(part.id);
+  if (order)
+    return (
+      <Badge size="sm" variant="light" color="blue" tt="none">
+        ordered at {g.shops[order.shop]?.name ?? order.shop}
+      </Badge>
+    );
+  if (part.qty === 0) return <Text size="sm" c="dimmed">not buying</Text>;
+  if (g.result.unpriced.includes(part.id))
+    return (
+      <Badge size="sm" variant="light" color="orange" tt="none">
+        no price
+      </Badge>
+    );
+  if (!best) return null;
+  return long ? (
+    <Text size="sm">
+      Best at {g.shops[best.shop].name}, <b className="tabular">{g.$(best.amount)}</b>
+      {part.qty > 1 ? ` for ${part.qty}` : ''}
+    </Text>
+  ) : (
+    <div className="phone-best">
+      <Text size="sm" fw={650} c="green.9" className="tabular">
+        {g.$(best.amount)}
+      </Text>
+      <Text size="xs" c="dimmed" truncate>
+        {g.shops[best.shop].name}
+      </Text>
+    </div>
+  );
+}
+
+function PartLine({ g, part }) {
+  const cls = ['phone-part', part.qty === 0 && 'zero', g.ordered.has(part.id) && 'is-ordered'].filter(Boolean).join(' ');
+  return (
+    <UnstyledButton className={cls} onClick={() => g.setEditing({ part: part.id })} data-part={part.id}>
+      <Text size="sm" className="phone-part-name">
+        {part.name}
+        {part.qty > 1 ? <span className="phone-qty"> ×{part.qty}</span> : null}
+      </Text>
+      <Outcome g={g} part={part} />
+    </UnstyledButton>
+  );
+}
+
+// The sheet for one part: every shop's price, then its details. A price opens its own form in the
+// same sheet, and saving it comes back here.
+export function PartSheet({ g, part, shop }) {
+  const back = () => g.setEditing({ part: part.id });
+  return (
+    <Drawer
+      opened={Boolean(part)}
+      onClose={() => g.setEditing(null)}
+      position="bottom"
+      size="auto"
+      styles={{ content: { maxHeight: '90dvh' } }}
+      title={
+        part && (
+          <Group gap="xs" wrap="nowrap">
+            {shop && (
+              <ActionIcon variant="subtle" color="gray" onClick={back} aria-label="Back to the part" data-back>
+                <IconArrowLeft size={18} />
+              </ActionIcon>
+            )}
+            <div>
+              <Text fw={650}>{part.name}</Text>
+              <Text size="xs" c="dimmed">
+                {shop ? g.shops[shop].name : [part.partNumber, part.qty === 1 ? null : `Qty ${part.qty}`].filter(Boolean).join(' · ')}
+              </Text>
+            </div>
+          </Group>
+        )
+      }
+      data-part-sheet
+    >
+      {part && (shop ? <PriceForm g={{ ...g, setEditing: back }} part={part} shop={shop} /> : <PartDetails key={part.id} g={g} part={part} />)}
+    </Drawer>
+  );
+}
+
+function PartDetails({ g, part }) {
+  const ordered = g.ordered.get(part.id);
+  // Once ordered, prices are a record: only the shop it was bought from and those that had a price are worth showing.
+  const shops = ordered ? [...new Set([...g.columns.filter((shop) => shop === ordered.shop || part.prices?.[shop]), ordered.shop])].filter((shop) => g.shops[shop]) : g.columns;
+  const remove = async () => {
+    if (!(await askConfirm('Delete part', `Delete "${part.name}"?`, 'Delete'))) return;
+    g.setEditing(null);
+    g.edit((p) => p.sections.forEach((s) => (s.parts = s.parts.filter((x) => x.id !== part.id))));
+  };
+  return (
+    <Stack gap="md">
+      <Outcome g={g} part={part} long />
+      <div>
+        {shops.map((shop) => (
+          <ShopPrice key={shop} g={g} part={part} shop={shop} />
+        ))}
+        {g.columns.length ? null : (
+          <Text size="sm" c="dimmed">
+            Add a shop to enter prices.
+          </Text>
+        )}
+        {ordered ? (
+          <Text size="xs" c="dimmed" mt="xs" data-prices-locked>
+            Prices are kept as they were when you ordered.
+          </Text>
+        ) : null}
+      </div>
+      <DetailsForm g={g} part={part} />
+      {g.spent[part.id] != null && (
+        <Text size="sm" c="dimmed">
+          Spent {g.$(g.spent[part.id])}
+          {ordered ? `, ordered ${day(ordered.date)}` : ''}.
+        </Text>
+      )}
+      {ordered ? null : (
+        <Button variant="subtle" color="red" onClick={remove} data-delete-part>
+          Delete part
+        </Button>
+      )}
+    </Stack>
+  );
+}
+
+function ShopPrice({ g, part, shop }) {
+  const price = part.prices?.[shop];
+  const v = g.shops[shop];
+  const intl = v.international === true;
+  const extra = intl ? round((price?.duties ?? 0) + (price?.taxes ?? 0)) : 0;
+  const order = g.ordered.get(part.id);
+  const locked = Boolean(order);
+  // Where it was bought, show what was paid for each listing.
+  const paid = order?.shop === shop ? order.items.find((item) => item.part === part.id)?.price : undefined;
+  const state = g.ordered.get(part.id)?.shop === shop ? 'bought' : g.result.best[part.id]?.shop === shop ? 'chosen' : '';
+  return (
+    <Group justify="space-between" wrap="nowrap" className="phone-price-row">
+      <div>
+        <Text size="sm">{v.name}</Text>
+        <Text size="xs" c="dimmed">
+          {taxLabel(v, g.settings)}
+          {price?.url ? (
+            <>
+              {' · '}
+              <Anchor href={price.url} target="_blank" rel="noreferrer" inherit>
+                listing
+              </Anchor>
+            </>
+          ) : null}
+        </Text>
+      </div>
+      <UnstyledButton
+        className={`phone-price ${state}`}
+        disabled={locked}
+        onClick={() => g.setEditing({ part: part.id, shop })}
+        aria-label={`${v.name} price of ${part.name}`}
+        data-phone-price={shop}
+      >
+        {paid != null ? g.$(paid) : price ? g.$(price.price) : locked ? '' : 'add'}
+        {extra ? <small className="extra"> +{g.$(extra)}</small> : null}
+        {price?.pack ? <small className="extra"> /{price.pack}</small> : null}
+      </UnstyledButton>
+    </Group>
+  );
+}
+
+// What the grid's other columns hold, saved together.
+function DetailsForm({ g, part }) {
+  const custom = g.project.columns ?? [];
+  const initial = {
+    name: part.name,
+    partNumber: part.partNumber ?? '',
+    qty: String(part.qty),
+    expected: part.expected ?? '',
+    notes: part.notes ?? '',
+    ...Object.fromEntries(custom.map((c) => [`col:${c.id}`, part.fields?.[c.id] ?? (c.type === 'check' ? false : '')])),
+  };
+  const [v, setV] = useState(initial);
+  const dirty = JSON.stringify(v) !== JSON.stringify(initial);
+  const set = (key) => (e) => setV({ ...v, [key]: e.currentTarget.type === 'checkbox' ? e.currentTarget.checked : e.currentTarget.value });
+  const text = (key, label, props) => <TextInput label={label} value={v[key]} onChange={set(key)} {...props} />;
+
+  const save = (e) => {
+    e.preventDefault();
+    g.edit((p) => {
+      const target = findPart(p, part.id);
+      const name = v.name.trim();
+      if (!name) throw new Error('A part needs a name.');
+      if (!/^\d+$/.test(v.qty.trim())) throw new Error('Quantity must be a whole number. Use 0 to keep a part as an alternative.');
+      target.name = name;
+      target.qty = Number(v.qty.trim());
+      for (const key of ['partNumber', 'expected', 'notes']) {
+        const raw = v[key].trim();
+        if (raw) target[key] = raw;
+        else delete target[key];
+      }
+      const fields = {};
+      for (const c of custom) {
+        const raw = v[`col:${c.id}`];
+        if (c.type === 'check') {
+          if (raw) fields[c.id] = true;
+          continue;
+        }
+        const t = String(raw).trim();
+        if (!t) continue;
+        if (c.type === 'link') {
+          const url = webUrl(t);
+          if (!isWebUrl(url)) throw new Error(`${c.name} takes a web address, starting with https://`);
+          fields[c.id] = url;
+        } else if (c.type === 'number') {
+          const n = Number(t.replace(/,/g, ''));
+          if (!Number.isFinite(n)) throw new Error(`${c.name} takes a number.`);
+          fields[c.id] = n;
+        } else fields[c.id] = t;
+      }
+      if (Object.keys(fields).length) target.fields = fields;
+      else delete target.fields;
+    });
+  };
+
+  return (
+    <form onSubmit={save} data-part-details>
+      <Stack gap="xs">
+        {text('name', 'Name', { required: true })}
+        <Group gap="xs" grow>
+          {text('partNumber', 'Part number')}
+          {text('qty', 'Qty', { inputMode: 'numeric', maw: 90 })}
+        </Group>
+        {text('expected', 'Expected by', { type: 'date' })}
+        {custom.map((c) =>
+          c.type === 'check' ? (
+            <Checkbox key={c.id} label={c.name} checked={v[`col:${c.id}`] === true} onChange={set(`col:${c.id}`)} />
+          ) : (
+            <TextInput
+              key={c.id}
+              label={c.name}
+              value={v[`col:${c.id}`]}
+              onChange={set(`col:${c.id}`)}
+              type={c.type === 'date' ? 'date' : c.type === 'link' ? 'url' : 'text'}
+              inputMode={c.type === 'number' ? 'decimal' : undefined}
+            />
+          ),
+        )}
+        <Textarea label="Notes" value={v.notes} onChange={set('notes')} autosize minRows={2} />
+        <Button type="submit" disabled={!dirty} data-submit>
+          Save
+        </Button>
+      </Stack>
+    </form>
+  );
+}

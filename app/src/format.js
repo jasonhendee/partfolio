@@ -3,6 +3,8 @@ import { round } from '../../lib/partfolio.mjs';
 
 export const num = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const money = (n, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(n);
+// Groups and projects sort by name, with numbers in order (Mower 2 before Mower 10).
+export const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
 export const pct = (r) => `${+(r * 100).toFixed(3)}%`;
 export const day = (date) => (date ? new Date(`${date}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 export const when = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
@@ -14,7 +16,7 @@ export function taxLabel(shop, settings) {
   if (shop.tax === 'home') return `home tax ${pct(settings.homeTaxRate ?? 0)}`;
   if (shop.tax === 0) return 'no tax';
   if (typeof shop.tax === 'number') return `tax ${pct(shop.tax)}`;
-  return 'tax unknown';
+  return 'tax not set, home rate used';
 }
 
 export const taxText = (tax) => (tax === 'home' ? 'home' : typeof tax === 'number' ? pct(tax) : '');

@@ -1,12 +1,12 @@
-// A project's own columns: the editor that adds, places and removes them, and the cells that show
-// and edit their values in the grid.
-import { ActionIcon, Button, Checkbox, Group, NumberInput, Select, Stack, Table, Text, TextInput } from '@mantine/core';
+// A project's own fields (`columns` in the file): the editor that adds, places and removes them, and
+// the grid cells that show and edit their values.
+import { ActionIcon, Button, Checkbox, Group, NativeSelect, Paper, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { modals } from '@mantine/modals';
 import { IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
 import { BUILT_IN_COLUMNS, COLUMN_TYPES, allParts, columnOrder, fieldFits, isWebUrl, newId, slug, webUrl } from '../../lib/partfolio.mjs';
-import { EditCell, notify } from './ui.jsx';
+import { EditCell, isPhone, notify, usePhone } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
 
@@ -92,22 +92,49 @@ export function CustomCell({ g, part, column }) {
 let seq = 0;
 export function openColumnsForm(g) {
   const modalId = `columns-${++seq}`;
-  modals.open({ modalId, size: 'lg', title: 'Columns', children: <ColumnsForm g={g} close={() => modals.close(modalId)} /> });
+  modals.open({ modalId, size: 'lg', fullScreen: isPhone(), title: 'Fields', children: <ColumnsForm g={g} close={() => modals.close(modalId)} /> });
 }
 
-// The table's columns numbered from 0, with these custom columns placed, for the editor's preview.
-const preview = (rows) =>
-  columnOrder({ columns: rows.map((r, i) => ({ ...r, id: `row-${i}`, at: Number(r.at) || 1 })) }).map((key) =>
-    key.startsWith('col:') ? rows[Number(key.slice(8))].name.trim() || 'New column' : BUILT_IN_COLUMNS[key],
-  );
+const BUILT_IN_NAMES = { ...BUILT_IN_COLUMNS, shops: 'Shop prices' };
+
+// The grid's order with these fields placed, each right after the one it names. Fields placed after
+// the same one keep the order they are listed in. A loop can't be placed, so it goes last.
+function arrange(rows) {
+  const order = Object.keys(BUILT_IN_COLUMNS);
+  let pending = rows;
+  while (pending.length) {
+    const ready = pending.filter((r) => order.includes(r.after));
+    if (!ready.length) {
+      order.push(...pending.map((r) => `col:${r.key}`));
+      break;
+    }
+    for (const r of [...ready].reverse()) order.splice(order.indexOf(r.after) + 1, 0, `col:${r.key}`);
+    pending = pending.filter((r) => !ready.includes(r));
+  }
+  return order;
+}
+
+// Whether placing a field after `anchor` would make a loop, because `anchor` already follows it.
+function follows(rows, anchor, key) {
+  for (let at = anchor; at?.startsWith('col:'); at = rows.find((r) => `col:${r.key}` === at)?.after) if (at === `col:${key}`) return true;
+  return false;
+}
+
+let newRow = 0;
 
 function ColumnsForm({ g, close }) {
   const { project } = g;
-  const [rows, setRows] = useState(() => (project.columns ?? []).map((c) => ({ ...c })));
+  const phone = usePhone();
+  const [rows, setRows] = useState(() => {
+    const order = columnOrder(project);
+    return (project.columns ?? []).map((c) => ({ ...c, key: c.id, after: order[order.indexOf(`col:${c.id}`) - 1] }));
+  });
   const set = (i, change) => setRows(rows.map((r, j) => (j === i ? { ...r, ...change } : r)));
-  const order = preview(rows);
+  const remove = (i) => setRows(rows.filter((_, j) => j !== i).map((r) => (r.after === `col:${rows[i].key}` ? { ...r, after: rows[i].after } : r)));
+  const order = arrange(rows);
+  const nameOf = (key) => (key.startsWith('col:') ? rows.find((r) => `col:${r.key}` === key)?.name.trim() || 'New field' : BUILT_IN_NAMES[key]);
   const parts = allParts(project);
-  // What saving would clear: values in removed columns, and values that no longer fit a changed type.
+  // What saving would clear: values in removed fields, and values that no longer fit a changed type.
   const lost = (project.columns ?? []).flatMap((c) => {
     const row = rows.find((r) => r.id === c.id);
     const n = parts.filter((p) => p.fields?.[c.id] !== undefined && (!row || !fieldFits(row.type, p.fields[c.id]))).length;
@@ -116,18 +143,17 @@ function ColumnsForm({ g, close }) {
 
   const save = async (e) => {
     e.preventDefault();
-    if (rows.some((r) => !r.name.trim())) return notify('Every column needs a name.');
-    if (rows.some((r) => !Number.isInteger(Number(r.at)) || Number(r.at) < 1)) return notify('Positions start at 1. Description is always 0.');
+    if (rows.some((r) => !r.name.trim())) return notify('Every field needs a name.');
     const ok = await g.edit((p) => {
       const taken = [];
       const columns = rows.map((r) => {
         let id = r.id;
         if (!id) {
-          const base = slug(r.name) || 'column';
+          const base = slug(r.name) || 'field';
           id = [...(p.columns ?? []).map((c) => c.id), ...taken].includes(base) ? newId(taken) : base;
         }
         taken.push(id);
-        return { id, name: r.name.trim(), type: r.type, at: Number(r.at) };
+        return { id, name: r.name.trim(), type: r.type, at: order.indexOf(`col:${r.key}`) };
       });
       const byId = new Map(columns.map((c) => [c.id, c]));
       for (const part of allParts(p)) {
@@ -146,25 +172,46 @@ function ColumnsForm({ g, close }) {
     <form onSubmit={save} data-columns-form>
       <Stack gap="sm">
         <Text size="sm" c="dimmed">
-          Add columns this project needs. Position is the column's place in the table, counting from 0. The shop columns count as one place.
+          Track more about each part, such as a code from the parts catalog or whether it's installed.
         </Text>
-        {rows.map((r, i) => (
-          <Group key={r.id ?? `new-${i}`} gap="xs" wrap="nowrap" align="flex-end" data-column-row={i}>
-            <TextInput label={i ? undefined : 'Name'} aria-label="Column name" value={r.name} onChange={(e) => set(i, { name: e.currentTarget.value })} flex={1} data-autofocus={!r.id || undefined} />
-            <Select label={i ? undefined : 'Type'} aria-label="Column type" data={types} value={r.type} onChange={(type) => type && set(i, { type })} allowDeselect={false} w={120} />
-            <NumberInput label={i ? undefined : 'Position'} aria-label="Column position" value={r.at} onChange={(at) => set(i, { at })} min={1} allowDecimal={false} w={90} />
-            <ActionIcon variant="subtle" color="gray" size="lg" aria-label={`Remove ${r.name || 'column'}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
-              <IconTrash size={16} />
-            </ActionIcon>
-          </Group>
-        ))}
+        {rows.map((r, i) => {
+          // On a phone each field is a card with its name on a line of its own; labels repeat so each card reads alone.
+          const label = (text) => (phone || !i ? text : undefined);
+          const anchors = order.filter((key) => key !== `col:${r.key}` && !follows(rows, key, r.key)).map((key) => ({ value: key, label: nameOf(key) }));
+          const name = <TextInput label={label('Name')} aria-label="Field name" value={r.name} onChange={(e) => set(i, { name: e.currentTarget.value })} flex={1} data-autofocus={!r.id || undefined} />;
+          const rest = (
+            <>
+              <Select label={label('Type')} aria-label="Field type" data={types} value={r.type} onChange={(type) => type && set(i, { type })} allowDeselect={false} w={phone ? undefined : 120} flex={phone ? 1 : undefined} />
+              <NativeSelect label={label('Show after')} aria-label="Show after" data={anchors} value={r.after} onChange={(e) => set(i, { after: e.currentTarget.value })} w={phone ? undefined : 160} flex={phone ? 1 : undefined} />
+              <ActionIcon variant="subtle" color="gray" size="lg" aria-label={`Remove ${r.name || 'field'}`} onClick={() => remove(i)}>
+                <IconTrash size={16} />
+              </ActionIcon>
+            </>
+          );
+          return phone ? (
+            <Paper key={r.key} withBorder radius="md" p="sm" data-column-row={i}>
+              <Stack gap="xs">
+                {name}
+                <Group gap="xs" wrap="nowrap" align="flex-end">
+                  {rest}
+                </Group>
+              </Stack>
+            </Paper>
+          ) : (
+            <Group key={r.key} gap="xs" wrap="nowrap" align="flex-end" data-column-row={i}>
+              {name}
+              {rest}
+            </Group>
+          );
+        })}
         <Group>
-          <Button variant="default" size="xs" leftSection={<IconPlus size={14} />} onClick={() => setRows([...rows, { id: null, name: '', type: 'text', at: 3 }])} data-add-column>
-            Add column
+          <Button variant="default" size="xs" leftSection={<IconPlus size={14} />} onClick={() => setRows([...rows, { id: null, key: `new-${++newRow}`, name: '', type: 'text', after: 'qty' }])} data-add-column>
+            Field
           </Button>
         </Group>
         <Text size="xs" c="dimmed" data-column-preview>
-          {order.map((name, i) => `${i} ${name}`).join(' · ')}
+          {phone ? 'On a wider screen, the grid shows: ' : 'The grid shows: '}
+          {order.map(nameOf).join(' · ')}
         </Text>
         {lost.map((line) => (
           <Text key={line} size="sm" c="orange.8" data-column-loss>
@@ -172,10 +219,10 @@ function ColumnsForm({ g, close }) {
           </Text>
         ))}
         <Group justify="flex-end" gap="xs">
-          <Button variant="default" onClick={close}>
+          <Button variant="default" onClick={close} flex={phone ? 1 : undefined}>
             Cancel
           </Button>
-          <Button type="submit" data-submit>
+          <Button type="submit" data-submit flex={phone ? 1 : undefined}>
             Save
           </Button>
         </Group>

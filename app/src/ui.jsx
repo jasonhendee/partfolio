@@ -1,8 +1,15 @@
 // Pieces every page shares: page loading, notifications, dialogs, the page layout and table cells.
 import { Button, Group, Input, NativeSelect, Paper, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+
+// The phone layout: a narrow window, or a touch screen too short for the grid, like a phone held
+// sideways. styles.css repeats this query; keep the two the same.
+export const PHONE = '(max-width: 767px), (pointer: coarse) and (max-height: 500px)';
+export const isPhone = () => window.matchMedia(PHONE).matches;
+export const usePhone = () => useMediaQuery(PHONE, isPhone(), { getInitialValueInEffect: false });
 
 // Bumped when files changed on disk, so the page on screen reloads.
 export const Refresh = createContext(0);
@@ -125,9 +132,13 @@ export function Page({ crumb, title, subtitle, stats, tools, after, children }) 
       <Group justify="space-between" align="flex-end" gap="sm" className="page-head">
         <div className="page-title">
           {crumb}
-          <Title order={1} size="h3">
-            {title}
-          </Title>
+          {typeof title === 'string' ? (
+            <Title order={1} size="h3">
+              {title}
+            </Title>
+          ) : (
+            title
+          )}
           {subtitle ? (
             <Text size="xs" c="dimmed" data-subtitle>
               {subtitle}

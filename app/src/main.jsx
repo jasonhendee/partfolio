@@ -7,7 +7,7 @@ import { DatesProvider } from '@mantine/dates';
 import { useHash, useWindowEvent } from '@mantine/hooks';
 import { ModalsProvider, useModals } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
-import { IconCloudCheck, IconCloudUpload, IconDots, IconLock, IconLogout, IconRobot } from '@tabler/icons-react';
+import { IconCloudCheck, IconCloudUpload, IconDotsVertical, IconLock, IconLogout, IconRobot } from '@tabler/icons-react';
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as api from './api.js';
@@ -237,18 +237,18 @@ function AccountMenu() {
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
         <ActionIcon variant="subtle" color="gray" aria-label="Menu" data-account>
-          <IconDots size={18} />
+          <IconDotsVertical size={18} />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>{auth.repo}</Menu.Label>
-        <Menu.Item component="a" href="#/agents" leftSection={<IconRobot size={16} />}>
+        <Menu.Item component="a" href="#/agents" rightSection={<IconRobot size={14} />}>
           Use your own AI agent
         </Menu.Item>
-        <Menu.Item component="a" href="#/privacy" leftSection={<IconLock size={16} />}>
+        <Menu.Item component="a" href="#/privacy" rightSection={<IconLock size={14} />}>
           Privacy
         </Menu.Item>
-        <Menu.Item color="red" leftSection={<IconLogout size={16} />} onClick={leave} data-disconnect>
+        <Menu.Item color="red" rightSection={<IconLogout size={14} />} onClick={leave} data-disconnect>
           Disconnect
         </Menu.Item>
       </Menu.Dropdown>
