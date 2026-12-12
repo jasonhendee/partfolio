@@ -3,7 +3,7 @@ import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Group,
 import { useLocalStorage } from '@mantine/hooks';
 import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconSquareMinus, IconSquarePlus, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck, IconCheck, IconClock, IconClockCheck } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
-import { Fragment, useReducer, useState } from 'react';
+import { Fragment, useEffect, useReducer, useRef, useState } from 'react';
 import { PART, allParts, columnOrder, defaultKind, importCharges, delivery, expectedBy, kindOf, kindsOf, newId, offers, orderedParts, plan, projectOrders, round, staleDays } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { CustomCell, DateCell, openColumnsForm } from './Columns.jsx';
@@ -357,14 +357,7 @@ export function ProjectPage({ groupId, projectId }) {
                             <EditCell value={section.name} inputClass="section-name" style={{ '--chars': section.name.length }} aria-label="Section name" onCommit={(text) => renameSection(si, text)} />
                             <Text size="xs" c="dimmed" className="nowrap">
                               {searching ? `${shownParts(section).length} of ${g.term.count(section.parts.length)}` : g.term.count(section.parts.length)}
-                              {result.sections[si].amount ? (
-                                <>
-                                  {' · '}
-                                  <span className="section-total" data-section-best>
-                                    {g.$(result.sections[si].amount)}
-                                  </span>
-                                </>
-                              ) : null}
+                              <SectionTotal g={g} total={result.sections[si]} />
                             </Text>
                             <Group gap={0} wrap="nowrap" className="section-tools">
                               {si > 0 && (
@@ -464,6 +457,20 @@ export function markSeen(g, shop) {
     for (const [id, s] of marks) if (parts.get(id)?.prices?.[s]) parts.get(id).prices[s].seen = date;
   });
   notify(`${plural(marks.length, 'price')} marked as seen today. Press Cmd+Z to undo.`, 'info');
+}
+
+// What a section comes to, and what is left to buy.
+export function SectionTotal({ g, total }) {
+  if (!total.amount) return null;
+  return (
+    <>
+      {' · '}
+      <span className="section-total" data-section-best>
+        {g.$(total.amount)}
+      </span>
+      <span data-section-remaining>{` (${g.$(total.remaining)} remaining)`}</span>
+    </>
+  );
 }
 
 function Legend({ g }) {
@@ -953,22 +960,33 @@ const PriceTitle = ({ part, shop }) => (
 function PriceCell({ g, part, shop }) {
   const price = part.prices?.[shop];
   const charges = priceCharges(g, part, shop);
-  const locked = g.ordered.has(part.id);
-  const open = !locked && g.editing?.part === part.id && g.editing.shop === shop;
-  const cls = ['price', g.result.best[part.id]?.shop === shop && 'chosen', g.ordered.get(part.id)?.shop === shop && 'bought'].filter(Boolean).join(' ');
+  // The shop an ordered part was bought from opens its order; every other shop's price stays editable.
+  const order = g.ordered.get(part.id);
+  const bought = order?.shop === shop;
+  const open = !bought && g.editing?.part === part.id && g.editing.shop === shop;
+  const cls = ['price', g.result.best[part.id]?.shop === shop && 'chosen', bought && 'bought'].filter(Boolean).join(' ');
+  // When the price box closes, the cell keeps the focus, so Enter opens it again and the arrows move on.
+  const cell = useRef(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const lost = (el) => !el || el === document.body || el.closest('.mantine-Popover-dropdown');
+    if (wasOpen.current && !open && lost(document.activeElement)) cell.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
   return (
     <Table.Td className={cls}>
       <Popover opened={open && !g.phone} onChange={(o) => o || g.setEditing(null)} position="bottom-start" shadow="md" trapFocus returnFocus withinPortal>
         <Popover.Target>
           <UnstyledButton
+            ref={cell}
             className="cell num"
             data-col={`v:${shop}`}
             data-key={`${part.id}:v:${shop}`}
             aria-label={`${g.shops[shop].name} price of ${part.name}`}
-            title={[price?.pack && `${g.$(price.price)} for a set of ${price.pack}`, locked && 'Ordered, so the price is locked. Edit the order to change what you paid.'].filter(Boolean).join('. ') || undefined}
-            aria-disabled={locked || undefined}
-            data-locked={locked || undefined}
-            onClick={() => locked || g.setEditing(open ? null : { part: part.id, shop })}
+            title={[price?.pack && `${g.$(price.price)} for a set of ${price.pack}`, bought && `Ordered here ${day(order.date)}. Open the order`].filter(Boolean).join('. ') || undefined}
+            data-opens-order={bought || undefined}
+            onClick={() => (bought ? openOrderForm(g, order.shop, order) : g.setEditing(open ? null : { part: part.id, shop }))}
+            onKeyDown={(e) => open && e.key === 'Escape' && g.setEditing(null)}
           >
             {price ? g.$(price.price) : ''}
             {charges.extra ? (
@@ -982,7 +1000,7 @@ function PriceCell({ g, part, shop }) {
                 /{price.pack}
               </small>
             ) : null}
-            <StaleMark g={g} shop={shop} seen={price?.seen} locked={locked} />
+            <StaleMark g={g} shop={shop} seen={price?.seen} locked={Boolean(order)} />
           </UnstyledButton>
         </Popover.Target>
         <Popover.Dropdown>

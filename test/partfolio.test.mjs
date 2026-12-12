@@ -61,7 +61,7 @@ test('the CLI plan of the example data', () => {
   const out = JSON.parse(execFileSync('node', ['bin/partfolio.mjs', 'plan', 'tacoma/front-end-refresh', '--data', 'example', '--json'], { encoding: 'utf8' }));
   assert.deepEqual(Object.entries(out.shops).map(([id, t]) => [id, t.total]), [['amazon', 68.63], ['valley-toyota', 48.17], ['overseas-parts', 329.6]]);
   assert.deepEqual([out.remaining, out.spent, out.unpriced], [446.4, 19.26, ['g7w1']]);
-  assert.deepEqual(out.sections, [{ amount: 226.69 }, { amount: 136.54 }, { amount: 54.37 }]);
+  assert.deepEqual(out.sections, [{ amount: 226.69, remaining: 226.69 }, { amount: 136.54, remaining: 136.54 }, { amount: 54.37, remaining: 48.17 }]);
   assert.deepEqual(out.ordered, { rockauto: { orders: 1, subtotal: 6.2, tax: 0.56, fees: 0, shipping: 12.5, total: 19.26 } });
 });
 

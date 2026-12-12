@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { PART, allParts, delivery, isWebUrl, kindOf, webUrl } from '../../lib/partfolio.mjs';
 import { openOrderForm } from './Orders.jsx';
 import { PriceForm } from './PriceForm.jsx';
-import { KindTag, ShopMenu, StaleMark, addPart, deliveryTitle, priceCharges, shopTotal, useShopDrag } from './ProjectPage.jsx';
+import { KindTag, SectionTotal, ShopMenu, StaleMark, addPart, deliveryTitle, priceCharges, shopTotal, useShopDrag } from './ProjectPage.jsx';
 import { day, taxLabel, today } from './format.js';
 import { askConfirm, askForm } from './ui.jsx';
 
@@ -85,7 +85,6 @@ export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename
         const parts = shownParts(section);
         if (searching && !parts.length) return null;
         const shut = collapsed.includes(section.name);
-        const best = g.result.sections[si].amount;
         return (
           <section key={si} data-section={si}>
             <Group className="phone-section" gap={4} wrap="nowrap">
@@ -96,14 +95,7 @@ export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename
                 </Text>
                 <Text size="xs" c="dimmed" className="nowrap">
                   {searching ? `${parts.length} of ${g.term.count(section.parts.length)}` : g.term.count(section.parts.length)}
-                  {best ? (
-                    <>
-                      {' · '}
-                      <span className="section-total" data-section-best>
-                        {g.$(best)}
-                      </span>
-                    </>
-                  ) : null}
+                  <SectionTotal g={g} total={g.result.sections[si]} />
                 </Text>
               </UnstyledButton>
               <Menu position="bottom-end" withinPortal>
@@ -177,7 +169,7 @@ function Outcome({ g, part, long }) {
           openOrderForm(g, order.shop, order);
         }}
       >
-        {delivery(part, g.ordered, today()).state} at {g.shops[order.shop]?.name ?? order.shop}
+        {(({ state }) => `${state} ${state === 'received' ? 'from' : 'at'} ${g.shops[order.shop]?.name ?? order.shop}`)(delivery(part, g.ordered, today()))}
       </Badge>
     );
   if (part.qty === 0) return <Text size="sm" c="dimmed">not buying</Text>;
@@ -268,8 +260,8 @@ export function PartSheet({ g, part, shop }) {
 
 function PartDetails({ g, part }) {
   const ordered = g.ordered.get(part.id);
-  // Once ordered, prices are a record: only the shop it was bought from and those that had a price are worth showing.
-  const shops = ordered ? [...new Set([...g.columns.filter((shop) => shop === ordered.shop || part.prices?.[shop]), ordered.shop])].filter((shop) => g.shops[shop]) : g.columns;
+  // Every shop column, and the shop it was bought from even if that column is gone.
+  const shops = ordered ? [...new Set([...g.columns, ordered.shop])].filter((shop) => g.shops[shop]) : g.columns;
   const remove = async () => {
     if (!(await askConfirm(`Delete ${g.term.word}`, `Delete "${part.name}"?`, 'Delete'))) return;
     g.setEditing(null);
@@ -289,7 +281,7 @@ function PartDetails({ g, part }) {
         )}
         {ordered ? (
           <Text size="xs" c="dimmed" mt="xs" data-prices-locked>
-            Prices are kept as they were when you ordered.
+            Tap what you paid to open the order.
           </Text>
         ) : null}
       </div>
@@ -315,9 +307,9 @@ function ShopPrice({ g, part, shop, movable }) {
   const v = g.shops[shop];
   const { extra, estimated } = priceCharges(g, part, shop);
   const order = g.ordered.get(part.id);
-  const locked = Boolean(order);
-  // Where it was bought, show what was paid for each listing.
-  const paid = order?.shop === shop ? order.items.find((item) => item.part === part.id)?.price : undefined;
+  // Where it was bought, show what was paid for each listing and open the order.
+  const bought = order?.shop === shop;
+  const paid = bought ? order.items.find((item) => item.part === part.id)?.price : undefined;
   const state = g.ordered.get(part.id)?.shop === shop ? 'bought' : g.result.best[part.id]?.shop === shop ? 'chosen' : '';
   return (
     <Group justify="space-between" wrap="nowrap" className="phone-price-row" data-shop-row data-shop={shop}>
@@ -342,12 +334,16 @@ function ShopPrice({ g, part, shop, movable }) {
       </div>
       <UnstyledButton
         className={`phone-price ${state}`}
-        disabled={locked}
-        onClick={() => g.setEditing({ part: part.id, shop })}
+        onClick={() => {
+          if (!bought) return g.setEditing({ part: part.id, shop });
+          g.setEditing(null);
+          openOrderForm(g, order.shop, order);
+        }}
+        data-opens-order={bought || undefined}
         aria-label={`${v.name} price of ${part.name}`}
         data-phone-price={shop}
       >
-        {paid != null ? g.$(paid) : price ? g.$(price.price) : locked ? '' : 'add'}
+        {paid != null ? g.$(paid) : price ? g.$(price.price) : 'add'}
         {extra ? (
           <small className="extra" data-charges={estimated ? 'estimated' : 'entered'}>
             {' '}+{g.$(extra)}
@@ -355,7 +351,7 @@ function ShopPrice({ g, part, shop, movable }) {
           </small>
         ) : null}
         {price?.pack ? <small className="extra"> /{price.pack}</small> : null}
-        <StaleMark g={g} shop={shop} seen={price?.seen} locked={locked} />
+        <StaleMark g={g} shop={shop} seen={price?.seen} locked={Boolean(order)} />
       </UnstyledButton>
     </Group>
   );

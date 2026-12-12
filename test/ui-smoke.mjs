@@ -116,10 +116,11 @@ async function footerMatchesPlan(what) {
   assert.equal(await js(`document.querySelector('[data-remaining]').textContent`), num(plan.remaining), `${what}: remaining`);
   assert.equal(await js(`document.querySelector('[data-spent]').textContent`), num(plan.spent), `${what}: spent`);
   const money = (n) => (n ? num(n) : '');
-  const sections = await js(`[...document.querySelectorAll('tbody[data-section]')].map((s) => [Number(s.dataset.section), s.querySelector('[data-section-best]')?.textContent ?? ''])`);
+  const sections = await js(`[...document.querySelectorAll('tbody[data-section]')].map((s) => [Number(s.dataset.section), s.querySelector('[data-section-best]')?.textContent ?? '', s.querySelector('[data-section-remaining]')?.textContent ?? ''])`);
+  const rest = ({ amount, remaining }) => (amount ? ` (${num(remaining)} remaining)` : '');
   assert.deepEqual(
     sections,
-    sections.map(([i]) => [i, money(plan.sections[i].amount)]),
+    sections.map(([i]) => [i, money(plan.sections[i].amount), rest(plan.sections[i])]),
     `${what}: each section's total`,
   );
   return plan;
@@ -241,9 +242,9 @@ try {
     await js(`document.querySelector('.mantine-Drawer-close').click()`);
     await click('.phone-part[data-part=o2f4]');
     await until(() => js(`!!document.querySelector('[data-phone-price=amazon]')`), 'the ordered part sheet');
-    assert.deepEqual(await js(`[...document.querySelectorAll('[data-phone-price]')].map((b) => [b.dataset.phonePrice, b.disabled])`), [...project().shops.filter((shop) => part('o2f4').prices?.[shop]), 'rockauto'].map((shop) => [shop, true]), 'an ordered part lists where it was bought and the shops it had prices at, locked');
+    assert.deepEqual(await js(`[...document.querySelectorAll('[data-phone-price]')].map((b) => [b.dataset.phonePrice, Boolean(b.dataset.opensOrder)])`), [...new Set([...project().shops, 'rockauto'])].map((shop) => [shop, shop === 'rockauto']), 'an ordered part lists every shop, and the one it was bought from opens the order');
     assert.equal(await textOf('[data-phone-price=rockauto]'), '$6.20', 'the shop it was bought from shows what was paid');
-    assert.equal(await js(`!!document.querySelector('[data-prices-locked]')`), true, 'and says why');
+    assert.equal(await js(`!!document.querySelector('[data-prices-locked]')`), true, 'and says so');
     const cancelOrder = () => js(`[...document.querySelectorAll('[data-order-form] button')].find((b) => b.textContent === 'Cancel').click()`);
     await click('[data-part-sheet] [data-ordered-badge=o2f4]');
     await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'W-1001' && !document.querySelector('[data-part-sheet] [data-ordered-badge]')`), "the sheet's ordered tag closes the sheet and opens its order");
@@ -268,14 +269,19 @@ try {
   await idle();
   assert.equal(await textOf('tr[data-part=o2f4] .best'), 'RockAutoordered', 'an ordered row shows where it was ordered');
   assert.equal(await textOf('tr[data-part=o2f4] .spent'), '$6.20', 'ordered row shows what it cost');
-  await click('[data-key="o2f4:v:amazon"]');
-  await idle();
-  assert.equal(await js(`document.querySelectorAll('.mantine-Popover-dropdown form').length`), 0, 'an ordered part has no price form');
+  {
+    // An ordered part's other prices stay editable; the one it was bought at opens the order (below).
+    await click('[data-key="o2f4:v:amazon"]');
+    await until(() => js(`document.querySelectorAll('.mantine-Popover-dropdown form').length === 1`), "an ordered part's other prices open the price box");
+    await press('Escape');
+    await until(() => js(`!document.querySelector('.mantine-Popover-dropdown form')`), 'which Escape closes');
+    await js(`document.activeElement.blur()`);
+  }
   const cursor = (sel) => js(`getComputedStyle(document.querySelector('${sel}')).cursor`);
   assert.deepEqual(
-    [await cursor('[data-key="k3f9:v:amazon"]'), await cursor('[data-key="k3f9:expected"]'), await cursor('[data-key="k3f9:partNumber"]'), await cursor('[data-key="o2f4:v:amazon"]'), await cursor('tr[data-part=k3f9] a.link'), await cursor('[data-action=toggle-totals]')],
-    ['text', 'text', 'text', 'default', 'pointer', 'pointer'],
-    'editable cells show the text cursor, a locked price the arrow, links and buttons the hand',
+    [await cursor('[data-key="k3f9:v:amazon"]'), await cursor('[data-key="k3f9:expected"]'), await cursor('[data-key="k3f9:partNumber"]'), await cursor('tr[data-part=k3f9] a.link'), await cursor('[data-action=toggle-totals]')],
+    ['text', 'text', 'text', 'pointer', 'pointer'],
+    'editable cells show the text cursor, links and buttons the hand',
   );
   assert.equal(await js(`document.querySelector('tr[data-part=o2f4] [aria-label^="Delete"]')`), null, 'an ordered part has no delete button');
 
@@ -328,6 +334,24 @@ try {
   assert.equal(await js(`document.querySelector('tr[data-part=b2k6]').classList.contains('zero')`), true, 'a qty 0 alternative is dimmed');
   assert.equal(await textOf('tr[data-part=b2k6] .best'), '', 'a qty 0 alternative has no best');
   assert.equal(await textOf('[data-key="k3f9:v:overseas-parts"]'), '$64.10+$6.50', 'an international price shows its duties and taxes');
+  {
+    // A price cell opens its price box on Enter, and gets the focus back when the box closes.
+    const cell = '[data-key="k3f9:v:overseas-parts"]';
+    const opened = () => js(`[...document.querySelectorAll('.mantine-Popover-dropdown')].some((d) => d.offsetParent)`);
+    await js(`document.querySelector('${cell}').focus()`);
+    await press('Enter');
+    await until(opened, 'Enter on a price cell opens its price box');
+    await until(() => js(`!!document.activeElement.closest('.mantine-Popover-dropdown')`), 'with the focus in it');
+    await press('Escape');
+    await until(async () => !(await opened()), 'Escape closes the price box');
+    await until(async () => (await js(`document.activeElement?.dataset.key`)) === 'k3f9:v:overseas-parts', 'closing the price box puts the focus back on the cell');
+    await press('Enter');
+    await until(opened, 'so Enter opens it again');
+    await until(() => js(`!!document.activeElement.closest('.mantine-Popover-dropdown')`), 'with the focus in it again');
+    await press('Escape');
+    await until(async () => !(await opened()), 'Escape closes it');
+    await js(`document.activeElement.blur()`);
+  }
   {
     const hover = async (sel) => {
       const at = await js(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
@@ -775,6 +799,11 @@ try {
     await js(`window.dispatchEvent(new Event('focus'))`);
     await until(() => textOf('[data-key="f9d1:expected"]').then((t) => t === 'Jan 5, 2027'), "a row's own date wins over its order's");
   }
+  await click('[data-key="f9d1:v:amazon"]');
+  await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'A-2'`), 'the price a part was bought at opens its order');
+  assert.equal(await js(`getComputedStyle(document.querySelector('[data-key="f9d1:v:amazon"]')).cursor`), 'pointer', 'and shows the hand');
+  await js(`[...document.querySelectorAll('[data-order-form] button')].find((b) => b.textContent === 'Cancel').click()`);
+  await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
   await click('[data-open-order=f9d1]');
   await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'A-2'`), "a row's ordered tag opens its order");
   await fill({ expected: '2026-12-22' });

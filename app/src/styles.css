@@ -126,7 +126,7 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .section-head { position: sticky; left: 0; display: inline-flex; padding: 0 8px; }
 /* A section's move and remove buttons show only on the heading being pointed at or used. */
 .grid tr.section .section-tools { opacity: 0; }
-.grid tr.section:hover .section-tools, .grid tr.section:focus-within .section-tools { opacity: 1; }
+.grid tr.section:hover .section-tools, .grid tr.section:has(:focus-visible) .section-tools { opacity: 1; }
 /* A section's name is as wide as its text, so its part count and total sit just after it. */
 .cell.section-name { width: calc(var(--chars, 12) * 1ch + 12px); min-width: 80px; max-width: 320px; height: 28px; padding: 0 4px; font-weight: 650; }
 @supports (field-sizing: content) {
@@ -144,16 +144,16 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .grid td.best { white-space: nowrap; }
 .grid tr.zero td:not(:last-child) > * { opacity: 0.45; }
 .grid tr.is-ordered .cell { color: var(--mantine-color-dimmed); }
-/* Every editable cell shows the text cursor, prices and dates too; a locked price keeps the arrow. */
+/* Every editable cell shows the text cursor, prices and dates too; the price an order was placed at opens the order. */
 .grid button.cell { cursor: text; }
-.grid .cell[data-locked] { cursor: default; }
+.grid .cell[data-opens-order] { cursor: pointer; }
 /* Room for the date picker's clear button, which shows only on the row being pointed at or used. */
 .grid .cell.date { padding-right: 28px; white-space: nowrap; }
 .grid tr .mantine-DatePickerInput-section { opacity: 0; }
 .grid tr:hover .mantine-DatePickerInput-section, .grid tr:focus-within .mantine-DatePickerInput-section { opacity: 1; }
 /* The hover shade covers the whole cell, so a coloured cell doesn't show strips above and below. */
 .grid .cell:hover { background: transparent; }
-.grid tr > td:has(.cell:hover:not([data-locked])) { background-image: linear-gradient(rgb(127 127 127 / 0.09), rgb(127 127 127 / 0.09)); }
+.grid tr > td:has(.cell:hover) { background-image: linear-gradient(rgb(127 127 127 / 0.09), rgb(127 127 127 / 0.09)); }
 .grid tr.add-row .cell { color: var(--mantine-color-dimmed); }
 .grid tr.add-row .cell:focus { color: inherit; }
 
