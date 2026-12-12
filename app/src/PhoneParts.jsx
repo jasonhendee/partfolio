@@ -1,12 +1,12 @@
 // The project on a phone: one line per part with its best price, and a sheet that edits a part and
 // its price at every shop. The grid needs a wide screen; this shows the same plan.
 import { Draggable, Droppable } from '@hello-pangea/dnd';
-import { ActionIcon, Anchor, Badge, Button, Checkbox, Drawer, Group, Menu, ScrollArea, Stack, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Drawer, Group, Menu, NativeSelect, ScrollArea, Stack, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
 import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconCircleCheck, IconDotsVertical, IconPencil, IconPlus, IconTrash, IconGripVertical } from '@tabler/icons-react';
 import { useState } from 'react';
-import { allParts, isWebUrl, round, webUrl } from '../../lib/partfolio.mjs';
+import { PART, allParts, isWebUrl, kindOf, webUrl } from '../../lib/partfolio.mjs';
 import { PriceForm } from './PriceForm.jsx';
-import { ShopMenu, addPart, shopOrders } from './ProjectPage.jsx';
+import { KindTag, ShopMenu, addPart, priceCharges, shopOrders } from './ProjectPage.jsx';
 import { day, plural, taxLabel } from './format.js';
 import { askConfirm, askForm } from './ui.jsx';
 
@@ -209,7 +209,7 @@ function PartLine({ g, part, index, locked }) {
           <UnstyledButton className={cls} onClick={() => g.setEditing({ part: part.id })} data-part={part.id}>
             <Text size="sm" className="phone-part-name">
               {part.name}
-              {part.qty > 1 ? <span className="phone-qty"> ×{part.qty}</span> : null}
+              {part.qty > 1 ? <span className="phone-qty"> ×{part.qty}</span> : null} <KindTag g={g} part={part} />
             </Text>
             {ordered ? null : <Outcome g={g} part={part} />}
           </UnstyledButton>
@@ -302,8 +302,7 @@ function PartDetails({ g, part }) {
 function ShopPrice({ g, part, shop }) {
   const price = part.prices?.[shop];
   const v = g.shops[shop];
-  const intl = v.international === true;
-  const extra = intl ? round((price?.duties ?? 0) + (price?.taxes ?? 0)) : 0;
+  const { extra, estimated } = priceCharges(g, part, shop);
   const order = g.ordered.get(part.id);
   const locked = Boolean(order);
   // Where it was bought, show what was paid for each listing.
@@ -333,7 +332,12 @@ function ShopPrice({ g, part, shop }) {
         data-phone-price={shop}
       >
         {paid != null ? g.$(paid) : price ? g.$(price.price) : locked ? '' : 'add'}
-        {extra ? <small className="extra"> +{g.$(extra)}</small> : null}
+        {extra ? (
+          <small className="extra" data-charges={estimated ? 'estimated' : 'entered'}>
+            {' '}+{g.$(extra)}
+            {estimated ? ' est.' : ''}
+          </small>
+        ) : null}
         {price?.pack ? <small className="extra"> /{price.pack}</small> : null}
       </UnstyledButton>
     </Group>
@@ -343,8 +347,11 @@ function ShopPrice({ g, part, shop }) {
 // What the grid's other columns hold, saved together.
 function DetailsForm({ g, part }) {
   const custom = g.project.columns ?? [];
+  // The kinds this project's shops sell, and the row's own even if none sells it now.
+  const kinds = g.kinds.some((k) => k.id === kindOf(part)) ? g.kinds : [...g.kinds, { id: kindOf(part), name: g.kindName(kindOf(part)) }];
   const initial = {
     name: part.name,
+    kind: kindOf(part),
     partNumber: part.partNumber ?? '',
     qty: String(part.qty),
     expected: part.expected ?? '',
@@ -365,6 +372,8 @@ function DetailsForm({ g, part }) {
       if (!/^\d+$/.test(v.qty.trim())) throw new Error('Quantity must be a whole number. Use 0 to keep a part as an alternative.');
       target.name = name;
       target.qty = Number(v.qty.trim());
+      if (v.kind === PART.id) delete target.kind;
+      else target.kind = v.kind;
       for (const key of ['partNumber', 'expected', 'notes']) {
         const raw = v[key].trim();
         if (raw) target[key] = raw;
@@ -398,6 +407,7 @@ function DetailsForm({ g, part }) {
     <form onSubmit={save} data-part-details>
       <Stack gap="xs">
         {text('name', 'Name', { required: true })}
+        {kinds.length > 1 ? <NativeSelect label="Kind" name="kind" data={kinds.map((k) => ({ value: k.id, label: k.name }))} value={v.kind} onChange={set('kind')} data-kind-select /> : null}
         <Group gap="xs" grow>
           {text('partNumber', 'Part number')}
           {text('qty', 'Qty', { inputMode: 'numeric', maw: 90 })}

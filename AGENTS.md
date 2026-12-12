@@ -30,8 +30,8 @@ Your data lives in `data/`. It is its own private git repo, ignored by this one.
 
 ```
 data/
-  settings.json                      { "currency": "USD", "homeTaxRate": 0.091 }
-  shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "archived"?, "notes"? } }
+  settings.json                    { "currency": "USD", "homeTaxRate": 0.091, "kinds"?, "defaultKind"?, "taxShipping"? }
+  shops.json                       { "<shop-id>": { "name", "url"?, "international"?, "tax"?, "duty"?, "taxed"?, "offers"?, "taxShipping"?, "archived"?, "notes"? } }
   <group>/group.json               { "name": "Workshop 3D printer", "notes"? }
   <group>/<project>/project.json   the grid (below)
   <group>/<project>/journal.md     dated notes (append only)
@@ -39,10 +39,13 @@ data/
 
 Folder names and ids are lowercase letters, digits and dashes.
 
+Each row is a kind of thing. `kinds` in `settings.json` lists them, such as `{ "id": "service", "name": "Service", "taxed": false }`. Part (`"part"`) always exists and is taxed unless listed otherwise. `defaultKind` is the kind new rows start as (Part when missing). `taxShipping: true` means shops charge tax on shipping unless a shop says otherwise; missing means they don't.
+
 A shop is domestic unless `international` is `true`. `archived: true` hides a shop the owner no longer uses from the Shops list and from new shop columns; projects that use it keep it.
 
-- Domestic: `tax` is a number from 0 to 1 (that shop's rate; use the combined rate at the shop for local pickup; 0 means no tax), or `"home"` (`homeTaxRate` in `settings.json`, for online shops that collect the buyer's state tax). Missing means unknown: estimated at the home rate with a warning.
-- International: no sales tax, so no `tax`. Each price carries its own `duties` and `taxes` instead.
+- `tax` is a number from 0 to 1 (that shop's rate; use the combined rate at the shop for local pickup; 0 means no tax), or `"home"` (`homeTaxRate`, for shops that collect the buyer's state tax). Missing means unknown: a domestic shop is estimated at the home rate with a warning, and an international shop charges none at the shop.
+- International: `duty` is its duty rate from 0 to 1. A price may carry its own `duties` and `taxes`, as the cart shows them. When it leaves them out, they are estimated from `duty` and the shop's tax rate.
+- `taxed` overrides whether a kind is taxed at this shop, such as `{ "service": true }`. `offers` lists the kinds the shop sells; missing means all. `taxShipping` overrides the setting for this shop.
 
 ```json
 {
@@ -71,15 +74,17 @@ A shop is domestic unless `international` is `true`. `archived: true` hides a sh
 - `shipping[shop]`: the shipping the owner expects to pay that shop for this project's order. The owner sets it with **Estimate shipping** in that shop's menu.
 - `columns`: the project's own columns, which the app calls fields, such as Part Name Code for Toyota and Lexus parts. Each has an `id` (lowercase letters, digits and dashes), a `name`, a `type` and `at`. Types: `text`, `number`, `date` (`YYYY-MM-DD`), `link` (a URL) and `check` (Yes/No). `at` is the column's zero-based place in the table: Name is 0, then Part Number, Qty, all the shop columns as one place, Best, Spent and Expected By, with custom columns placed among them (`columnOrder` in `lib/partfolio.mjs`). `at` starts at 1, and a number past the end puts the column last.
 - Part `id`: a short random base36 id, unique in the project. `name` is the Name column. `fields[column id]` holds the part's custom column values; a Yes/No column stores only `true`, and an empty value is left out. `expected` is an optional date the part should arrive or be available (Expected By).
+- `kind`: the row's kind id from `settings.json`. Missing means Part.
 - `qty` is a whole number. 0 means not buying: the row stays visible as an alternative, such as a kit versus separate parts, and gets no best price.
 - `prices[shop]`: the current price of one listing before tax, with no history, and `url` for the listing. A listing is one unit unless `pack` (a whole number of 2 or more) says the shop sells a set, such as a pair of shocks for one price. The row then needs `ceil(qty / pack)` listings. At an international shop, `duties` and `taxes` are per listing. The app takes them as the shop's checkout shows them for the row and divides by the number of listings.
 
 The plan is simple on purpose:
 
-- Landed listing cost: domestic is `price * (1 + rate)`. International is `price + duties + taxes`.
+- A row is taxed at a shop when the shop's `taxed` says so for the row's kind, or else when the kind is `taxed`.
+- Landed listing cost: domestic is `price * (1 + rate)`, or just `price` when the row isn't taxed there. International is `price + duties + taxes`, where missing duties are `price * duty` and missing taxes are `price * rate` (0 when the row isn't taxed there).
 - A row's cost at a shop: landed listing cost times the listings the row needs (`qty`, or `ceil(qty / pack)` for a set).
 - Best for a row: the shop with the lowest row cost. A tie goes to the first shop in `shops`. Rows with `qty` 0, no price, or already ordered get no best.
-- A shop's total: its best amounts plus the project's `shipping` for that shop when it has any. Sales tax never applies to shipping. Remaining is the sum of shop totals.
+- A shop's total: its best amounts plus the project's `shipping` for that shop when it has any, plus `shipping * rate` when the shop taxes shipping. Remaining is the sum of shop totals.
 - `orders`: placed orders. An order item's `qty` counts listings and `price` is per listing; an item bought as a set carries the same `pack`. A part in any order counts as ordered and leaves remaining. Spent is the sum of order totals. A shop can have any number of orders, each with the parts it covered. `tracking` holds one or more tracking numbers separated by spaces; the app links each to its carrier (`lib/tracking.mjs`).
 
 ## Journal
@@ -98,6 +103,8 @@ Git hooks in `.githooks/` check every commit, commit message and push for person
 - Leave co-author trailers out of commit messages, here and in `data/`. The hooks refuse them in this repo.
 
 ## For developers
+
+Planned work and the decisions behind it are in `BACKLOG.md`. Keep it current when the owner adds an idea or decides something about one.
 
 All business logic is pure, in `lib/partfolio.mjs`: validation and the buy plan. `lib/records.mjs` turns a folder of files into records with versioned, validated reads and writes, and `lib/api.mjs` is the JSON API over them. Neither touches the disk or the network. They run in two places:
 

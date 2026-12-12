@@ -1,0 +1,202 @@
+// App-wide settings: currency, the home tax rate, whether shipping is taxed, and the kinds of row,
+// such as Part and Service, with whether each is taxed. A shop can say otherwise for itself.
+import { ActionIcon, Button, Checkbox, Group, Radio, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { IconLock, IconPlus, IconTrash } from '@tabler/icons-react';
+import { PART, allParts, defaultKind, kindOf, kindsOf, slug } from '../../lib/partfolio.mjs';
+import * as api from './api.js';
+import { parseTax, pct, plural } from './format.js';
+import { loadAll } from './records.js';
+import { EditCell, Page, Problem, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
+
+export function SettingsPage() {
+  const { data, error, act } = usePage(loadAll);
+  const phone = usePhone();
+  if (!data) return <Problem error={error} />;
+  const { settings, projects } = data;
+  const kinds = kindsOf(settings);
+  const chosen = defaultKind(settings);
+  // Rows of each kind across every project, so a kind in use can't be removed.
+  const rows = Object.fromEntries(kinds.map((k) => [k.id, 0]));
+  for (const { project } of projects) for (const part of allParts(project)) rows[kindOf(part)] = (rows[kindOf(part)] ?? 0) + 1;
+
+  const edit = (change) => act(() => api.edit('settings', change));
+  // Edits the kinds, writing out the list (Part included) the first time it changes.
+  const editKinds = (change) =>
+    edit((x) => {
+      x.kinds = kindsOf(x).map((k) => ({ ...k }));
+      change(x.kinds, x);
+    });
+
+  const addKind = async () => {
+    const v = await askForm({
+      title: 'Add a kind',
+      submit: 'Add',
+      fields: [
+        { name: 'name', label: 'Name, such as Service, Fee or Rental', required: true },
+        {
+          name: 'taxed',
+          label: 'Taxed',
+          type: 'select',
+          value: 'yes',
+          options: [
+            ['yes', 'Yes, unless a shop says otherwise'],
+            ['no', 'No, unless a shop says otherwise'],
+          ],
+        },
+      ],
+    });
+    if (!v?.name.trim()) return;
+    editKinds((list) => {
+      let id = slug(v.name) || 'kind';
+      for (let n = 2; list.some((k) => k.id === id); n++) id = `${slug(v.name) || 'kind'}-${n}`;
+      list.push({ id, name: v.name.trim(), taxed: v.taxed === 'yes' });
+    });
+  };
+
+  const removeKind = async (k) => {
+    if (!(await askConfirm('Remove kind', `Remove ${k.name}? Shops that said how they tax it, or that they sell it, forget it.`, 'Remove'))) return;
+    act(async () => {
+      // Shops name kinds too, so drop it there first; a shop left selling nothing sells everything again.
+      await api.edit('shops', (all) => {
+        for (const shop of Object.values(all)) {
+          if (shop.taxed) {
+            delete shop.taxed[k.id];
+            if (!Object.keys(shop.taxed).length) delete shop.taxed;
+          }
+          if (shop.offers) {
+            shop.offers = shop.offers.filter((o) => o !== k.id);
+            if (!shop.offers.length) delete shop.offers;
+          }
+        }
+      });
+      await api.edit('settings', (x) => {
+        x.kinds = kindsOf(x).filter((o) => o.id !== k.id);
+        if (x.defaultKind === k.id) delete x.defaultKind;
+      });
+    });
+  };
+
+  return (
+    <Page title="Settings">
+      <Stack gap="lg" p="md" maw={720} data-settings>
+        <Stack gap="xs">
+          <Title order={2} size="h5">
+            Money
+          </Title>
+          <Group gap="md" align="flex-end">
+            <TextInput
+              label="Currency"
+              defaultValue={settings.currency}
+              w={110}
+              maxLength={3}
+              aria-label="Currency"
+              data-currency
+              onBlur={(e) => {
+                const code = e.currentTarget.value.trim().toUpperCase();
+                if (code !== settings.currency) edit((x) => void (x.currency = code));
+              }}
+            />
+            <TextInput
+              label="Home sales tax"
+              defaultValue={pct(settings.homeTaxRate ?? 0)}
+              w={140}
+              inputMode="decimal"
+              aria-label="Home tax rate"
+              data-home-rate
+              onBlur={(e) => {
+                const typed = e.currentTarget.value;
+                if (typed === pct(settings.homeTaxRate ?? 0)) return;
+                edit((x) => {
+                  const r = parseTax(typed);
+                  if (typeof r !== 'number') throw new Error('Enter a rate such as 9.1%.');
+                  x.homeTaxRate = r;
+                });
+              }}
+            />
+          </Group>
+          <Text size="xs" c="dimmed">
+            The rate where you live, for shops that charge it, such as online shops that collect your state's tax.
+          </Text>
+          <Checkbox
+            mt="xs"
+            label="Shops charge tax on shipping"
+            description="Unless a shop says otherwise in its settings."
+            checked={settings.taxShipping === true}
+            onChange={(e) => {
+              const on = e.currentTarget.checked;
+              edit((x) => (on ? (x.taxShipping = true) : delete x.taxShipping));
+            }}
+            data-tax-shipping
+          />
+        </Stack>
+
+        <Stack gap="xs">
+          <Group justify="space-between">
+            <Title order={2} size="h5">
+              Kinds of row
+            </Title>
+            <Button variant="default" size="xs" leftSection={<IconPlus size={14} />} onClick={addKind} data-add-kind>
+              Kind
+            </Button>
+          </Group>
+          <Text size="xs" c="dimmed">
+            What a row in a project can be, such as a part or a service. Each kind is taxed or not; a shop can say otherwise, and say which kinds it sells.
+          </Text>
+          <Radio.Group value={chosen} onChange={(id) => edit((x) => (id === PART.id ? delete x.defaultKind : (x.defaultKind = id)))}>
+            <Table className="grid list kinds-table" verticalSpacing={0} horizontalSpacing={0} fz="sm" data-kinds>
+              <Table.Thead>
+                <Table.Tr className="heads">
+                  <Table.Th className="col-name">Name</Table.Th>
+                  <Table.Th>Taxed</Table.Th>
+                  <Table.Th>{phone ? 'Default' : 'New rows start as'}</Table.Th>
+                  <Table.Th className="num">Rows</Table.Th>
+                  <Table.Th className="col-menu" />
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {kinds.map((k) => (
+                  <Table.Tr key={k.id} data-kind={k.id}>
+                    <Table.Td className="col-name">
+                      <EditCell
+                        value={k.name}
+                        aria-label={`${k.name} name`}
+                        onCommit={(typed) =>
+                          editKinds((list) => {
+                            if (!typed.trim()) throw new Error('A kind needs a name.');
+                            list.find((o) => o.id === k.id).name = typed.trim();
+                          })
+                        }
+                      />
+                    </Table.Td>
+                    <Table.Td className="pad">
+                      <Switch checked={k.taxed} aria-label={`${k.name} is taxed`} data-kind-taxed={k.id} onChange={(e) => editKinds((list) => void (list.find((o) => o.id === k.id).taxed = e.currentTarget.checked))} />
+                    </Table.Td>
+                    <Table.Td className="pad">
+                      <Radio value={k.id} aria-label={`New rows start as ${k.name}`} data-kind-default={k.id} />
+                    </Table.Td>
+                    <Table.Td className="num pad">{rows[k.id] ?? 0}</Table.Td>
+                    <Table.Td className="col-menu">
+                      {k.id === PART.id ? (
+                        <ActionIcon variant="subtle" color="gray" disabled aria-label="Part is always a kind" title="Part is always a kind. Rename it if you like.">
+                          <IconLock size={14} />
+                        </ActionIcon>
+                      ) : rows[k.id] ? (
+                        <ActionIcon variant="subtle" color="gray" disabled aria-label={`${k.name} is in use`} title={`${plural(rows[k.id], 'row')} ${rows[k.id] === 1 ? 'is' : 'are'} this kind. Change ${rows[k.id] === 1 ? 'it' : 'them'} to another kind first.`}>
+                          <IconLock size={14} />
+                        </ActionIcon>
+                      ) : (
+                        <ActionIcon variant="subtle" color="gray" aria-label={`Remove ${k.name}`} data-remove-kind={k.id} onClick={() => removeKind(k)}>
+                          <IconTrash size={14} />
+                        </ActionIcon>
+                      )}
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </Radio.Group>
+        </Stack>
+      </Stack>
+    </Page>
+  );
+}

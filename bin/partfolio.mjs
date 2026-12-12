@@ -2,7 +2,7 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { orderedParts, plan } from '../lib/partfolio.mjs';
+import { PART, kindOf, kindsOf, orderedParts, plan } from '../lib/partfolio.mjs';
 import { appRoot, createStore, resolveDataDir } from '../lib/store.mjs';
 import { createBackup } from '../lib/backup.mjs';
 import { startServer } from '../lib/server.mjs';
@@ -95,12 +95,14 @@ const commands = {
     const $ = (n) => money(n, loaded.settings.currency);
     const name = (id) => loaded.shops[id]?.name ?? id;
     const ordered = orderedParts(project);
+    // A row that isn't a part says what it is, such as [Service].
+    const kindTag = (p) => (kindOf(p) === PART.id ? '' : ` [${kindsOf(loaded.settings).find((k) => k.id === kindOf(p))?.name ?? kindOf(p)}]`);
     const rows = [['Part', 'Qty', 'Best at', 'Each', 'Amount'], ...project.sections.flatMap((section) => [
       [section.name],
       ...section.parts.map((p) => {
         const best = result.best[p.id];
         const status = best ? [name(best.shop), $(best.unit), $(best.amount)] : [ordered.has(p.id) ? `ordered at ${name(ordered.get(p.id).shop)}` : p.qty > 0 ? 'no price' : 'not buying', '', ''];
-        return [`  ${p.name}${p.partNumber ? ` (${p.partNumber})` : ''}`, String(p.qty), ...status];
+        return [`  ${p.name}${kindTag(p)}${p.partNumber ? ` (${p.partNumber})` : ''}`, String(p.qty), ...status];
       }),
       [''],
     ])];

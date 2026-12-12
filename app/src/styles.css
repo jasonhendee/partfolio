@@ -85,6 +85,7 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .col-actions { width: 72px; padding: 0 4px !important; }
 .grid tr.archived td > * { opacity: 0.55; }
 .list .col-name { min-width: 260px; }
+.grid.list.kinds-table .col-name { min-width: 0; width: 100%; }
 .list .col-url { min-width: 220px; }
 .list .col-notes { min-width: 280px; }
 .list th.num { min-width: 96px; }
@@ -96,6 +97,7 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .phone-part.phone-project { padding-right: 4px; }
 .phone-project-link { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; color: inherit; text-decoration: none; }
 .list .col-tax { min-width: 230px; width: 1%; }
+.list .col-where { min-width: 150px; width: 1%; }
 .tax-cell > :first-child { flex: 1; min-width: 0; }
 .tax-cell > .mantine-Input-wrapper:last-child { flex: none; width: 80px; }
 .tax-cell.unset select { color: var(--mantine-color-orange-8); }
@@ -210,3 +212,4 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .title-button:hover { background: var(--mantine-color-gray-1); }
 .title-input input { font: inherit; font-size: var(--mantine-h3-font-size); font-weight: 700; height: auto; min-height: 0; padding: 0 4px; margin-left: -1px; line-height: inherit; }
 .switch-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kind-tag { flex: none; margin: 0 4px; }

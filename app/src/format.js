@@ -12,11 +12,9 @@ export const today = () => new Date().toLocaleDateString('en-CA');
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function taxLabel(shop, settings) {
-  if (shop.international) return 'international';
-  if (shop.tax === 'home') return `home tax ${pct(settings.homeTaxRate ?? 0)}`;
-  if (shop.tax === 0) return 'no tax';
-  if (typeof shop.tax === 'number') return `tax ${pct(shop.tax)}`;
-  return 'tax not set, home rate used';
+  const tax = shop.tax === 'home' ? `home tax ${pct(settings.homeTaxRate ?? 0)}` : typeof shop.tax === 'number' && shop.tax > 0 ? `tax ${pct(shop.tax)}` : shop.tax === 0 || shop.international ? 'no tax' : 'tax not set, home rate used';
+  if (!shop.international) return tax;
+  return ['international', shop.duty ? `duty ${pct(shop.duty)}` : '', tax === 'no tax' ? '' : tax].filter(Boolean).join(' · ');
 }
 
 export const taxText = (tax) => (tax === 'home' ? 'home' : typeof tax === 'number' ? pct(tax) : '');

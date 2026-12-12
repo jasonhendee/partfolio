@@ -7,7 +7,7 @@ import { DatesProvider } from '@mantine/dates';
 import { useHash, useWindowEvent } from '@mantine/hooks';
 import { ModalsProvider, useModals } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
-import { IconCloudCheck, IconCloudUpload, IconDotsVertical, IconLock, IconLogout, IconRobot } from '@tabler/icons-react';
+import { IconCloudCheck, IconCloudUpload, IconDotsVertical, IconLock, IconLogout, IconRobot, IconSettings } from '@tabler/icons-react';
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as api from './api.js';
@@ -17,6 +17,7 @@ import { AgentsPage } from './AgentsPage.jsx';
 import { PrivacyPage } from './PrivacyPage.jsx';
 import { ProjectPage } from './ProjectPage.jsx';
 import { ProjectsPage } from './ProjectsPage.jsx';
+import { SettingsPage } from './SettingsPage.jsx';
 import { ShopsPage } from './ShopsPage.jsx';
 import { Refresh, notify } from './ui.jsx';
 
@@ -70,6 +71,8 @@ function App() {
       <ProjectPage key={hash} groupId={groupId} projectId={projectId} />
     ) : route === 'shops' ? (
       <ShopsPage key="shops" />
+    ) : route === 'settings' ? (
+      <SettingsPage key="settings" />
     ) : route === 'agents' ? (
       <AgentsPage key="agents" />
     ) : route === 'privacy' ? (
@@ -97,6 +100,9 @@ function App() {
           <Group ml="auto" gap="md" wrap="nowrap">
             <RestartNotice />
             <Backup />
+            <ActionIcon component="a" href="#/settings" variant={route === 'settings' ? 'light' : 'subtle'} color={route === 'settings' ? 'blue' : 'gray'} aria-label="Settings" title="Settings" aria-current={route === 'settings' ? 'page' : undefined} data-settings-link>
+              <IconSettings size={18} />
+            </ActionIcon>
             <AccountMenu />
           </Group>
         </Group>

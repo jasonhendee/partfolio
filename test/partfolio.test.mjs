@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check, columnOrder, isWebUrl, orderEstimate, plan, webUrl } from '../lib/partfolio.mjs';
+import { check, columnOrder, defaultKind, isWebUrl, kindsOf, orderEstimate, plan, webUrl } from '../lib/partfolio.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
 import { startServer } from '../lib/server.mjs';
@@ -94,7 +94,7 @@ test('validation reports bad files by field', () => {
   );
   assert.deepEqual(
     check('shops', { 'Bad Id': { name: 'X', tax: 2 }, ok: { name: 'Ok' }, far: { name: 'Far', international: true, tax: 0 }, odd: { name: 'Odd', international: 'yes', archived: 1, tax: 0 } }).map((i) => `${i.level} ${i.field}`),
-    ['error Bad Id', 'error Bad Id.tax', 'warning ok.tax', 'error far.tax', 'error odd.international', 'error odd.archived'],
+    ['error Bad Id', 'error Bad Id.tax', 'warning ok.tax', 'error odd.international', 'error odd.archived'],
   );
   assert.deepEqual(check('settings', { currency: 'usd', homeTaxRate: 9 }).map((i) => i.field), ['currency', 'homeTaxRate']);
   assert.deepEqual(check('group', { name: 'Kart', notes: 5 }).map((i) => i.field), ['notes']);
@@ -224,4 +224,49 @@ test('links are web addresses only', () => {
     orders: [],
   };
   assert.deepEqual(check('project', project, { shops: { a: { name: 'A', tax: 0 } } }).filter((i) => i.level === 'error').map((i) => i.field).sort(), ['sections[0].parts[0].fields.site', 'sections[0].parts[0].prices.a.url']);
+});
+
+test('a kind of row that a shop does not tax pays no sales tax there; a shop can say otherwise', () => {
+  const kinds = { ...settings, kinds: [{ id: 'service', name: 'Service', taxed: false }] };
+  const shops = { a: { name: 'A', tax: 0.1 }, b: { name: 'B', tax: 0.1, taxed: { service: true } } };
+  const r = plan(kinds, shops, project(['a', 'b'], [part('s', { a: { price: 100 }, b: { price: 95 } }, { kind: 'service' }), part('p', { a: { price: 100 }, b: { price: 95 } })]));
+  // The service is untaxed at A ($100) and taxed at B ($104.50); the part is taxed at both.
+  assert.deepEqual(picks(r), ['s a 100', 'p b 104.5']);
+  assert.deepEqual(kindsOf(kinds).map((k) => k.id), ['part', 'service'], 'Part is always a kind, first unless placed');
+  assert.equal(defaultKind(kinds), 'part');
+  assert.equal(defaultKind({ ...kinds, defaultKind: 'service' }), 'service');
+  assert.equal(defaultKind({ ...kinds, defaultKind: 'gone' }), 'part', 'an unknown default falls back to Part');
+});
+
+test('shipping is taxed only where the shop or the app says so', () => {
+  const shops = { a: { name: 'A', tax: 0.1 }, b: { name: 'B', tax: 0.1, taxShipping: true } };
+  const p = project(['a', 'b'], [part('x', { a: { price: 10 } }), part('y', { b: { price: 20 } })], { shipping: { a: 5, b: 10 } });
+  assert.deepEqual(totals(plan(settings, shops, p)), ['a 10+1+0+5=16', 'b 20+3+0+10=33']);
+  assert.deepEqual(totals(plan({ ...settings, taxShipping: true }, shops, p)), ['a 10+1.5+0+5=16.5', 'b 20+3+0+10=33'], 'the app-wide setting covers shops that say nothing');
+  assert.deepEqual(totals(plan({ ...settings, taxShipping: true }, { ...shops, a: { ...shops.a, taxShipping: false } }, p)), ['a 10+1+0+5=16', 'b 20+3+0+10=33'], "a shop's own word wins");
+  assert.deepEqual(orderEstimate(settings, shops, 'b', [part('y', { b: { price: 20 } })], 10), { subtotal: 20, tax: 3, fees: 0 }, 'an order estimate taxes shipping where the shop does');
+});
+
+test("an international shop's rates estimate duties and taxes that its prices leave out", () => {
+  const shops = { far: { name: 'Far', international: true, tax: 'home', duty: 0.15 } };
+  // Entered amounts win; missing ones come from the rates: 100 + 15 duty + 10 tax.
+  const r = plan(settings, shops, project(['far'], [part('e', { far: { price: 100 } }), part('k', { far: { price: 100, duties: 0, taxes: 0 } })]));
+  assert.deepEqual(picks(r), ['e far 125', 'k far 100']);
+  assert.deepEqual(totals(r), ['far 200+10+15+0=225']);
+  const service = { ...settings, kinds: [{ id: 'service', name: 'Service', taxed: false }] };
+  assert.deepEqual(picks(plan(service, shops, project(['far'], [part('s', { far: { price: 100 } }, { kind: 'service' })]))), ['s far 115'], 'an untaxed kind pays duty but no tax');
+  assert.deepEqual(picks(plan(settings, { far: { name: 'Far', international: true } }, project(['far'], [part('e', { far: { price: 100 } })]))), ['e far 100'], 'with no rates set, an international shop adds nothing, as before');
+});
+
+test('kinds, offers and shop tax rules are checked against settings', () => {
+  assert.deepEqual(
+    check('settings', { currency: 'USD', homeTaxRate: 0.1, kinds: [{ id: 'service', name: 'Service', taxed: 'no' }, { id: 'service', name: '' }], defaultKind: 'fee', taxShipping: 1 }).map((i) => i.field),
+    ['kinds[0].taxed', 'kinds[1].id', 'kinds[1].name', 'kinds[1].taxed', 'defaultKind', 'taxShipping'],
+  );
+  const kinds = { ...settings, kinds: [{ id: 'service', name: 'Service', taxed: false }] };
+  assert.deepEqual(
+    check('shops', { a: { name: 'A', tax: 0.1, duty: 0.1, taxed: { service: true, fee: 'x' }, offers: ['part', 'rental'], taxShipping: 'yes' }, b: { name: 'B', international: true, tax: 'home', duty: 2, offers: [] } }, { settings: kinds }).map((i) => `${i.level} ${i.field}`),
+    ['error a.taxShipping', 'warning a.duty', 'error a.taxed.fee', 'error a.taxed.fee', 'error a.offers[1]', 'error b.duty', 'error b.offers'],
+  );
+  assert.deepEqual(check('project', project(['a'], [part('x', {}, { kind: 'service' }), part('y', {}, { kind: 'fee' })]), { shops: { a: { name: 'A' } }, settings: kinds }).map((i) => i.field), ['sections[0].parts[1].kind']);
 });

@@ -1,9 +1,10 @@
 // What a price cell opens: price and link for one part at one shop, whether the shop sells it singly
-// or as a set, plus duties and taxes at an international one.
-import { Button, Group, Stack, Text, TextInput } from '@mantine/core';
+// or as a set, plus duties and taxes at an international one. Left blank, those are estimated from the
+// shop's rates; typed from the cart, they are checked against the rates.
+import { Anchor, Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { useState } from 'react';
-import { allParts, listings, round, webUrl } from '../../lib/partfolio.mjs';
-import { parseMoney } from './format.js';
+import { allParts, isTaxed, kindOf, listings, round, taxRate, webUrl } from '../../lib/partfolio.mjs';
+import { parseMoney, pct } from './format.js';
 
 const parsePack = (text) => {
   const t = String(text ?? '').trim();
@@ -30,6 +31,35 @@ export function PriceForm({ g, part, shop }) {
     }
   })();
   const count = lineCount(pack);
+  // The shop's rates for this row, and what the typed price makes of them for the whole line.
+  const shopInfo = g.shops[shop];
+  const rates = { duties: shopInfo.duty ?? 0, taxes: isTaxed(g.settings, shopInfo, kindOf(part)) ? taxRate(g.settings, shopInfo) : 0 };
+  const lineBase = (() => {
+    try {
+      const p = parseMoney(v.price);
+      return p == null ? null : p * count;
+    } catch {
+      return null;
+    }
+  })();
+  const estimateOf = (key) => (lineBase && rates[key] ? round(lineBase * rates[key]) : null);
+  // A typed amount that disagrees with the rate by more than 1%, as the rate it implies.
+  const implied = (key) => {
+    try {
+      const typed = parseMoney(v[key]);
+      if (!lineBase || typed == null || !rates[key]) return null;
+      const rate = typed / lineBase;
+      return Math.abs(rate - rates[key]) > rates[key] * 0.01 && Math.abs(typed - lineBase * rates[key]) > 0.02 ? +rate.toFixed(4) : null;
+    } catch {
+      return null;
+    }
+  };
+  const words = { duties: ['duty', 'duty rate'], taxes: ['tax', 'tax rate'] };
+  const useRate = (key, rate) =>
+    g.editShops((all) => {
+      if (key === 'duties') all[shop].duty = rate;
+      else all[shop].tax = rate;
+    });
   const forLine = part.qty > 1 || pack ? ` for ${count === 1 ? `the ${pack ? 'set' : 'item'}` : `all ${count}${pack ? ' sets' : ''}`}` : '';
 
   const save = () => {
@@ -47,7 +77,7 @@ export function PriceForm({ g, part, shop }) {
       if (intl)
         for (const key of ['duties', 'taxes']) {
           const line = parseMoney(v[key]);
-          if (line) next[key] = +(line / lineCount(size)).toFixed(4);
+          if (line !== undefined) next[key] = +(line / lineCount(size)).toFixed(4);
         }
       target.prices[shop] = next;
     });
@@ -73,10 +103,29 @@ export function PriceForm({ g, part, shop }) {
         ) : null}
         {intl && (
           <Group gap="xs" grow>
-            {field('duties', { label: `Duties${forLine}`, inputMode: 'decimal' })}
-            {field('taxes', { label: `Taxes${forLine}`, inputMode: 'decimal' })}
+            {field('duties', { label: `Duties${forLine}`, inputMode: 'decimal', placeholder: estimateOf('duties') != null ? `est. ${g.$(estimateOf('duties'))}` : undefined })}
+            {field('taxes', { label: `Taxes${forLine}`, inputMode: 'decimal', placeholder: estimateOf('taxes') != null ? `est. ${g.$(estimateOf('taxes'))}` : undefined })}
           </Group>
         )}
+        {intl && (rates.duties || rates.taxes) && !String(v.duties).trim() && !String(v.taxes).trim() ? (
+          <Text size="xs" c="dimmed" data-estimate-note>
+            Estimated from {shopInfo.name}'s rates. Paste the duties and taxes from your cart to check them.
+          </Text>
+        ) : null}
+        {intl
+          ? ['duties', 'taxes'].map((key) => {
+              const rate = implied(key);
+              if (rate == null) return null;
+              return (
+                <Text key={key} size="xs" c="orange.8" data-rate-check={key}>
+                  Your cart's {words[key][0]} is {pct(rate)} of the price; {shopInfo.name}'s {words[key][1]} is {pct(rates[key])}.{' '}
+                  <Anchor component="button" type="button" size="xs" onClick={() => useRate(key, rate)} data-use-rate={key}>
+                    Use {pct(rate)}
+                  </Anchor>
+                </Text>
+              );
+            })
+          : null}
         {field('url', { label: 'Link', type: 'url', placeholder: 'https://' })}
         <Group gap="xs" mt={4} justify="space-between">
           <Text size="xs" c="dimmed">

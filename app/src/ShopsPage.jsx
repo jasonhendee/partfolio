@@ -1,17 +1,18 @@
 // Every shop you buy from: a table to edit them in place on a wide screen, and on a phone, one line
 // per shop that opens a sheet to edit it.
-import { ActionIcon, Anchor, Button, Drawer, Group, Menu, NativeSelect, Popover, Stack, Table, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Anchor, Button, Checkbox, Drawer, Group, Menu, Modal, NativeSelect, Popover, Stack, Table, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
 import { useState } from 'react';
-import { IconArchive, IconArchiveOff, IconChevronDown, IconChevronRight, IconDotsVertical, IconExternalLink, IconLock, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArchive, IconArchiveOff, IconChevronDown, IconChevronRight, IconDotsVertical, IconExternalLink, IconLock, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import * as api from './api.js';
-import { parseTax, pct, plural } from './format.js';
-import { isWebUrl, webUrl } from '../../lib/partfolio.mjs';
-import { byShopName, createShop, loadAll, setTax, shopFields, taxKind, taxKinds } from './records.js';
+import { pct, plural, taxLabel } from './format.js';
+import { isWebUrl, kindsOf, webUrl } from '../../lib/partfolio.mjs';
+import { WHERE, byShopName, createShop, loadAll, rateOf, setTax, shopFields, taxKind, taxKinds } from './records.js';
 import { EditCell, Page, Problem, Stat, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
 
 const COLUMNS = [
   ['name', 'Shop', 'col-name'],
   ['url', 'Website', 'col-url'],
+  ['where', 'Ships from', 'col-where'],
   ['tax', 'Tax', 'col-tax'],
   ['used', 'Projects', 'num'],
   ['notes', 'Notes', 'col-notes'],
@@ -36,6 +37,7 @@ export function ShopsPage() {
     settings,
     usedBy,
     edit,
+    open: setOpen,
     // Saves one typed field, removing it when emptied.
     save: (id, key, parse = (t) => t.trim()) => (typed) =>
       edit(id, (shop) => {
@@ -55,20 +57,9 @@ export function ShopsPage() {
       if (v) await createShop(v);
     });
   const homeTax = (
-    <EditCell
-      value={pct(settings.homeTaxRate ?? 0)}
-      inputClass="stat-input"
-      aria-label="Home tax rate"
-      onCommit={(typed) =>
-        act(() =>
-          api.edit('settings', (g) => {
-            const r = parseTax(typed);
-            if (typeof r !== 'number') throw new Error('Enter a rate such as 9.1%.');
-            g.homeTaxRate = r;
-          }),
-        )
-      }
-    />
+    <Anchor href="#/settings" c="inherit" fw={700} title="Change it in Settings" data-home-tax>
+      {pct(settings.homeTaxRate ?? 0)}
+    </Anchor>
   );
   const entries = Object.entries(shops).sort(byShopName);
   const active = entries.filter(([, v]) => !v.archived);
@@ -105,7 +96,6 @@ export function ShopsPage() {
             </div>
           ) : null}
           {showArchived && archived.map(([id, v]) => <ShopLine key={id} s={s} id={id} shop={v} onOpen={() => setOpen(id)} />)}
-          <ShopSheet s={s} id={open} shop={shops[open]} onClose={() => setOpen(null)} />
         </div>
       ) : (
         <Table className="grid list" stickyHeader verticalSpacing={0} horizontalSpacing={0} fz="sm">
@@ -132,6 +122,7 @@ export function ShopsPage() {
           </Table.Tbody>
         </Table>
       )}
+      <ShopSheet s={s} id={open} shop={shops[open]} phone={phone} onClose={() => setOpen(null)} />
     </Page>
   );
 }
@@ -150,6 +141,26 @@ function ShopRow({ s, id, shop }) {
             <IconExternalLink size={12} />
           </a>
         ) : null}
+      </Table.Td>
+      <Table.Td>
+        <NativeSelect
+          variant="unstyled"
+          classNames={{ input: 'cell' }}
+          data={WHERE.map(([value, label]) => ({ value, label }))}
+          value={shop.international ? 'international' : 'domestic'}
+          aria-label={`Where ${shop.name} ships from`}
+          data-key={`shop:${id}:where`}
+          onChange={(e) => {
+            const intl = e.currentTarget.value === 'international';
+            s.edit(id, (x) => {
+              if (intl) x.international = true;
+              else {
+                delete x.international;
+                delete x.duty;
+              }
+            });
+          }}
+        />
       </Table.Td>
       <Table.Td>
         <TaxCell s={s} id={id} shop={shop} />
@@ -242,6 +253,9 @@ function ShopActions({ s, id, shop }) {
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
+        <Menu.Item onClick={() => s.open(id)} rightSection={<IconPencil size={14} />} data-edit-shop={id}>
+          Edit
+        </Menu.Item>
         {shop.archived ? (
           <Menu.Item onClick={() => s.setArchived(id, false)} rightSection={<IconArchiveOff size={14} />}>
             Restore
@@ -272,7 +286,7 @@ function ShopLine({ s, id, shop, onOpen }) {
       <div className="phone-part-name">
         <Text size="sm">{shop.name}</Text>
         <Text size="xs" c={taxKind(shop) === 'unset' ? 'orange.8' : 'dimmed'}>
-          {taxKind(shop) === 'unset' ? 'Tax not set' : taxKind(shop) === 'own' ? `Tax ${pct(shop.tax)}` : Object.fromEntries(taxKinds(s.settings))[taxKind(shop)]}
+          {taxLabel(shop, s.settings)}
         </Text>
       </div>
       <Text size="sm" c="dimmed" className="nowrap" data-used>
@@ -282,30 +296,73 @@ function ShopLine({ s, id, shop, onOpen }) {
   );
 }
 
-// A phone's sheet for one shop: its details saved together, then archive or delete.
-function ShopSheet({ s, id, shop, onClose }) {
-  return (
-    <Drawer opened={Boolean(shop)} onClose={onClose} position="bottom" size="auto" styles={{ content: { maxHeight: '90dvh' } }} title={shop && <Text fw={650}>{shop.name}</Text>} data-shop-sheet>
-      {shop && <ShopForm key={id} s={s} id={id} shop={shop} onDone={onClose} />}
+// Everything about one shop, saved together, then archive or delete: a sheet on a phone, a dialog on a wide screen.
+function ShopSheet({ s, id, shop, phone, onClose }) {
+  const title = shop && <Text fw={650}>{shop.name}</Text>;
+  const form = shop && <ShopForm key={id} s={s} id={id} shop={shop} onDone={onClose} />;
+  return phone ? (
+    <Drawer opened={Boolean(shop)} onClose={onClose} position="bottom" size="auto" styles={{ content: { maxHeight: '90dvh' } }} title={title} data-shop-sheet>
+      {form}
     </Drawer>
+  ) : (
+    <Modal opened={Boolean(shop)} onClose={onClose} title={title} size="md" data-shop-sheet>
+      {form}
+    </Modal>
   );
 }
 
+// A three-way choice: follow the app's setting, or say yes or no for this shop.
+const own = (value) => (value === true ? 'yes' : value === false ? 'no' : 'default');
+const fromOwn = (choice) => (choice === 'yes' ? true : choice === 'no' ? false : undefined);
+
 function ShopForm({ s, id, shop, onDone }) {
   const kind = taxKind(shop);
-  const [v, setV] = useState({ name: shop.name, url: shop.url ?? '', tax: kind === 'unset' ? 'home' : kind, rate: ownRate(shop), notes: shop.notes ?? '' });
+  const kinds = kindsOf(s.settings);
+  const [v, setV] = useState({
+    name: shop.name,
+    url: shop.url ?? '',
+    where: shop.international ? 'international' : 'domestic',
+    tax: kind === 'unset' ? 'home' : kind,
+    rate: ownRate(shop),
+    duty: shop.duty ? pct(shop.duty) : '',
+    taxShipping: own(shop.taxShipping),
+    taxed: Object.fromEntries(kinds.map((k) => [k.id, own(shop.taxed?.[k.id])])),
+    offers: kinds.filter((k) => !shop.offers || shop.offers.includes(k.id)).map((k) => k.id),
+    notes: shop.notes ?? '',
+  });
   const set = (key) => (e) => setV({ ...v, [key]: e.currentTarget.value });
   const used = s.usedBy(id).length > 0;
+  const yesNo = (yes) => [
+    { value: 'default', label: `As in Settings (${yes ? 'yes' : 'no'})` },
+    { value: 'yes', label: 'Yes' },
+    { value: 'no', label: 'No' },
+  ];
   const save = async (e) => {
     e.preventDefault();
     const ok = await s.edit(id, (x) => {
       if (!v.name.trim()) throw new Error('A shop needs a name.');
+      if (!v.offers.length) throw new Error('A shop sells at least one kind of thing.');
       x.name = v.name.trim();
       for (const [key, value] of [['url', link(v.url)], ['notes', v.notes.trim()]]) {
         if (value) x[key] = value;
         else delete x[key];
       }
       setTax(x, v.tax, v.rate);
+      delete x.international;
+      delete x.duty;
+      if (v.where === 'international') {
+        x.international = true;
+        if (v.duty.trim()) x.duty = rateOf(v.duty, 'Enter the duty rate, such as 15%, or leave it blank.');
+      }
+      const shipping = fromOwn(v.taxShipping);
+      if (shipping === undefined) delete x.taxShipping;
+      else x.taxShipping = shipping;
+      const taxed = Object.fromEntries(Object.entries(v.taxed).filter(([, c]) => c !== 'default').map(([k, c]) => [k, fromOwn(c)]));
+      if (Object.keys(taxed).length) x.taxed = taxed;
+      else delete x.taxed;
+      // Selling every kind is the same as saying nothing, so a new kind is sold too.
+      if (v.offers.length === kinds.length) delete x.offers;
+      else x.offers = kinds.filter((k) => v.offers.includes(k.id)).map((k) => k.id);
     });
     if (ok) onDone();
   };
@@ -315,6 +372,10 @@ function ShopForm({ s, id, shop, onDone }) {
         <TextInput label="Name" name="name" value={v.name} onChange={set('name')} required />
         <TextInput label="Website" name="url" type="url" placeholder="https://" value={v.url} onChange={set('url')} />
         <Group gap="xs" grow align="flex-start">
+          <NativeSelect label="Ships from" name="where" data={WHERE.map(([value, label]) => ({ value, label }))} value={v.where} onChange={set('where')} />
+          {v.where === 'international' ? <TextInput label="Duty rate" name="duty" placeholder="15%" inputMode="decimal" value={v.duty} onChange={set('duty')} maw={110} /> : null}
+        </Group>
+        <Group gap="xs" grow align="flex-start">
           <NativeSelect label="Tax" name="tax" data={taxKinds(s.settings).map(([value, label]) => ({ value, label }))} value={v.tax} onChange={set('tax')} />
           {v.tax === 'own' ? <TextInput label="Its rate" name="rate" placeholder="8%" inputMode="decimal" value={v.rate} onChange={set('rate')} maw={110} /> : null}
         </Group>
@@ -322,6 +383,43 @@ function ShopForm({ s, id, shop, onDone }) {
           <Text size="xs" c="orange.8">
             This shop's tax wasn't set, so it has been counted at the home rate. Saving sets it.
           </Text>
+        ) : null}
+        {v.where === 'international' ? (
+          <Text size="xs" c="dimmed">
+            New prices here estimate duties and taxes from these rates until you enter the amounts from your cart.
+          </Text>
+        ) : null}
+        <NativeSelect label="Tax on shipping" name="taxShipping" data={yesNo(s.settings.taxShipping === true)} value={v.taxShipping} onChange={set('taxShipping')} />
+        {kinds.length > 1 ? (
+          <Stack gap={6} data-shop-kinds>
+            <Text size="sm" fw={500}>
+              What it sells
+            </Text>
+            {kinds.map((k) => (
+              <Group key={k.id} gap="xs" wrap="nowrap" justify="space-between">
+                <Checkbox
+                  label={k.name}
+                  checked={v.offers.includes(k.id)}
+                  onChange={(e) => setV({ ...v, offers: e.currentTarget.checked ? [...v.offers, k.id] : v.offers.filter((o) => o !== k.id) })}
+                  aria-label={`Sells ${k.name}`}
+                  data-offers={k.id}
+                />
+                <NativeSelect
+                  size="xs"
+                  aria-label={`Tax on ${k.name}`}
+                  data-taxed={k.id}
+                  disabled={!v.offers.includes(k.id)}
+                  data={[
+                    { value: 'default', label: `Taxed as in Settings (${k.taxed ? 'yes' : 'no'})` },
+                    { value: 'yes', label: 'Taxed' },
+                    { value: 'no', label: 'Not taxed' },
+                  ]}
+                  value={v.taxed[k.id]}
+                  onChange={(e) => setV({ ...v, taxed: { ...v.taxed, [k.id]: e.currentTarget.value } })}
+                />
+              </Group>
+            ))}
+          </Stack>
         ) : null}
         <Textarea label="Notes" name="notes" value={v.notes} onChange={set('notes')} autosize minRows={2} />
         <Button type="submit" data-submit>

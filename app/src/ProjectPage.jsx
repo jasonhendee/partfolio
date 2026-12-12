@@ -1,10 +1,10 @@
 // The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
 import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Group, List, Menu, Popover, Stack, Table, Text, TextInput, Textarea, Title, UnstyledButton } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
-import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconSquareMinus, IconSquarePlus, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconSquareMinus, IconSquarePlus, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck, IconCheck } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { Fragment, useReducer, useState } from 'react';
-import { allParts, columnOrder, newId, orderedParts, plan, round } from '../../lib/partfolio.mjs';
+import { PART, allParts, columnOrder, defaultKind, importCharges, kindOf, kindsOf, newId, offers, orderedParts, plan, round } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { CustomCell, DateCell, openColumnsForm } from './Columns.jsx';
 import { OrdersDrawer, openOrderForm, orderableParts } from './Orders.jsx';
@@ -72,6 +72,10 @@ export function ProjectPage({ groupId, projectId }) {
     order: columnOrder(project),
     custom: new Map((project.columns ?? []).map((c) => [c.id, c])),
     edit: (change) => act(() => api.edit(path, change)),
+    editShops: (change) => act(() => api.edit('shops', change)),
+    // The kinds a row here can be: those at least one of the project's shops sells.
+    kinds: kindsOf(settings).filter((k) => !project.shops.some((id) => shops[id]) || project.shops.some((id) => shops[id] && offers(shops[id], k.id))),
+    kindName: (id) => kindsOf(settings).find((k) => k.id === id)?.name ?? id,
     $: (n) => money(n, settings.currency),
     showOrders: () => setOrdersOpen(true),
   };
@@ -718,6 +722,7 @@ function PartRow({ g, part, index, locked }) {
                       <IconGripVertical size={14} />
                     </span>
                     {field('name', 'Name')}
+                    <KindTag g={g} part={part} />
                     <NotesButton g={g} part={part} />
                   </Group>
                 </Table.Td>
@@ -748,11 +753,7 @@ function PartRow({ g, part, index, locked }) {
             if (key.startsWith('col:')) return <CustomCell g={g} part={part} column={g.custom.get(key.slice(4))} />;
             return (
               <Table.Td className="col-menu">
-                {ordered.has(part.id) ? null : (
-                  <ActionIcon variant="subtle" color="gray" aria-label={`Delete ${part.name}`} title={`Delete ${part.name}`} onClick={remove}>
-                    <IconTrash size={16} />
-                  </ActionIcon>
-                )}
+                <RowMenu g={g} part={part} onDelete={ordered.has(part.id) ? null : remove} />
               </Table.Td>
             );
           })}
@@ -815,6 +816,14 @@ function NotesButton({ g, part }) {
   );
 }
 
+// What an international shop adds to one listing: its duties and taxes, and whether the shop's rates estimated them.
+export function priceCharges(g, part, shop) {
+  const price = part.prices?.[shop];
+  if (!price || g.shops[shop]?.international !== true) return { extra: 0, estimated: false };
+  const { duties, taxes, estimated } = importCharges(g.settings, g.shops[shop], price, kindOf(part));
+  return { extra: round(duties + taxes), estimated };
+}
+
 const PriceTitle = ({ part, shop }) => (
   <div>
     <Text fw={600} size="sm">
@@ -828,8 +837,7 @@ const PriceTitle = ({ part, shop }) => (
 
 function PriceCell({ g, part, shop }) {
   const price = part.prices?.[shop];
-  const intl = g.shops[shop].international === true;
-  const extra = intl ? round((price?.duties ?? 0) + (price?.taxes ?? 0)) : 0;
+  const charges = priceCharges(g, part, shop);
   const locked = g.ordered.has(part.id);
   const open = !locked && g.editing?.part === part.id && g.editing.shop === shop;
   const cls = ['price', g.result.best[part.id]?.shop === shop && 'chosen', g.ordered.get(part.id)?.shop === shop && 'bought'].filter(Boolean).join(' ');
@@ -848,7 +856,12 @@ function PriceCell({ g, part, shop }) {
             onClick={() => locked || g.setEditing(open ? null : { part: part.id, shop })}
           >
             {price ? g.$(price.price) : ''}
-            {extra ? <small className="extra">+{g.$(extra)}</small> : null}
+            {charges.extra ? (
+              <small className="extra" data-charges={charges.estimated ? 'estimated' : 'entered'} title={charges.estimated ? "Duties and taxes estimated from the shop's rates. Enter the amounts from your cart to check them." : 'Duties and taxes'}>
+                +{g.$(charges.extra)}
+                {charges.estimated ? ' est.' : ''}
+              </small>
+            ) : null}
             {price?.pack ? (
               <small className="extra" data-pack>
                 /{price.pack}
@@ -899,6 +912,28 @@ function BestCell({ g, part }) {
 }
 
 // Adds a part to a section from typed text. Gives the new part's id, or nothing if it wasn't added.
+// A row's kind, saved only when it isn't a part.
+export const setKind = (g, partId, kind) =>
+  g.edit((p) => {
+    const target = findPart(p, partId);
+    if (kind === PART.id) delete target.kind;
+    else target.kind = kind;
+  });
+
+// A small tag for a row that isn't a part, such as Service.
+export const KindTag = ({ g, part }) =>
+  kindOf(part) === PART.id ? null : (
+    <Badge size="xs" variant="light" color="grape" tt="none" className="kind-tag" data-kind-tag={kindOf(part)}>
+      {g.kindName(kindOf(part))}
+    </Badge>
+  );
+
+// New rows start as the default kind from Settings, if this project's shops sell it.
+const newKind = (g) => {
+  const wanted = defaultKind(g.settings);
+  return g.kinds.some((k) => k.id === wanted) ? wanted : PART.id;
+};
+
 export async function addPart(g, si, { name, partNumber = '', qty = '' }) {
   const id = newId(allParts(g.project).map((x) => x.id));
   const added = await g.edit((p) => {
@@ -909,6 +944,7 @@ export async function addPart(g, si, { name, partNumber = '', qty = '' }) {
       prices: {},
     };
     if (partNumber.trim()) part.partNumber = partNumber.trim();
+    if (newKind(g) !== PART.id) part.kind = newKind(g);
     p.sections[si].parts.push(part);
   });
   return added ? id : undefined;
@@ -1010,5 +1046,38 @@ function ProjectTitle({ g, groupId, projectId, list }) {
       </Title>
       <ProjectSwitcher list={list} current={`${groupId}/${projectId}`} />
     </Group>
+  );
+}
+
+// A row's menu: its kind, when there is a choice, and Delete, which an ordered row doesn't offer.
+function RowMenu({ g, part, onDelete }) {
+  const kinds = g.kinds.some((k) => k.id === kindOf(part)) ? g.kinds : [...g.kinds, { id: kindOf(part), name: g.kindName(kindOf(part)) }];
+  if (kinds.length < 2 && !onDelete) return null;
+  return (
+    <Menu position="bottom-end" withinPortal>
+      <Menu.Target>
+        <ActionIcon variant="subtle" color="gray" aria-label={`${part.name} options`} data-row-menu={part.id}>
+          <IconDotsVertical size={16} />
+        </ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {kinds.length > 1 ? (
+          <>
+            <Menu.Label>Kind</Menu.Label>
+            {kinds.map((k) => (
+              <Menu.Item key={k.id} onClick={() => k.id !== kindOf(part) && setKind(g, part.id, k.id)} rightSection={k.id === kindOf(part) ? <IconCheck size={14} /> : null} data-set-kind={k.id}>
+                {k.name}
+              </Menu.Item>
+            ))}
+          </>
+        ) : null}
+        {kinds.length > 1 && onDelete ? <Menu.Divider /> : null}
+        {onDelete ? (
+          <Menu.Item color="red" onClick={onDelete} rightSection={<IconTrash size={14} />} aria-label={`Delete ${part.name}`}>
+            Delete
+          </Menu.Item>
+        ) : null}
+      </Menu.Dropdown>
+    </Menu>
   );
 }

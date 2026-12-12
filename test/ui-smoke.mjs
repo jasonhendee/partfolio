@@ -557,14 +557,44 @@ try {
   assert.equal(await js(`document.querySelector(${JSON.stringify(OPEN)}).elements.tax.value`), 'home', 'a new shop charges the home rate unless told otherwise');
   await fill({ tax: 'own' });
   assert.equal(await js(`!!document.querySelector(${JSON.stringify(OPEN)}).elements.rate`), true, 'its own rate asks for the rate');
-  await fill({ tax: 'international', url: 'https://example.com/parts-barn' });
-  assert.equal(await js(`!!document.querySelector(${JSON.stringify(OPEN)}).elements.rate`), false, 'an international shop has no rate field');
+  await fill({ tax: 'home' });
+  assert.equal(await js(`!!document.querySelector(${JSON.stringify(OPEN)}).elements.duty`), false, 'a shop in my country has no duty rate');
+  await fill({ where: 'international', duty: '15%', url: 'https://example.com/parts-barn' });
   await submit();
   await until(() => project().shops.includes('parts-barn'), 'shop column added');
-  assert.deepEqual(JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))['parts-barn'], { name: 'Parts Barn', url: 'https://example.com/parts-barn', international: true }, 'new shop saved with its website');
+  assert.deepEqual(JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))['parts-barn'], { name: 'Parts Barn', url: 'https://example.com/parts-barn', tax: 'home', international: true, duty: 0.15 }, 'an international shop saves its tax and duty rates with its website');
   await idle();
   assert.equal(await js(`document.querySelectorAll('th.col-shop').length`), 4, 'grid shows the new shop column');
-  assert.equal(await js(`document.querySelector('th[data-shop=parts-barn]').title`), 'international', 'the column says it is international');
+  assert.equal(await js(`document.querySelector('th[data-shop=parts-barn]').title`), 'international · duty 15% · home tax 9%', 'the column says it is international, with its rates');
+  {
+    // A price with no duties or taxes is estimated from the shop's rates: 15% duty and 9% tax.
+    await openPrice('s4n8:v:parts-barn');
+    await fill({ price: '100' });
+    assert.deepEqual(
+      await js(`[...document.querySelectorAll('.mantine-Popover-dropdown form input[name=duties], .mantine-Popover-dropdown form input[name=taxes]')].map((i) => i.placeholder)`),
+      ['est. $15.00', 'est. $9.00'],
+      'an international price shows its estimated duties and taxes',
+    );
+    assert.equal(await js(`!!document.querySelector('[data-estimate-note]')`), true, 'and asks for the cart amounts to check them');
+    await submit();
+    await until(() => part('s4n8').prices['parts-barn']?.price === 100, 'the price saves');
+    assert.equal(part('s4n8').prices['parts-barn'].duties, undefined, 'estimates are not saved as if from the cart');
+    await until(() => js(`document.querySelector('[data-key="s4n8:v:parts-barn"] [data-charges]')?.textContent === '+$24.00 est.'`), 'the cell marks the duties and taxes as estimated');
+    await openPrice('s4n8:v:parts-barn');
+    await fill({ duties: '12', taxes: '9' });
+    await until(() => js(`document.querySelector('[data-rate-check=duties]')?.textContent.startsWith("Your cart's duty is 12% of the price; Parts Barn's duty rate is 15%.")`), 'a cart amount off the rate says so');
+    assert.equal(await js(`!!document.querySelector('[data-rate-check=taxes]')`), false, 'a cart amount on the rate says nothing');
+    await click('[data-use-rate=duties]');
+    await until(() => shopsFile()['parts-barn'].duty === 0.12, "the cart's rate can become the shop's");
+    await submit();
+    await until(() => part('s4n8').prices['parts-barn']?.duties === 12, 'cart amounts save');
+    await idle();
+    await openPrice('s4n8:v:parts-barn');
+    await fill({ price: '' });
+    await submit();
+    await until(() => !part('s4n8').prices['parts-barn'], 'and the test price goes again');
+    await idle();
+  }
   assert.equal(await js(`[...document.querySelectorAll('tr.heads th')].every((th) => th.getBoundingClientRect().height < 40)`), true, 'column headers are one line high');
 
   const amazon = planJson().shops.amazon;
@@ -665,20 +695,31 @@ try {
   await until(() => shopsFile()['valley-toyota'].tax === 0.085, 'shop tax rate edited');
   await idle();
   assert.equal(await textOf('tr[data-shop=rockauto] [data-used]'), '1', 'a shop in an order counts as used');
-  await pickTax('maker-supply', 'international');
+  const pickWhere = (shop, where) => js(`(() => { const el = document.querySelector('[data-key="shop:${shop}:where"]'); el.value = '${where}'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await pickWhere('maker-supply', 'international');
   await until(() => shopsFile()['maker-supply'].international === true, 'shop switched to international');
-  assert.deepEqual(shopsFile()['maker-supply'], { name: 'Maker Supply Co', notes: 'Fictional online shop for printer parts.', international: true }, 'an international shop drops its sales tax');
+  assert.deepEqual(shopsFile()['maker-supply'], { name: 'Maker Supply Co', tax: 'home', notes: 'Fictional online shop for printer parts.', international: true }, 'an international shop keeps its tax setting');
   await idle();
-  assert.equal(await js(`!!document.querySelector('[aria-label="Maker Supply Co tax rate"]')`), false, 'no rate for an international shop');
   await pickTax('maker-supply', 'own');
   await until(() => js(`!!document.querySelector('[aria-label="Maker Supply Co tax rate"]')`), 'its own rate asks for the rate');
-  assert.equal(shopsFile()['maker-supply'].international, true, 'nothing is saved until the rate is typed');
+  assert.equal(shopsFile()['maker-supply'].tax, 'home', 'nothing is saved until the rate is typed');
   await type('[aria-label="Maker Supply Co tax rate"]', '7%');
   await press('Enter');
-  await until(() => shopsFile()['maker-supply'].tax === 0.07 && !shopsFile()['maker-supply'].international, 'a typed rate saves the shop as charging its own rate');
+  await until(() => shopsFile()['maker-supply'].tax === 0.07, 'a typed rate saves the shop as charging its own rate');
+  await pickWhere('maker-supply', 'domestic');
+  await until(() => !shopsFile()['maker-supply'].international, 'and back to my country');
   await pickTax('maker-supply', 'home');
   await until(() => shopsFile()['maker-supply'].tax === 'home', 'the home rate is one pick away');
   await idle();
+  {
+    // The full editor: tax on shipping, and what the shop sells and taxes once there are kinds.
+    await menuItem('[data-shop-menu=maker-supply]', 'Edit');
+    await until(() => js(`!!document.querySelector('[data-shop-form]')`), 'the shop editor opens from its menu');
+    await fill({ taxShipping: 'yes' });
+    await click('[data-shop-form] [data-submit]');
+    await until(() => shopsFile()['maker-supply'].taxShipping === true, 'a shop can tax shipping');
+    await idle();
+  }
   await shot('shops.png');
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await idle();
@@ -748,10 +789,45 @@ try {
   await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
   await until(() => js(`!!document.querySelector('[data-project-title]') && document.querySelector('[data-project-title]').textContent === 'Front end refresh'`), 'back to the first project');
   await idle();
-  await click('[aria-label="Delete Cotter pin"]');
+  {
+    // Kinds of row: add Service in Settings, untaxed, and make a row one.
+    const settingsFile = () => JSON.parse(readFileSync(join(copy, 'settings.json'), 'utf8'));
+    await js(`location.hash = '#/settings'`);
+    await until(() => js(`!!document.querySelector('[data-add-kind]')`), 'the settings page');
+    await click('[data-add-kind]');
+    await fill({ name: 'Service', taxed: 'no' });
+    await submit();
+    await until(() => settingsFile().kinds?.some((k) => k.id === 'service' && k.taxed === false), 'a new kind is saved in settings');
+    await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
+    await until(() => js(`!!document.querySelector('[data-row-menu=c1p7]')`), 'back to the project');
+    await idle();
+    await menuItem('[data-row-menu=c1p7]', 'Service');
+    await until(() => part('c1p7').kind === 'service', 'a row becomes a service from its menu');
+    await until(() => js(`document.querySelector('tr[data-part=c1p7] [data-kind-tag]')?.textContent === 'Service'`), 'and says so beside its name');
+    await idle();
+    await footerMatchesPlan('with an untaxed service');
+    await js(`location.hash = '#/settings'`);
+    await until(() => js(`!!document.querySelector('[data-kind=service]')`), 'settings lists the kind');
+    assert.equal(await js(`!!document.querySelector('[data-remove-kind=service]')`), false, 'a kind a row uses cannot be removed');
+    await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
+    await until(() => js(`!!document.querySelector('[data-row-menu=c1p7]')`), 'back to the project again');
+    await idle();
+  }
+  await menuItem('[data-row-menu=c1p7]', 'Delete');
   await until(() => js(`!!document.querySelector('.mantine-Modal-content [data-submit]')`), 'deleting a part asks first');
   await click('.mantine-Modal-content [data-submit]');
-  await until(() => !part('c1p7'), 'the trash can deletes a part');
+  await until(() => !part('c1p7'), "the row's menu deletes a part");
+  {
+    await js(`location.hash = '#/settings'`);
+    await until(() => js(`!!document.querySelector('[data-remove-kind=service]')`), 'with no rows of it, a kind can be removed');
+    await click('[data-remove-kind=service]');
+    await until(() => js(`!!document.querySelector('.mantine-Modal-content [data-submit]')`), 'removing a kind asks first');
+    await click('.mantine-Modal-content [data-submit]');
+    await until(() => !JSON.parse(readFileSync(join(copy, 'settings.json'), 'utf8')).kinds.some((k) => k.id === 'service'), 'and is gone');
+    await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
+    await until(() => js(`!!document.querySelector('tr[data-part]')`), 'back to the project once more');
+    await idle();
+  }
 
   assert.match(cli('validate'), /OK\n$/, 'every file the app wrote is valid');
   assert.deepEqual(problems, [], 'no errors in the browser console');
