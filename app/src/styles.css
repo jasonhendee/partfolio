@@ -54,6 +54,10 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .legend-item[data-kind='received'] { --pick-bg: var(--received-bg); --pick-edge: var(--received-text); --pick-text: var(--received-text); }
 .legend-item[aria-pressed='true'], .legend-item[aria-pressed='true']:hover { color: var(--pick-text); font-weight: 600; background: var(--pick-bg); border-color: var(--pick-edge); }
 .legend-item[aria-pressed='true'] .swatch { background: var(--pick-edge); border-color: var(--pick-edge); color: var(--mantine-color-white); }
+/* On a phone the chips are bigger, for a finger. */
+.legend-phone { font-size: var(--mantine-font-size-sm); }
+.legend-phone .legend-item { padding: 6px 12px 6px 8px; gap: 8px; }
+.legend-phone .swatch { width: 14px; height: 14px; }
 .legend-old { font-size: inherit; color: var(--mantine-color-orange-8); margin-left: 6px; display: inline-flex; align-items: center; gap: 3px; }
 .legend-old .stale { margin-left: 0; }
 .swatch { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); }
@@ -144,6 +148,9 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .grid tr.archived td > * { opacity: 0.55; }
 .list .col-name { min-width: 260px; }
 .grid.list.kinds-table .col-name { min-width: 0; width: 100%; }
+/* A list's icon cells keep their button off the card's edge, and a locked one shows no grey box. */
+.list td.col-menu { width: 48px; padding: 0 8px; }
+.list td.col-menu .mantine-ActionIcon-root[data-disabled] { background: transparent; }
 .list .col-url { min-width: 220px; }
 .list .col-notes { min-width: 280px; }
 .list th.num { min-width: 96px; }

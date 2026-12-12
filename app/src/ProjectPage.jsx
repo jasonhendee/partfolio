@@ -1,8 +1,8 @@
 // The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
-import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Divider, Group, List, Menu, Popover, Stack, Table, Text, TextInput, Textarea, Title, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Divider, Group, Indicator, List, Menu, Popover, Stack, Table, Text, TextInput, Textarea, Title, Tooltip, UnstyledButton } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
-import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCheck, IconClock, IconClockCheck } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCheck, IconClock, IconClockCheck, IconFilter } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { Fragment, useEffect, useReducer, useRef, useState } from 'react';
 import { PART, allParts, columnOrder, defaultKind, importCharges, delivery, expectedBy, kindOf, kindsOf, newId, offers, orderedParts, plan, projectOrders, round, staleDays } from '../../lib/partfolio.mjs';
@@ -46,9 +46,9 @@ export function ProjectPage({ groupId, projectId }) {
   // Collapsed sections, by name, remembered per project in this browser.
   const [collapsed, setCollapsed] = useLocalStorage({ key: `partfolio-collapsed:${groupId}/${projectId}`, defaultValue: [] });
   const [query, setQuery] = useState('');
-  // The legend can narrow the grid to one kind of row: 'best', 'ordered' or 'received'.
-  // The legend entries picked to narrow the grid to; none shows every row.
-  const [only, setOnly] = useState([]);
+  // The legend entries picked to narrow the grid to ('best', 'ordered', 'received'); none shows every
+  // row. Remembered in this browser for every project.
+  const [picked, setPicked] = useLocalStorage({ key: 'partfolio-legend', defaultValue: [] });
   if (!data) return <Problem error={error} />;
 
   const { settings, shops, project, group, modified, list } = data;
@@ -203,6 +203,10 @@ export function ProjectPage({ groupId, projectId }) {
     return g.edit((p) => void (p.sections[si].name = name));
   };
   const typed = partMatcher(query);
+  // Only entries the legend shows narrow the grid: not Received in a project with nothing received yet.
+  const kinds = legendKinds(g);
+  const only = kinds.filter((k) => picked.includes(k));
+  const setOnly = (next) => setPicked([...picked.filter((k) => !kinds.includes(k)), ...next]);
   const kept = only.length > 0 && ((part) => only.includes(legendKind(part, g)));
   const matches = typed && kept ? (part, section) => typed(part, section) && kept(part) : typed || kept;
   const searching = Boolean(matches);
@@ -236,6 +240,7 @@ export function ProjectPage({ groupId, projectId }) {
         />,
         ...(phone
           ? [
+              <PhoneLegend key="legend" g={g} kinds={kinds} only={only} setOnly={setOnly} />,
               <Menu key="more" position="bottom-end" withinPortal>
                 <Menu.Target>
                   <ActionIcon variant="default" size="input-sm" aria-label="Project options" data-action="project-menu">
@@ -256,7 +261,7 @@ export function ProjectPage({ groupId, projectId }) {
                 {a.label}
               </Button>
             ))),
-        phone ? null : <Legend key="legend" g={g} only={only} setOnly={setOnly} />,
+        phone ? null : <Legend key="legend" g={g} kinds={kinds} only={only} setOnly={setOnly} />,
       ]}
       after={
         <>
@@ -499,25 +504,59 @@ function legendKind(part, g) {
 
 // The legend says what each shade means. Clicking entries narrows the grid to those rows, one kind
 // or several; clicking a picked entry again drops it, and with none picked every row shows.
-function Legend({ g, only, setOnly }) {
+// The entries the legend shows: Received only once something has come.
+const legendKinds = (g) => Object.keys(LEGEND).filter((k) => k !== 'received' || allParts(g.project).some((part) => legendKind(part, g) === 'received'));
+
+const LegendChips = ({ g, kinds, only, setOnly }) =>
+  kinds.map((k) => (
+    <UnstyledButton
+      key={k}
+      className="legend-item"
+      aria-pressed={only.includes(k)}
+      title={only.includes(k) ? `Stop showing only ${g.term.words} ${LEGEND_ROWS[k]}` : `Show ${g.term.words} ${LEGEND_ROWS[k]}`}
+      onClick={() => setOnly(only.includes(k) ? only.filter((x) => x !== k) : [...only, k])}
+      data-legend={k}
+      data-kind={k}
+    >
+      <span className={`swatch ${k === 'best' ? 'chosen' : k === 'ordered' ? 'bought' : 'received'}`}>{only.includes(k) ? <IconCheck size={10} stroke={3} /> : null}</span>
+      {LEGEND[k]}
+    </UnstyledButton>
+  ));
+
+// On a phone the legend's chips sit behind a filter button beside the search, which shows how many are picked.
+function PhoneLegend({ g, kinds, only, setOnly }) {
+  const label = only.length ? `Showing ${only.map((k) => LEGEND[k]).join(' and ')} only` : `Show only some ${g.term.words}`;
+  return (
+    <Popover position="bottom-end" shadow="md" withinPortal>
+      <Popover.Target>
+        <Indicator label={only.length} size={16} offset={4} disabled={!only.length}>
+          <ActionIcon variant={only.length ? 'light' : 'default'} size="input-sm" aria-label={label} title={label} data-action="legend">
+            <IconFilter size={18} />
+          </ActionIcon>
+        </Indicator>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="xs" align="flex-start" className="legend legend-phone" data-phone-legend>
+          <Text size="xs" c="dimmed">
+            Show only
+          </Text>
+          <LegendChips g={g} kinds={kinds} only={only} setOnly={setOnly} />
+          {only.length ? (
+            <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setOnly([])} data-legend-clear>
+              Show all {g.term.words}
+            </Button>
+          ) : null}
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+function Legend({ g, kinds, only, setOnly }) {
   const old = oldPrices(g).length;
-  const kinds = Object.keys(LEGEND).filter((k) => k !== 'received' || allParts(g.project).some((part) => legendKind(part, g) === 'received'));
   return (
     <Group gap={6} ml="auto" className="legend">
-      {kinds.map((k) => (
-        <UnstyledButton
-          key={k}
-          className="legend-item"
-          aria-pressed={only.includes(k)}
-          title={only.includes(k) ? `Stop showing only ${g.term.words} ${LEGEND_ROWS[k]}` : `Show ${g.term.words} ${LEGEND_ROWS[k]}`}
-          onClick={() => setOnly(only.includes(k) ? only.filter((x) => x !== k) : [...only, k])}
-          data-legend={k}
-          data-kind={k}
-        >
-          <span className={`swatch ${k === 'best' ? 'chosen' : k === 'ordered' ? 'bought' : 'received'}`}>{only.includes(k) ? <IconCheck size={10} stroke={3} /> : null}</span>
-          {LEGEND[k]}
-        </UnstyledButton>
-      ))}
+      <LegendChips g={g} kinds={kinds} only={only} setOnly={setOnly} />
       {old ? (
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
@@ -922,6 +961,8 @@ function PartRow({ g, part, index, locked }) {
 function NotesButton({ g, part }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
+  // Whether the editor has just opened, so its first focus selects the notes.
+  const fresh = useRef(false);
   const has = Boolean(part.notes);
   const write = (notes) => {
     setOpen(false);
@@ -948,6 +989,7 @@ function NotesButton({ g, part }) {
           data-notes={part.id}
           onClick={() => {
             setText(part.notes ?? '');
+            fresh.current = !open;
             setOpen(!open);
           }}
         >
@@ -957,7 +999,17 @@ function NotesButton({ g, part }) {
       <Popover.Dropdown>
         <form onSubmit={save} aria-label={`Notes on ${part.name}`}>
           <Stack gap="xs" w={300}>
-            <Textarea label={`Notes on ${part.name}`} value={text} onChange={(e) => setText(e.currentTarget.value)} autosize minRows={3} maxRows={10} data-autofocus />
+            <Textarea
+              label={`Notes on ${part.name}`}
+              value={text}
+              onChange={(e) => setText(e.currentTarget.value)}
+              // Opening selects the notes, ready to copy or type over; focusing it again later doesn't.
+              onFocus={(e) => fresh.current && ((fresh.current = false), e.currentTarget.select())}
+              autosize
+              minRows={3}
+              maxRows={10}
+              data-autofocus
+            />
             <Group gap={4} justify="flex-end" wrap="nowrap">
               {has ? (
                 <Button size="xs" variant="subtle" color="red" onClick={() => write('')} data-remove-notes>

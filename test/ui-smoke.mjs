@@ -226,6 +226,16 @@ try {
     await until(async () => (await partLines()) === 0, 'one button folds every section on a phone');
     await click('[data-collapse-all]');
     await until(async () => (await partLines()) === 12, 'and unfolds them again');
+    // On a phone the legend's chips sit behind a filter button.
+    const best = Object.keys(plan.best).length;
+    await click('[data-action=legend]');
+    await until(() => js(`!!document.querySelector('[data-phone-legend] [data-legend=best]')`), 'the filter button opens the chips');
+    await click('[data-phone-legend] [data-legend=best]');
+    await until(async () => (await partLines()) === best, 'a phone narrows its list to the picked rows');
+    assert.match(await js(`document.querySelector('[data-action=legend]').getAttribute('aria-label')`), /^Showing Needed only$/, 'and the button says what it shows');
+    await click('[data-phone-legend] [data-legend-clear]');
+    await until(async () => (await partLines()) === 12, 'Show all shows every row again');
+    await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     // A finger holds a part's grip, then drags it, as on a phone.
     const touchDrag = async (fromSel, toSel) => {
       await js(`document.querySelector(${JSON.stringify(fromSel)}).scrollIntoView({ block: 'center' })`);
@@ -761,6 +771,7 @@ try {
     await until(() => js(`document.querySelector('[data-notes=k3f9]').classList.contains('has-notes')`), 'a part with notes shows its note button');
     await mouseClick('[data-notes=k3f9]');
     await until(() => js(`document.querySelector('form[aria-label="Notes on Disc, front"] textarea')?.value === 'Check the runout first.'`), 'the editor shows the saved notes');
+    await until(() => js(`(() => { const el = document.querySelector('form[aria-label="Notes on Disc, front"] textarea'); return document.activeElement === el && el.selectionStart === 0 && el.selectionEnd === el.value.length; })()`), 'and selects them, ready to type over');
     await mouseClick('form[aria-label="Notes on Disc, front"] [data-remove-notes]');
     await until(() => part('k3f9').notes === undefined, 'Remove clears the notes');
     await idle();
@@ -946,6 +957,15 @@ try {
     await click('[data-legend=ordered]');
     await until(async () => JSON.stringify(await rows()) === JSON.stringify(best), 'unpicking Ordered leaves only rows still to buy');
     assert.equal(await js(`document.querySelector('[data-legend=ordered]').getAttribute('aria-pressed')`), 'false', 'and Ordered is no longer pressed');
+    // The picked chips are remembered in this browser, for every project.
+    await send('Page.reload');
+    await until(() => js(`document.querySelector('[data-legend=best]')?.getAttribute('aria-pressed') === 'true'`), 'the picked chips survive a reload');
+    await until(async () => JSON.stringify(await rows()) === JSON.stringify(best), 'and still narrow the grid');
+    await js(`location.hash = '#/p/printer/hotend-rebuild'`);
+    await until(() => js(`location.hash === '#/p/printer/hotend-rebuild' && document.querySelector('[data-legend=best]')?.getAttribute('aria-pressed') === 'true'`), 'another project uses the same chips');
+    await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
+    await until(() => js(`location.hash === '#/p/tacoma/front-end-refresh' && !!document.querySelector('tr[data-part=k3f9]') && !!document.querySelector('[data-legend=best]')`), 'back to the first project');
+    await idle();
     await click('[data-legend=best]');
     await until(async () => (await rows()).length === all.length, 'with none picked, every row shows');
     await click('[data-action=orders]');

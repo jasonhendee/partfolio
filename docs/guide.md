@@ -24,7 +24,7 @@ Add shop columns and sections, then type parts into the last row of a section.
 - **Moving rows:** drag a part by the handle at the left of its row, or drop it into another section. The arrows beside a section's name, which show when you point at it, move the whole section. To move a shop column, drag its header left or right; on a phone, drag a shop by its handle in a part's sheet.
 - **Collapsing:** click a section's row to collapse or expand it (click its name to rename it), or the arrow beside **Name** for all of them.
 - **Search:** the search box finds parts by name, part number, section or any of your own fields. Dashes and spaces don't matter, so 4851060121 finds 48510-60121.
-- **Showing some rows:** click **Needed**, **Ordered** or **Received** in the legend above the grid to show only those rows. Pick more than one to show each kind; click a picked one again to drop it. With none picked, every row shows. Needed rows are the ones still to buy, with their best price in yellow.
+- **Showing some rows:** click **Needed**, **Ordered** or **Received** in the legend above the grid to show only those rows. Pick more than one to show each kind; click a picked one again to drop it. With none picked, every row shows. On a phone, the chips sit behind the filter button beside the search, which counts how many you've picked. This browser remembers your picks for every project. Needed rows are the ones still to buy, with their best price in yellow.
 - **Notes:** point at a part's name and click the note icon to add notes. **Remove** clears them.
 - **Editing:** clicking into a text or number field selects what's in it, ready to copy or type over.
 
