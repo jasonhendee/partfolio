@@ -2,12 +2,13 @@
 // its price at every shop. The grid needs a wide screen; this shows the same plan.
 import { Draggable, Droppable } from '@hello-pangea/dnd';
 import { ActionIcon, Anchor, Badge, Button, Checkbox, Drawer, Group, Menu, NativeSelect, ScrollArea, Stack, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
-import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconCircleCheck, IconDotsVertical, IconPencil, IconPlus, IconTrash, IconGripVertical } from '@tabler/icons-react';
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconDotsVertical, IconPencil, IconPlus, IconTrash, IconGripVertical } from '@tabler/icons-react';
 import { useState } from 'react';
 import { PART, allParts, delivery, isWebUrl, kindOf, webUrl } from '../../lib/partfolio.mjs';
+import { DateField } from './Columns.jsx';
 import { openOrderForm } from './Orders.jsx';
 import { PriceForm } from './PriceForm.jsx';
-import { KindTag, SectionTotal, ShopMenu, StaleMark, addPart, deliveryTitle, priceCharges, shopTotal, useShopDrag } from './ProjectPage.jsx';
+import { DELIVERY, KindTag, SectionTotal, ShopMenu, StaleMark, addPart, deliveryTitle, priceCharges, shopTotal, useShopDrag } from './ProjectPage.jsx';
 import { day, taxLabel, today } from './format.js';
 import { askConfirm, askForm } from './ui.jsx';
 
@@ -34,7 +35,7 @@ export function ShopTotals({ g }) {
   );
 }
 
-// What a shop comes to: its orders plus what is still to buy there, blue once everything is ordered.
+// What a shop comes to: its orders plus what is still to buy there.
 function ShopAmount({ g, shop }) {
   const t = shopTotal(g, shop);
   if (t.toBuy)
@@ -43,7 +44,6 @@ function ShopAmount({ g, shop }) {
         <Text size="sm" fw={650} className="tabular" data-foot={shop}>
           {g.$(t.total)}
         </Text>
-        {t.ordered ? <IconCircleCheck size={15} color="var(--mantine-color-gray-6)" aria-label="Some ordered" /> : null}
       </Group>
     );
   if (!t.ordered)
@@ -53,11 +53,10 @@ function ShopAmount({ g, shop }) {
       </Text>
     );
   return (
-    <Group gap={4} wrap="nowrap" c="blue.7" title="All ordered" data-foot-ordered={shop}>
-      <Text size="sm" fw={650} c="blue.7" className="tabular">
+    <Group gap={4} wrap="nowrap" title="All ordered" data-foot-ordered={shop}>
+      <Text size="sm" fw={650} className="tabular">
         {g.$(t.total)}
       </Text>
-      <IconCircleCheck size={15} />
     </Group>
   );
 }
@@ -158,7 +157,7 @@ function Outcome({ g, part, long }) {
       <Badge
         size="sm"
         variant="light"
-        color={{ ordered: 'blue', late: 'orange', received: 'green' }[delivery(part, g.ordered, today()).state]}
+        color={DELIVERY[delivery(part, g.ordered, today()).state]}
         tt="none"
         component="button"
         className="phone-ordered"
@@ -169,7 +168,7 @@ function Outcome({ g, part, long }) {
           openOrderForm(g, order.shop, order);
         }}
       >
-        {(({ state }) => `${state} ${state === 'received' ? 'from' : 'at'} ${g.shops[order.shop]?.name ?? order.shop}`)(delivery(part, g.ordered, today()))}
+        {(({ state }) => `${state === 'received' ? '✓ received from' : `${state} at`} ${g.shops[order.shop]?.name ?? order.shop}`)(delivery(part, g.ordered, today()))}
       </Badge>
     );
   if (part.qty === 0) return <Text size="sm" c="dimmed">not buying</Text>;
@@ -187,7 +186,7 @@ function Outcome({ g, part, long }) {
     </Text>
   ) : (
     <div className="phone-best">
-      <Text size="sm" fw={650} c="green.9" className="tabular">
+      <Text size="sm" className="tabular">
         {g.$(best.amount)}
       </Text>
       <Text size="xs" c="dimmed" truncate>
@@ -310,7 +309,7 @@ function ShopPrice({ g, part, shop, movable }) {
   // Where it was bought, show what was paid for each listing and open the order.
   const bought = order?.shop === shop;
   const paid = bought ? order.items.find((item) => item.part === part.id)?.price : undefined;
-  const state = g.ordered.get(part.id)?.shop === shop ? 'bought' : g.result.best[part.id]?.shop === shop ? 'chosen' : '';
+  const state = bought ? (delivery(part, g.ordered, today())?.state === 'received' ? 'bought received' : 'bought') : g.result.best[part.id]?.shop === shop ? 'chosen' : '';
   return (
     <Group justify="space-between" wrap="nowrap" className="phone-price-row" data-shop-row data-shop={shop}>
       {movable ? (
@@ -426,17 +425,19 @@ function DetailsForm({ g, part }) {
           {text('partNumber', 'Part number')}
           {text('qty', 'Qty', { inputMode: 'numeric', maw: 90 })}
         </Group>
-        {text('expected', 'Expected by', { type: 'date', description: order?.expected && !v.expected ? `Empty uses the order's date, ${day(order.expected)}` : undefined })}
+        <DateField label="Expected by" value={v.expected} onChange={(d) => setV({ ...v, expected: d })} description={order?.expected && !v.expected ? `Empty uses the order's date, ${day(order.expected)}` : undefined} data-date="expected" />
         {custom.map((c) =>
           c.type === 'check' ? (
             <Checkbox key={c.id} label={c.name} checked={v[`col:${c.id}`] === true} onChange={set(`col:${c.id}`)} />
+          ) : c.type === 'date' ? (
+            <DateField key={c.id} label={c.name} value={v[`col:${c.id}`]} onChange={(d) => setV({ ...v, [`col:${c.id}`]: d })} />
           ) : (
             <TextInput
               key={c.id}
               label={c.name}
               value={v[`col:${c.id}`]}
               onChange={set(`col:${c.id}`)}
-              type={c.type === 'date' ? 'date' : c.type === 'link' ? 'url' : 'text'}
+              type={c.type === 'link' ? 'url' : 'text'}
               inputMode={c.type === 'number' ? 'decimal' : undefined}
             />
           ),

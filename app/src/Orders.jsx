@@ -1,13 +1,14 @@
 // Orders: recording or editing one order and the parts it covers, and the list of a project's orders
 // with links to track each shipment.
-import { Alert, Anchor, Button, Checkbox, Drawer, Group, Paper, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core';
+import { Alert, Anchor, Button, Checkbox, Drawer, FocusTrap, Group, Input, Paper, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { IconAlertTriangle, IconTruckDelivery } from '@tabler/icons-react';
 import { useState } from 'react';
 import { allParts, listings, newId, orderDelivery, orderEstimate, orderedParts, round } from '../../lib/partfolio.mjs';
 import { trackingLinks } from '../../lib/tracking.mjs';
 import { day, parseMoney, today } from './format.js';
-import { askConfirm, notify } from './ui.jsx';
+import { DateField } from './Columns.jsx';
+import { askConfirm, notify, usePhone } from './ui.jsx';
 
 // Parts that can go in an order at this shop: priced there and not in another order.
 export function orderableParts(g, shop, order) {
@@ -35,7 +36,7 @@ export function openOrderForm(g, shop, order) {
   modals.open({
     modalId,
     size: 'lg',
-    title: `${order ? 'Order' : 'Record an order'} at ${g.shops[shop].name}`,
+    title: order ? `${g.shops[shop].name} order` : `Record an order at ${g.shops[shop].name}`,
     children: <OrderForm g={g} shop={shop} order={order} close={() => modals.close(modalId)} />,
   });
 }
@@ -62,7 +63,9 @@ function OrderForm({ g, shop, order, close }) {
   const [got, setGot] = useState(() => Object.fromEntries((order?.items ?? []).map((i) => [i.part, i.received ?? order.received ?? ''])));
   // A single part can't come separately, so it takes the order's day.
   const split = splitOn && picked.length > 1;
-  const lines = picked.map((id) => order?.items.find((i) => i.part === id) ?? newLine(candidates.find((p) => p.id === id), shop));
+  // Lines keep the grid's order, whatever order they were ticked in.
+  const place = (id) => candidates.findIndex((p) => p.id === id);
+  const lines = [...picked].sort((a, b) => place(a) - place(b)).map((id) => order?.items.find((i) => i.part === id) ?? newLine(candidates.find((p) => p.id === id), shop));
   // Parts this placed order had that are now unticked, such as one the shop cancelled.
   const dropped = (order?.items ?? []).filter((i) => !picked.includes(i.part)).map((i) => candidates.find((p) => p.id === i.part) ?? { name: i.part });
   const subtotal = round(lines.reduce((s, l) => s + l.qty * l.price, 0));
@@ -71,6 +74,7 @@ function OrderForm({ g, shop, order, close }) {
   const amount = (key) => Number(String(shown[key]).replace(/[$,]/g, '')) || 0;
   shown.total = v.total ?? String(round(subtotal + amount('shipping') + amount('tax') + amount('fees')));
   const field = (name, label, props) => <TextInput name={name} label={label} value={shown[name]} onChange={(e) => setV({ ...v, [name]: e.currentTarget.value })} {...props} />;
+  const date = (name, label, props) => <DateField name={name} label={label} value={shown[name]} onChange={(day) => setV({ ...v, [name]: day })} data-date={name} {...props} />;
 
   const save = async (e) => {
     e.preventDefault();
@@ -110,66 +114,115 @@ function OrderForm({ g, shop, order, close }) {
     if (await g.editOrders((all) => void delete all[order.id])) close();
   };
 
+  const phone = usePhone();
+  const buttons = (
+    <>
+      <Button variant="default" onClick={close}>
+        Cancel
+      </Button>
+      <Button type="submit" data-submit>
+        {order ? 'Save order' : 'Record order'}
+      </Button>
+    </>
+  );
+  const deleteButton = (
+    <Button variant="subtle" color="red" onClick={remove} data-delete-order>
+      Delete order
+    </Button>
+  );
+
   return (
     <form onSubmit={save} data-order-form>
+      {/* Opening an order focuses nothing, so no field opens its calendar or keyboard on its own. */}
+      <FocusTrap.InitialFocus />
       <Stack gap="sm">
         <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="sm">
-          {field('date', 'Ordered', { type: 'date', required: true })}
-          {field('expected', 'Expected', { type: 'date', min: shown.date })}
-          {split ? (
-            <TextInput label="Received" value="Part by part, below" disabled />
-          ) : (
-            field('received', 'Received', {
-              type: 'date',
-              min: shown.date,
-              description: shown.received ? undefined : (
-                <Anchor component="button" type="button" size="xs" onClick={() => setV({ ...v, received: today() })} data-received-today>
-                  Received today
-                </Anchor>
-              ),
-              inputWrapperOrder: ['label', 'input', 'description'],
-            })
-          )}
+          {date('date', 'Ordered', { required: true, clearable: false })}
+          {date('expected', 'Expected')}
+          <Stack gap={6}>
+            {split ? <TextInput label="Received" value={`${g.term.one} by ${g.term.word}, below`} disabled /> : date('received', 'Received')}
+            {picked.length > 1 ? (
+              <Checkbox
+                size="xs"
+                label="Different days"
+                checked={split}
+                onChange={(e) => {
+                  const on = e.currentTarget.checked;
+                  // Switching on starts every part at the order's day; switching off keeps the last day as the order's.
+                  if (on) setGot(Object.fromEntries(picked.map((id) => [id, got[id] || shown.received || ''])));
+                  else {
+                    const days = picked.map((id) => got[id]).filter(Boolean);
+                    setV({ ...v, received: days.length === picked.length ? days.sort().at(-1) : '' });
+                  }
+                  setSplit(on);
+                }}
+                data-split
+              />
+            ) : null}
+          </Stack>
         </SimpleGrid>
         <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
-          {field('order', 'Order number', { 'data-autofocus': true })}
+          {field('order', 'Order number')}
           {field('tracking', 'Tracking numbers', { placeholder: 'One or more, separated by spaces', description: <TrackingLinks text={shown.tracking} />, inputWrapperOrder: ['label', 'input', 'description'] })}
         </SimpleGrid>
-        <Checkbox.Group label={`${g.term.many} in this order`} value={picked} onChange={setPicked}>
+        <div>
+          <Input.Label>{`${g.term.many} in this order`}</Input.Label>
           <Stack gap={6} mt={6}>
             {candidates.length ? null : <Text size="sm" c="dimmed">No {g.term.words} are priced at this shop and still to order.</Text>}
             {g.project.sections.map((section, si) => {
               const parts = candidates.filter((p) => section.parts.includes(p));
+              const ids = parts.map((p) => p.id);
+              const all = ids.every((id) => picked.includes(id));
               return parts.length ? (
                 <Stack key={si} gap={6} data-order-section={section.name}>
-                  <Text size="xs" fw={600} c="dimmed" tt="uppercase" mt={4}>
-                    {section.name}
-                  </Text>
+                  {/* Ticks or clears every row in the section. */}
+                  <Checkbox
+                    mt={4}
+                    checked={all}
+                    indeterminate={!all && ids.some((id) => picked.includes(id))}
+                    onChange={() => setPicked(all ? picked.filter((id) => !ids.includes(id)) : [...picked, ...ids.filter((id) => !picked.includes(id))])}
+                    aria-label={`All of ${section.name}`}
+                    label={
+                      <Text span size="xs" fw={600} c="dimmed" tt="uppercase">
+                        {section.name}
+                      </Text>
+                    }
+                    data-order-all={section.name}
+                  />
                   {parts.map((p) => {
                     const line = order?.items.find((i) => i.part === p.id) ?? newLine(p, shop);
+                    // A row with its own received date beside it cuts its name short rather than wrapping.
+                    const dated = split && picked.includes(p.id);
                     return (
                       <Group key={p.id} justify="space-between" wrap="nowrap" gap="sm">
                         <Checkbox
                           value={p.id}
                           name="part"
+                          checked={picked.includes(p.id)}
+                          onChange={() => setPicked(picked.includes(p.id) ? picked.filter((id) => id !== p.id) : [...picked, p.id])}
+                          styles={dated ? { root: { minWidth: 0 }, body: { minWidth: 0 }, labelWrapper: { minWidth: 0 } } : undefined}
                           label={
                             <Group gap="xs" wrap="nowrap">
-                              <span>{p.name}</span>
-                              <Text span size="xs" c="dimmed">
-                                <LineText line={line} g={g} />
+                              <Text span inherit truncate={dated} title={dated ? p.name : undefined}>
+                                {p.name}
                               </Text>
+                              {/* A row with a date beside it leaves out its price, to keep room for its name. */}
+                              {dated ? null : (
+                                <Text span size="xs" c="dimmed">
+                                  <LineText line={line} g={g} />
+                                </Text>
+                              )}
                             </Group>
                           }
                         />
-                        {split && picked.includes(p.id) ? (
-                          <TextInput
-                            type="date"
+                        {dated ? (
+                          <DateField
                             size="xs"
-                            w={150}
+                            w={136}
+                            style={{ flex: 'none' }}
                             aria-label={`${p.name} received`}
                             value={got[p.id] ?? ''}
-                            min={shown.date}
-                            onChange={(e) => setGot({ ...got, [p.id]: e.currentTarget.value })}
+                            onChange={(day) => setGot({ ...got, [p.id]: day })}
                             data-item-received={p.id}
                           />
                         ) : null}
@@ -180,25 +233,7 @@ function OrderForm({ g, shop, order, close }) {
               ) : null;
             })}
           </Stack>
-        </Checkbox.Group>
-        {picked.length > 1 ? (
-          <Switch
-            label={`Some ${g.term.words} came separately`}
-            description={split ? `Give each ${g.term.word} the day it came.` : undefined}
-            checked={split}
-            onChange={(e) => {
-              const on = e.currentTarget.checked;
-              // Switching on starts every part at the order's day; switching off keeps the last day as the order's.
-              if (on) setGot(Object.fromEntries(picked.map((id) => [id, got[id] || shown.received || ''])));
-              else {
-                const days = picked.map((id) => got[id]).filter(Boolean);
-                setV({ ...v, received: days.length === picked.length ? days.sort().at(-1) : '' });
-              }
-              setSplit(on);
-            }}
-            data-split
-          />
-        ) : null}
+        </div>
         {dropped.length ? (
           <Alert color="orange" variant="light" p="xs" icon={<IconAlertTriangle size={18} />} data-dropped>
             <Text size="sm">
@@ -212,23 +247,18 @@ function OrderForm({ g, shop, order, close }) {
           {amounts(g.shops[shop]).map(([key, label]) => field(key, label, { key, inputMode: 'decimal' }))}
           {field('total', 'Total charged', { inputMode: 'decimal' })}
         </SimpleGrid>
-        <Group justify="space-between" gap="xs">
-          {order ? (
-            <Button variant="subtle" color="red" onClick={remove} data-delete-order>
-              Delete order
-            </Button>
-          ) : (
-            <span />
-          )}
-          <Group gap="xs">
-            <Button variant="default" onClick={close}>
-              Cancel
-            </Button>
-            <Button type="submit" data-submit>
-              {order ? 'Save order' : 'Record order'}
-            </Button>
+        {/* On a phone the two main buttons share the width, and Delete sits apart below them. */}
+        {phone ? (
+          <Stack gap="xs" mt="xs">
+            <SimpleGrid cols={2} spacing="xs">{buttons}</SimpleGrid>
+            {order ? deleteButton : null}
+          </Stack>
+        ) : (
+          <Group justify="space-between" gap="xs">
+            {order ? deleteButton : <span />}
+            <Group gap="xs">{buttons}</Group>
           </Group>
-        </Group>
+        )}
       </Stack>
     </form>
   );
@@ -283,7 +313,7 @@ function OrderLines({ g, order, names }) {
                 {names[i.part] ?? i.part}
               </Text>
               <Text size="xs" c="dimmed" className="nowrap">
-                {split ? (i.received ? <Text span size="xs" c="green.7">{`received ${day(i.received)} · `}</Text> : 'on its way · ') : null}
+                {split ? (i.received ? <Text span size="xs" c="var(--received-text)">{`✓ received ${day(i.received)} · `}</Text> : 'on its way · ') : null}
                 <LineText line={i} g={g} />
               </Text>
             </Group>
@@ -309,30 +339,50 @@ function OrderLines({ g, order, names }) {
   );
 }
 
-// Where an order stands, in words and a color: "Received Dec 18", "Late, expected Dec 15".
-// An order with no date of its own shows the latest date its parts still on the way give.
+// Where an order stands, in words and a color: "Expected Dec 18", "1 late, rest expected Dec 18",
+// "✓ Received Dec 4". Each part still on its way counts by its own Expected By date if it has one,
+// else the order's, the same as its row, so the card is late whenever one of its rows is.
 export function orderStatus(o, project) {
+  const d = orderDelivery(o, today());
+  if (d.state === 'received') return { ...d, text: `✓ Received ${day(d.date)}`, color: 'var(--received-text)' };
   const own = new Map(allParts(project).map((p) => [p.id, p.expected]));
-  const waiting = o.items.filter((i) => !(i.received ?? o.received)).map((i) => own.get(i.part)).filter(Boolean);
-  const d = orderDelivery(o, today(), o.expected ?? waiting.sort().at(-1));
-  if (d.state === 'received') return { ...d, text: `Received ${day(d.date)}`, color: 'green.7' };
-  if (d.state === 'partly') {
-    const rest = d.date ? `, ${d.late ? 'late, expected' : 'rest expected'} ${day(d.date)}` : '';
-    return { ...d, text: `${d.count} of ${d.of} received${rest}`, color: d.late ? 'orange.7' : 'blue.7' };
+  const dates = o.items.filter((i) => !(i.received ?? o.received)).map((i) => own.get(i.part) ?? o.expected).filter(Boolean).sort();
+  const late = dates.filter((x) => x < today());
+  const due = dates.filter((x) => x >= today()).at(-1);
+  const got = d.state === 'partly' ? `${d.count} of ${d.of} received` : '';
+  const join = (...parts) => parts.filter(Boolean).join(', ');
+  if (late.length) {
+    const text = due ? join(got, `${late.length} late`, `rest expected ${day(due)}`) : got ? join(got, 'rest late') : `Late, expected ${day(late.at(-1))}`;
+    return { ...d, state: 'late', text, color: 'orange.7' };
   }
-  if (d.state === 'late') return { ...d, text: `Late, expected ${day(d.date)}`, color: 'orange.7' };
-  return { ...d, text: d.date ? `Expected ${day(d.date)}` : '', color: 'dimmed' };
+  const text = due ? join(got, `${got ? 'rest expected' : 'Expected'} ${day(due)}`) : got;
+  return { ...d, text, color: 'var(--ordered-text)' };
 }
 
 // Every order in the project: those still on their way first, then those received, newest first in each.
 export function OrdersDrawer({ g, opened, onClose }) {
   const done = (o) => orderDelivery(o, today()).state === 'received';
-  const orders = [...g.orders].sort((a, b) => done(a) - done(b) || b.date.localeCompare(a.date));
+  // With orders at more than one shop, the list can show just one shop's.
+  const [only, setOnly] = useState('');
+  const shopIds = [...new Set(g.orders.map((o) => o.shop))].sort((a, b) => (g.shops[a]?.name ?? a).localeCompare(g.shops[b]?.name ?? b));
+  const shop = shopIds.includes(only) ? only : '';
+  const orders = [...g.orders].filter((o) => !shop || o.shop === shop).sort((a, b) => done(a) - done(b) || b.date.localeCompare(a.date));
   const names = Object.fromEntries(allParts(g.project).map((p) => [p.id, p.name]));
   const status = (o) => orderStatus(o, g.project);
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" size="md" title={`Orders (${orders.length})`}>
+    <Drawer opened={opened} onClose={onClose} position="right" size="md" title={`Orders (${g.orders.length})`}>
       <Stack gap="sm" data-orders>
+        {shopIds.length > 1 ? (
+          <Select
+            aria-label="Shop"
+            data={[{ value: '', label: 'All shops' }, ...shopIds.map((id) => ({ value: id, label: `${g.shops[id]?.name ?? id} (${g.orders.filter((o) => o.shop === id).length})` }))]}
+            value={shop}
+            onChange={(id) => setOnly(id ?? '')}
+            allowDeselect={false}
+            comboboxProps={{ withinPortal: true }}
+            data-orders-shop
+          />
+        ) : null}
         {orders.length ? null : (
           <Text size="sm" c="dimmed">
             No orders yet. Record one from a shop's ⋯ menu.

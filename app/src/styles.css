@@ -4,8 +4,29 @@
   --name-w: 240px;
   --line: var(--mantine-color-gray-2);
   --line-strong: var(--mantine-color-gray-4);
+  /* One meaning per color: yellow is the best price, violet is ordered (late adds orange to its tag
+     and date), green is received, and blue is the app itself. Shades stay faint; the best price keeps
+     the normal text color, and ordered and received carry theirs in the text. */
+  --best-bg: color-mix(in srgb, var(--mantine-color-yellow-2) 28%, white);
+  --best-edge: var(--mantine-color-yellow-6);
+  --ordered-bg: color-mix(in srgb, var(--mantine-color-violet-1) 18%, white);
+  --ordered-text: var(--mantine-color-violet-9);
+  --received-bg: color-mix(in srgb, var(--mantine-color-green-1) 22%, white);
+  --received-text: var(--mantine-color-green-8);
 }
-body { background: var(--mantine-color-gray-0); }
+/* Scroll bars are slim and invisible until something scrolls; main.jsx marks the scrolling element
+   with data-scrolling for a moment. Chrome and Safari draw them from the pseudo-elements (a 4px
+   horizontal bar); Firefox, which has no pseudo-elements, uses its thin bar. */
+::-webkit-scrollbar { width: 4px; height: 4px; background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 2px; }
+::-webkit-scrollbar-corner { background: transparent; }
+[data-scrolling]::-webkit-scrollbar-thumb { background: rgb(0 0 0 / 0.28); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  [data-scrolling] { scrollbar-color: rgb(0 0 0 / 0.28) transparent; }
+}
+/* The page is a whisper of gray, so the grid's header rows stand out against it. */
+body { background: color-mix(in srgb, var(--mantine-color-gray-0) 20%, white); }
 /* Wrap text without leaving one word alone on a line; titles balance their lines. */
 body { text-wrap: pretty; }
 h1, h2, h3, h4 { text-wrap: balance; }
@@ -25,13 +46,17 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .stat[data-main] { background: var(--mantine-color-blue-0); border-color: var(--mantine-color-blue-4); }
 .cell.stat-input { height: auto; padding: 0; width: 90px; font-size: var(--mantine-font-size-lg); font-weight: 700; }
 .legend { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: inherit; color: inherit; padding: 2px 6px; border-radius: var(--mantine-radius-sm); }
+.legend-item:hover { color: var(--mantine-color-text); }
+.legend-item[aria-pressed='true'] { color: var(--mantine-color-text); background: var(--mantine-color-gray-1); }
 .legend-old { font-size: inherit; color: var(--mantine-color-orange-8); margin-left: 6px; display: inline-flex; align-items: center; gap: 3px; }
 .legend-old .stale { margin-left: 0; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); }
-.swatch.chosen { background: var(--mantine-color-green-0); }
-.swatch.bought { background: var(--mantine-color-blue-0); margin-left: 8px; }
+.swatch.chosen { background: var(--best-bg); border-color: var(--best-edge); }
+.swatch.bought { background: var(--ordered-bg); border-color: var(--ordered-text); }
+.swatch.received { background: var(--received-bg); border-color: var(--received-text); }
 .warnings { flex: none; }
-.table-wrap { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: 14px; }
+.table-wrap { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 
 /* Separate borders, because collapsed ones don't move with sticky cells. */
 .grid { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
@@ -40,24 +65,39 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .grid thead th, .grid thead td { background: var(--mantine-color-gray-0); }
 /* Mantine's sticky header draws its own line under each header cell; ours already does. */
 .grid thead th, .grid thead td { box-shadow: none; }
-.grid tr.heads th { padding: 6px 8px 4px; vertical-align: bottom; white-space: nowrap; text-align: left; }
+/* Header names line up along the top, each on a line as tall as the shop menus beside them; totals sit beneath. */
+.grid tr.heads th { padding: 6px 8px 4px; vertical-align: top; white-space: nowrap; text-align: left; line-height: var(--ai-size-sm, 22px); }
 .grid tr.heads th.num { text-align: right; }
 .pad { padding: 0 8px !important; }
 
 .shop-menu { vertical-align: middle; margin-left: 2px; }
 
-.grid tr.totals > * { height: 36px; font-size: var(--mantine-font-size-sm); font-weight: 700; }
-.grid tr.totals .all-total { color: var(--mantine-color-blue-7); }
-.grid th.label { text-align: left; padding: 0 8px; font-weight: 600; color: var(--mantine-color-dimmed); }
-/* The Totals, all-sections and section toggles line up in one column, as do the words after them. */
-.totals-toggle { display: inline-flex; align-items: center; gap: 16px; font: inherit; color: inherit; }
 .toggle-icon { display: inline-flex; justify-content: center; width: var(--ai-size-sm, 22px); }
-.grid tr.breakdown > * { height: 28px; font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
-.grid tr.breakdown th.label { padding-left: 26px; font-weight: 500; }
-/* The totals block above the headers draws lines only around its numbers, and one line under the block. */
-.grid tr.totals > *, .grid tr.breakdown > * { border-bottom-color: transparent; }
-.grid tr.block-end > * { border-bottom-color: var(--line); }
-.grid tr.totals > .col-name, .grid tr.breakdown > .col-name, .grid .blank { border-right-color: transparent; }
+/* The totals row stays pinned to the bottom of the grid; pointing at a total shows the breakdown. */
+.grid tr.totals > * { position: sticky; bottom: 0; z-index: 2; background: var(--mantine-color-gray-0); border-top: 1px solid var(--line); border-bottom: none; font-weight: 500; text-align: left; }
+/* Only cells with a total are boxed in; empty ones run together. */
+.grid tr.totals > :not(.filled):not(:has(+ .filled)) { border-right: none; }
+/* The last named column's heading has no line on its right, over the empty menu column. */
+.grid tr.heads > :has(+ .col-menu) { border-right: none; }
+/* The last row's own line would double the totals row's top line. */
+.grid tbody:has(+ tfoot) tr:last-child > * { border-bottom: none; }
+/* The sideways scroll bar's strip takes the totals row's color, so the row reaches the bottom edge. */
+.table-wrap:has(tr.totals)::-webkit-scrollbar:horizontal, .table-wrap:has(tr.totals)::-webkit-scrollbar-corner { background: var(--mantine-color-gray-0); }
+/* Beside the totals row, the upright bar's lane takes the row's color too. */
+.table-wrap:has(tr.totals)::-webkit-scrollbar:vertical { background: linear-gradient(to top, var(--mantine-color-gray-0) calc(var(--row) - 1px), var(--line) calc(var(--row) - 1px) var(--row), transparent var(--row)); }
+/* The bar stops short of the card's rounded corners. */
+.table-wrap::-webkit-scrollbar-track:horizontal { margin: 0 var(--mantine-radius-md); }
+.table-wrap::-webkit-scrollbar-track:vertical { margin: var(--mantine-radius-md) 0; }
+/* A soft shadow falls on the rows where they slide under the header or the totals row (data-above, data-below
+   and --edge-w from useScrollEdges). Only the sticky name cells draw it, as wide as the visible grid, so cells
+   scrolled sideways under the name column don't stack their own shadows on it. */
+.table-wrap thead th.col-name::after, .grid tr.totals > .col-name::before { content: ''; position: absolute; left: 0; width: var(--edge-w, 100%); height: 20px; pointer-events: none; opacity: 0; transition: opacity 150ms; }
+.table-wrap thead th.col-name::after { top: 100%; background: linear-gradient(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.015) 45%, rgb(0 0 0 / 0)); }
+.grid tr.totals > .col-name::before { bottom: 100%; background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.015) 55%, rgb(0 0 0 / 0.05)); }
+.table-wrap[data-above] thead th.col-name::after, .table-wrap[data-below] .grid tr.totals > .col-name::before { opacity: 1; }
+.grid tr.totals > .num { text-align: right; }
+.grid tr.totals > .col-name { z-index: 3; }
+.foot-total { cursor: default; }
 
 /* The name column stays put while shop columns scroll sideways. */
 .grid .col-name { position: sticky; left: 0; z-index: 1; min-width: var(--name-w); }
@@ -71,9 +111,9 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .col-best { min-width: 170px; width: 1%; }
 .col-spent { min-width: 80px; width: 1%; }
 /* An ordered part's Expected By comes from its order. */
-.grid tr td.from-order .cell { color: var(--mantine-color-blue-7); }
+.grid tr td.from-order .cell { color: var(--ordered-text); }
 .grid tr td.late .cell { color: var(--mantine-color-orange-8); }
-.grid td.received-on { color: var(--mantine-color-green-8); white-space: nowrap; font-size: var(--mantine-font-size-sm); }
+.grid td.received-on { color: var(--received-text); white-space: nowrap; font-size: var(--mantine-font-size-sm); }
 .col-date { min-width: 104px; width: 1%; }
 .col-when { min-width: 170px; width: 1%; }
 .col-switch { width: 1%; }
@@ -87,7 +127,7 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .grid td.col-name > div > .mantine-Input-wrapper { flex: 1; min-width: 0; }
 /* A part's note button shows when it has notes, or on the row being pointed at or used. */
 .grid .notes-button { flex: none; margin-right: 4px; opacity: 0; }
-.grid .notes-button.has-notes, .grid tr:hover .notes-button, .grid tr:has(:focus-visible) .notes-button, .grid .notes-button[aria-expanded='true'] { opacity: 1; }
+.grid .notes-button.has-notes, .grid td.col-name:hover .notes-button, .grid td.col-name:has(:focus-visible) .notes-button, .grid .notes-button[aria-expanded='true'] { opacity: 1; }
 @media (hover: none) { .grid .notes-button { opacity: 0.6; } }
 /* A row being dragged leaves the table, so it keeps its look with a shadow of its own. */
 .grid tr.dragging { display: table; table-layout: fixed; box-shadow: var(--mantine-shadow-md); }
@@ -138,9 +178,11 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .extra { color: var(--mantine-color-dimmed); font-size: 10px; }
 .grid td.price .link, .grid td.linked .link { position: absolute; right: 4px; top: calc(50% - 6px); color: var(--mantine-color-dimmed); line-height: 0; }
 .grid td.price .link:hover, .grid td.linked .link:hover { color: var(--mantine-color-blue-6); }
-.grid td.chosen { background: var(--mantine-color-green-0); }
-.grid td.chosen .cell { color: var(--mantine-color-green-9); font-weight: 650; }
-.grid td.bought { background: var(--mantine-color-blue-0); }
+.grid td.chosen { background: var(--best-bg); }
+.grid td.bought { background: var(--ordered-bg); }
+.grid tr td.bought .cell { color: var(--ordered-text); }
+.grid td.bought.received { background: var(--received-bg); }
+.grid tr td.bought.received .cell { color: var(--received-text); }
 .grid td.best { white-space: nowrap; }
 .grid tr.zero td:not(:last-child) > * { opacity: 0.45; }
 .grid tr.is-ordered .cell { color: var(--mantine-color-dimmed); }
@@ -149,15 +191,16 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .grid .cell[data-opens-order] { cursor: pointer; }
 /* Room for the date picker's clear button, which shows only on the row being pointed at or used. */
 .grid .cell.date { padding-right: 28px; white-space: nowrap; }
+/* Icons inside a cell show only while the pointer is on that cell or the keyboard is in it (AGENTS.md). */
 .grid tr .mantine-DatePickerInput-section { opacity: 0; }
-.grid tr:hover .mantine-DatePickerInput-section, .grid tr:focus-within .mantine-DatePickerInput-section { opacity: 1; }
+.grid td:hover .mantine-DatePickerInput-section, .grid td:has(:focus-visible) .mantine-DatePickerInput-section { opacity: 1; }
 /* The hover shade covers the whole cell, so a coloured cell doesn't show strips above and below. */
 .grid .cell:hover { background: transparent; }
 .grid tr > td:has(.cell:hover) { background-image: linear-gradient(rgb(127 127 127 / 0.09), rgb(127 127 127 / 0.09)); }
 .grid tr.add-row .cell { color: var(--mantine-color-dimmed); }
 .grid tr.add-row .cell:focus { color: inherit; }
 
-.grid tbody tr.part:hover > td, .grid tbody tr.add-row:hover > td, .grid tbody tr.row:hover > td { background-image: linear-gradient(rgb(127 127 127 / 0.05), rgb(127 127 127 / 0.05)); }
+.grid tbody tr.part:hover > td, .grid tbody tr.add-row:hover > td, .grid tbody tr.row:hover > td { background-image: linear-gradient(rgb(127 127 127 / 0.025), rgb(127 127 127 / 0.025)); }
 [data-tag] { flex: none; }
 .stale { color: var(--mantine-color-orange-7); margin-left: 3px; vertical-align: -1px; }
 .price-form { width: 270px; }
@@ -212,8 +255,9 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .phone-price-row[data-drop=before] { box-shadow: inset 0 3px 0 var(--mantine-color-blue-6); }
 .phone-price-row[data-drop=after] { box-shadow: inset 0 -3px 0 var(--mantine-color-blue-6); }
 .phone-price { min-width: 96px; padding: 8px 10px; text-align: right; border: 1px solid var(--line-strong); border-radius: var(--mantine-radius-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.phone-price.chosen { background: var(--mantine-color-green-0); border-color: var(--mantine-color-green-4); color: var(--mantine-color-green-9); font-weight: 650; }
-.phone-price.bought { background: var(--mantine-color-blue-0); border-color: var(--mantine-color-blue-3); }
+.phone-price.chosen { background: var(--best-bg); border-color: var(--mantine-color-yellow-4); }
+.phone-price.bought { background: var(--ordered-bg); border-color: var(--mantine-color-violet-3); color: var(--ordered-text); }
+.phone-price.bought.received { background: var(--received-bg); border-color: var(--mantine-color-green-3); color: var(--received-text); }
 .phone-price:disabled { cursor: default; }
 /* An ordered part's prices are a record, not buttons; only the shop it was bought from keeps its box. */
 .phone-price:disabled:not(.bought) { border-color: transparent; color: var(--mantine-color-dimmed); }
@@ -221,7 +265,8 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
   /* On a phone the whole page scrolls, so the list gets the screen once the header scrolls away. */
   .main { height: auto; min-height: 100dvh; overflow: visible; }
-  .table-wrap { flex: none; overflow-y: visible; overflow-x: auto; padding-bottom: 0; }
+  /* overflow-x makes it a scroll box, so it must not keep a scroll from passing up to the page. */
+  .table-wrap { flex: none; overflow-y: visible; overflow-x: auto; overscroll-behavior: auto; }
   /* Room under the last row, clear of the phone's home bar. */
   .page { padding-bottom: calc(var(--mantine-spacing-xl) + env(safe-area-inset-bottom)); }
   /* A group's heading stays inside the screen while its table scrolls sideways under it. */

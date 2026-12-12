@@ -1,7 +1,8 @@
 // The project grid: parts down, shops across, each row's best price highlighted and every column totalled in the sticky header.
-import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Group, List, Menu, Popover, Stack, Table, Text, TextInput, Textarea, Title, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Group, List, Menu, Popover, Stack, Table, Text, TextInput, Textarea, Title, Tooltip, UnstyledButton } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
-import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconSquareMinus, IconSquarePlus, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck, IconCheck, IconClock, IconClockCheck } from '@tabler/icons-react';
+import { modals } from '@mantine/modals';
+import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCheck, IconClock, IconClockCheck } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { Fragment, useEffect, useReducer, useRef, useState } from 'react';
 import { PART, allParts, columnOrder, defaultKind, importCharges, delivery, expectedBy, kindOf, kindsOf, newId, offers, orderedParts, plan, projectOrders, round, staleDays } from '../../lib/partfolio.mjs';
@@ -56,6 +57,8 @@ export function ProjectPage({ groupId, projectId }) {
   // Collapsed sections, by name, remembered per project in this browser.
   const [collapsed, setCollapsed] = useLocalStorage({ key: `partfolio-collapsed:${groupId}/${projectId}`, defaultValue: [] });
   const [query, setQuery] = useState('');
+  // The legend can narrow the grid to one kind of row: 'best', 'ordered' or 'received'.
+  const [only, setOnly] = useState(null);
   if (!data) return <Problem error={error} />;
 
   const { settings, shops, project, group, modified, list } = data;
@@ -87,12 +90,6 @@ export function ProjectPage({ groupId, projectId }) {
     kindName: (id) => kindsOf(settings).find((k) => k.id === id)?.name ?? id,
     $: (n) => money(n, settings.currency),
     showOrders: () => setOrdersOpen(true),
-    // A shop's orders: the one order itself when there is only one, otherwise the list.
-    showShopOrders: (shop) => {
-      const list = orders.filter((o) => o.shop === shop);
-      if (list.length === 1) openOrderForm(g, shop, list[0]);
-      else setOrdersOpen(true);
-    },
   };
   const { columns } = g;
 
@@ -214,7 +211,9 @@ export function ProjectPage({ groupId, projectId }) {
     if (collapsed.includes(old)) setCollapsed(collapsed.map((n) => (n === old ? name : n)));
     return g.edit((p) => void (p.sections[si].name = name));
   };
-  const matches = partMatcher(query);
+  const typed = partMatcher(query);
+  const kept = only && ((part) => legendKind(part, g) === only);
+  const matches = typed && kept ? (part) => typed(part) && kept(part) : typed || kept;
   const searching = Boolean(matches);
   const shownParts = (section) => (matches ? section.parts.filter(matches) : collapsed.includes(section.name) ? [] : section.parts);
   const $ = (n) => money(n, settings.currency);
@@ -266,7 +265,7 @@ export function ProjectPage({ groupId, projectId }) {
                 {a.label}
               </Button>
             ))),
-        phone ? null : <Legend key="legend" g={g} />,
+        phone ? null : <Legend key="legend" g={g} only={only} setOnly={setOnly} />,
       ]}
       after={
         <>
@@ -274,7 +273,7 @@ export function ProjectPage({ groupId, projectId }) {
           {columns.length ? null : <Text c="dimmed">Add a shop to start entering prices.</Text>}
           {searching && !allParts(project).some(matches) ? (
             <Text c="dimmed" data-no-match>
-              No parts match "{query.trim()}".
+              {typed ? `No parts match "${query.trim()}".` : `No ${g.term.words} are ${LEGEND_ROWS[only]}.`}
             </Text>
           ) : null}
           {phone && <ShopTotals g={g} />}
@@ -309,7 +308,6 @@ export function ProjectPage({ groupId, projectId }) {
       ) : (
         <Table className="grid" stickyHeader verticalSpacing={0} horizontalSpacing={0} fz="sm" onKeyDown={onGridKey}>
           <Table.Thead>
-            <Totals g={g} />
             <Table.Tr className="heads">
               {g.order.map((key) => (
                 <Fragment key={key}>
@@ -390,6 +388,30 @@ export function ProjectPage({ groupId, projectId }) {
               ),
             )}
           </DragDropContext>
+          <Table.Tfoot>
+            <Table.Tr className="totals">
+              {g.order.map((key) => (
+                <Fragment key={key}>
+                  {key === 'name' ? (
+                    <Table.Th className="col-name" />
+                  ) : key === 'shops' ? (
+                    columns.map((v) => (
+                      <Table.Td key={v} className={g.result.shops[v] || g.result.ordered[v] ? 'num pad filled' : 'num pad'}>
+                        <ColumnTotal g={g} shop={v} />
+                      </Table.Td>
+                    ))
+                  ) : key === 'best' || key === 'spent' ? (
+                    <Table.Td className="num pad filled">
+                      <Total g={g} value={key === 'best' ? result.remaining : result.spent} pieces={(piece) => sumPiece(Object.values(key === 'best' ? result.shops : result.ordered), piece)} data-foot={key} />
+                    </Table.Td>
+                  ) : (
+                    <Table.Td />
+                  )}
+                </Fragment>
+              ))}
+              <Table.Td />
+            </Table.Tr>
+          </Table.Tfoot>
         </Table>
       )}
       <OrdersDrawer g={g} opened={ordersOpen} onClose={() => setOrdersOpen(false)} />
@@ -473,14 +495,34 @@ export function SectionTotal({ g, total }) {
   );
 }
 
-function Legend({ g }) {
+// Which legend entry a row falls under: bought and arrived, ordered (late too), or the best price to buy.
+const LEGEND = { best: 'Best price', ordered: 'Ordered', received: 'Received' };
+const LEGEND_ROWS = { best: 'still to buy', ordered: 'on order', received: 'received' };
+function legendKind(part, g) {
+  const d = delivery(part, g.ordered, today());
+  if (d) return d.state === 'received' ? 'received' : 'ordered';
+  return g.result.best[part.id] ? 'best' : null;
+}
+
+// The legend says what each shade means. Clicking an entry shows only those rows; clicking it again shows them all.
+function Legend({ g, only, setOnly }) {
   const old = oldPrices(g).length;
+  const kinds = Object.keys(LEGEND).filter((k) => k !== 'received' || allParts(g.project).some((part) => legendKind(part, g) === 'received'));
   return (
     <Group gap={6} ml="auto" className="legend">
-      <span className="swatch chosen" />
-      Best price
-      <span className="swatch bought" />
-      Ordered
+      {kinds.map((k) => (
+        <UnstyledButton
+          key={k}
+          className="legend-item"
+          aria-pressed={only === k}
+          title={only === k ? `Show every ${g.term.word}` : `Show only ${g.term.words} ${LEGEND_ROWS[k]}`}
+          onClick={() => setOnly(only === k ? null : k)}
+          data-legend={k}
+        >
+          <span className={`swatch ${k === 'best' ? 'chosen' : k === 'ordered' ? 'bought' : 'received'}`} />
+          {LEGEND[k]}
+        </UnstyledButton>
+      ))}
       {old ? (
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
@@ -527,8 +569,8 @@ function ShopHead({ g, shop }) {
   const v = g.shops[shop];
   const drag = useShopDrag(g, shop, 'th[data-shop]', 'x');
   return (
-    <Table.Th className="col-shop num drag-shop" data-shop={shop} title={taxLabel(v, g.settings)} onPointerDown={(e) => !e.target.closest('button') && drag(e)}>
-      {v.name}
+    <Table.Th className="col-shop num drag-shop" data-shop={shop} onPointerDown={(e) => !e.target.closest('button') && drag(e)}>
+      <span title={taxLabel(v, g.settings)}>{v.name}</span>
       <ShopMenu g={g} shop={shop}>
         <ActionIcon variant="subtle" color="gray" size="sm" className="shop-menu" aria-label={`${v.name} options`} title={`${v.name} options`}>
           <IconDotsVertical size={16} />
@@ -589,19 +631,9 @@ export function useShopDrag(g, shop, selector, axis) {
 export function ShopMenu({ g, shop, children }) {
   const { shops, project } = g;
   const v = shops[shop];
-  const setShipping = async () => {
-    const values = await askForm({
-      title: `Estimate shipping from ${v.name}`,
-      fields: [
-        {
-          name: 'amount',
-          label: 'What you expect to pay for shipping, empty for none',
-          value: project.shipping?.[shop] ?? '',
-          money: true,
-        },
-      ],
-    });
-    if (values) g.edit((p) => saveShipping(p, shop, values.amount));
+  const setShipping = () => {
+    const modalId = `shipping-${shop}`;
+    modals.open({ modalId, title: `Estimated shipping from ${v.name}`, children: <ShippingForm g={g} shop={shop} close={() => modals.close(modalId)} /> });
   };
   const orderable = orderableParts(g, shop).length > 0;
   const removeShop = async () => {
@@ -664,34 +696,41 @@ export function shopTotal(g, shop) {
     total: piece('total'),
     piece,
     // Hover text: the split between ordered and still to buy.
-    title: ordered ? `Ordered ${g.$(ordered.total)} in ${plural(ordered.orders, 'order')} · ${g.$(toBuy?.total ?? 0)} to buy. Click to ${ordered.orders === 1 ? 'open it' : 'see them'}.` : undefined,
+    title: ordered ? `Ordered ${g.$(ordered.total)} in ${plural(ordered.orders, 'order')} · ${g.$(toBuy?.total ?? 0)} to buy` : undefined,
   };
 }
 
-// A shop column's total: its orders and what is left to buy there. A check after it says the shop has
-// orders: grey while some is left to buy, the whole total blue once everything is ordered. Either
-// opens the orders.
+// A shop column's total: its orders and what is left to buy there. Pointing at it shows the split.
 function ColumnTotal({ g, shop }) {
   const t = shopTotal(g, shop);
-  if (t.toBuy)
-    return (
-      <Group justify="flex-end" gap={4} wrap="nowrap">
-        <span data-foot={shop}>{g.$(t.total)}</span>
-        {t.ordered ? (
-          <ActionIcon variant="transparent" color="gray" size="xs" onClick={() => g.showShopOrders(shop)} title={t.title} aria-label={`Orders at ${g.shops[shop].name}`} data-some-ordered={shop}>
-            <IconCircleCheck size={15} />
-          </ActionIcon>
-        ) : null}
-      </Group>
-    );
-  if (!t.ordered) return null;
+  if (!t.ordered && !t.toBuy) return null;
+  return <Total g={g} value={t.total} pieces={t.piece} note={t.title} data-foot={t.toBuy ? shop : undefined} data-foot-ordered={t.toBuy ? undefined : shop} />;
+}
+
+const sumPiece = (totals, piece) => round(totals.reduce((s, t) => s + t[piece], 0));
+
+// A column's total, in the row pinned to the bottom of the grid. Pointing at it lists what it is made of.
+function Total({ g, value, pieces, note, ...attrs }) {
+  const lines = PIECES.filter(([key]) => pieces(key));
+  const label = (
+    <Stack gap={2} data-breakdown>
+      {note ? <Text size="xs" opacity={0.75}>{note}</Text> : null}
+      {lines.map(([key, name]) => (
+        <Group key={key} justify="space-between" gap="lg" wrap="nowrap" data-piece={key}>
+          <span>{key === 'subtotal' ? g.term.many : name}</span>
+          <span className="tabular" data-amount>
+            {g.$(pieces(key))}
+          </span>
+        </Group>
+      ))}
+    </Stack>
+  );
   return (
-    <UnstyledButton onClick={() => g.showShopOrders(shop)} title={t.title} aria-label={`All ordered at ${g.shops[shop].name}, ${g.$(t.total)}`} data-foot-ordered={shop} fz="inherit" fw="inherit">
-      <Group justify="flex-end" gap={4} wrap="nowrap" c="blue.7">
-        <span className="tabular">{g.$(t.total)}</span>
-        <IconCircleCheck size={15} />
-      </Group>
-    </UnstyledButton>
+    <Tooltip label={label} disabled={!lines.length && !note} position="top-end" openDelay={150} withinPortal>
+      <span className="tabular foot-total" {...attrs}>
+        {g.$(value)}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -703,71 +742,56 @@ const PIECES = [
   ['shipping', 'Shipping'],
 ];
 
-// The totals line sits above the column headers, like the spreadsheet, and opens to show each
-// column's parts, tax, duties and shipping.
-function Totals({ g }) {
-  const { columns, result } = g;
-  const [open, setOpen] = useLocalStorage({ key: 'partfolio-totals-open', defaultValue: false });
-  const best = Object.fromEntries(PIECES.map(([key]) => [key, round(Object.values(result.shops).reduce((s, t) => s + t[key], 0))]));
-  const spent = Object.fromEntries(PIECES.map(([key]) => [key, round(Object.values(result.ordered).reduce((s, t) => s + t[key], 0))]));
-  const cell = (value, props = {}) => (
-    <Table.Td className="num pad" {...props}>
-      {value ? g.$(value) : ''}
-    </Table.Td>
-  );
+
+// What the owner expects to pay a shop for shipping this project's order. It adds to the shop's
+// column, and to its tax when the shop taxes shipping.
+function ShippingForm({ g, shop, close }) {
+  const v = g.shops[shop];
+  const saved = g.project.shipping?.[shop];
+  const [amount, setAmount] = useState(saved == null ? '' : String(saved));
+  const symbol = new Intl.NumberFormat('en-US', { style: 'currency', currency: g.settings.currency ?? 'USD' }).formatToParts(0).find((p) => p.type === 'currency')?.value ?? '$';
+  const write = (typed) => {
+    close();
+    g.edit((p) => saveShipping(p, shop, typed));
+  };
   return (
-    <>
-      <Table.Tr className={open ? 'totals' : 'totals block-end'}>
-        {rowCells(
-          g,
-          (key) =>
-            key === 'name' ? (
-              <Table.Th className="col-name label">
-                <UnstyledButton onClick={() => setOpen(!open)} aria-expanded={open} data-action="toggle-totals" className="totals-toggle">
-                  <span className="toggle-icon">{open ? <IconSquareMinus size={15} /> : <IconSquarePlus size={15} />}</span>
-                  Totals
-                </UnstyledButton>
-              </Table.Th>
-            ) : key === 'shops' ? (
-              columns.map((v) => (
-                <Table.Td key={v} className="num pad">
-                  <ColumnTotal g={g} shop={v} />
-                </Table.Td>
-              ))
-            ) : key === 'best' ? (
-              <Table.Td className="num pad all-total">
-                <span data-foot="best">{g.$(result.remaining)}</span>
-              </Table.Td>
-            ) : key === 'spent' ? (
-              <Table.Td className="num pad">
-                <span data-foot="spent">{g.$(result.spent)}</span>
-              </Table.Td>
-            ) : null,
-          { className: 'blank' },
-        )}
-      </Table.Tr>
-      {open &&
-        PIECES.map(([key, label], i) => (
-          <Table.Tr key={key} className={i === PIECES.length - 1 ? 'breakdown block-end' : 'breakdown'} data-piece={key}>
-            {rowCells(
-              g,
-              (col) =>
-                col === 'name' ? (
-                  <Table.Th className="col-name label" title={key === 'shipping' ? "Set each shop's shipping from its ⋯ menu." : undefined}>
-                    {key === 'subtotal' ? g.term.many : label}
-                  </Table.Th>
-                ) : col === 'shops' ? (
-                  columns.map((v) => cell(shopTotal(g, v).piece(key), { key: v, 'data-shop': v }))
-                ) : col === 'best' ? (
-                  cell(best[key])
-                ) : col === 'spent' ? (
-                  cell(spent[key])
-                ) : null,
-              { className: 'blank' },
-            )}
-          </Table.Tr>
-        ))}
-    </>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        write(amount);
+      }}
+      data-shipping-form
+    >
+      <Stack gap="sm">
+        <TextInput
+          name="amount"
+          aria-label="Estimated shipping"
+          leftSection={symbol}
+          placeholder="0.00"
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.currentTarget.value)}
+          data-autofocus
+        />
+        <Group justify="space-between" gap="xs" mt="xs">
+          {saved != null ? (
+            <Button variant="subtle" color="red" onClick={() => write('')} data-remove-shipping>
+              Remove
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Group gap="xs">
+            <Button variant="default" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit" data-submit>
+              Save
+            </Button>
+          </Group>
+        </Group>
+      </Stack>
+    </form>
   );
 }
 
@@ -843,8 +867,8 @@ function PartRow({ g, part, index, locked }) {
               const d = delivery(part, ordered, today());
               if (d?.state === 'received')
                 return (
-                  <Table.Td className="pad received-on" data-key={`${part.id}:expected`} title="Change it in the order">
-                    Received {day(d.date)}
+                  <Table.Td className="pad received-on" data-key={`${part.id}:expected`} title={`Received ${day(d.date)}. Change it in the order.`}>
+                    ✓ {day(d.date)}
                   </Table.Td>
                 );
               return (
@@ -885,14 +909,17 @@ function NotesButton({ g, part }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const has = Boolean(part.notes);
-  const save = (e) => {
-    e.preventDefault();
+  const write = (notes) => {
     setOpen(false);
     g.edit((p) => {
       const target = findPart(p, part.id);
-      if (text.trim()) target.notes = text.trim();
+      if (notes) target.notes = notes;
       else delete target.notes;
     });
+  };
+  const save = (e) => {
+    e.preventDefault();
+    write(text.trim());
   };
   return (
     <Popover opened={open} onChange={setOpen} position="bottom-start" shadow="md" trapFocus returnFocus withinPortal>
@@ -917,10 +944,12 @@ function NotesButton({ g, part }) {
         <form onSubmit={save} aria-label={`Notes on ${part.name}`}>
           <Stack gap="xs" w={300}>
             <Textarea label={`Notes on ${part.name}`} value={text} onChange={(e) => setText(e.currentTarget.value)} autosize minRows={3} maxRows={10} data-autofocus />
-            <Group justify="space-between">
-              <Text size="xs" c="dimmed">
-                Empty removes them
-              </Text>
+            <Group gap={4} justify="flex-end" wrap="nowrap">
+              {has ? (
+                <Button size="xs" variant="subtle" color="red" onClick={() => write('')} data-remove-notes>
+                  Remove
+                </Button>
+              ) : null}
               <Button size="xs" type="submit" data-submit>
                 Save
               </Button>
@@ -964,7 +993,8 @@ function PriceCell({ g, part, shop }) {
   const order = g.ordered.get(part.id);
   const bought = order?.shop === shop;
   const open = !bought && g.editing?.part === part.id && g.editing.shop === shop;
-  const cls = ['price', g.result.best[part.id]?.shop === shop && 'chosen', bought && 'bought'].filter(Boolean).join(' ');
+  const received = bought && delivery(part, g.ordered, today())?.state === 'received';
+  const cls = ['price', g.result.best[part.id]?.shop === shop && 'chosen', bought && 'bought', received && 'received'].filter(Boolean).join(' ');
   // When the price box closes, the cell keeps the focus, so Enter opens it again and the arrows move on.
   const cell = useRef(null);
   const wasOpen = useRef(false);
@@ -1017,8 +1047,8 @@ function PriceCell({ g, part, shop }) {
   );
 }
 
-// An ordered part's tag: ordered (blue), late (orange) or received (green). It opens the order.
-const DELIVERY = { ordered: 'blue', late: 'orange', received: 'green' };
+// An ordered part's tag: ordered (violet), late (orange) or received (green), as in styles.css. It opens the order.
+export const DELIVERY = { ordered: 'violet', late: 'orange', received: 'green' };
 export function deliveryTitle(part, g) {
   const order = g.ordered.get(part.id);
   const d = delivery(part, g.ordered, today());
@@ -1029,6 +1059,7 @@ function DeliveryTag({ g, part, order }) {
   const d = delivery(part, g.ordered, today());
   return (
     <Tag color={DELIVERY[d.state]} component="button" onClick={() => openOrderForm(g, order.shop, order)} style={{ cursor: 'pointer' }} title={deliveryTitle(part, g)} data-open-order={part.id} data-delivery={d.state}>
+      {d.state === 'received' ? '✓ ' : ''}
       {d.state}
     </Tag>
   );
@@ -1184,7 +1215,6 @@ function ProjectTitle({ g, groupId, projectId, list }) {
             autoFocus
             value={draft}
             onChange={(e) => setDraft(e.currentTarget.value)}
-            onFocus={(e) => e.currentTarget.select()}
             onBlur={commit}
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur();

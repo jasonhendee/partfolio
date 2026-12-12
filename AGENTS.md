@@ -126,7 +126,7 @@ All business logic is pure, in `lib/partfolio.mjs`: validation and the buy plan.
 
 The page's Content-Security-Policy lets it talk only to its own origin and `api.github.com`. Links in the data must be `http` or `https` (`isWebUrl`).
 
-The browser app is React with Mantine (`@mantine/core`, `hooks`, `modals`, `notifications`) and Tabler icons, in plain JavaScript with JSX under `app/src`. It imports the plan from `lib/partfolio.mjs`, so the grid and the CLI always agree. Vite builds it into `app/dist`, which the server serves. `partfolio ui` builds it first when `app/dist` is missing or older than the source. Use Mantine components and theme props before adding CSS; `app/src/styles.css` holds only the window layout, sticky table parts and cell states. Keep the `data-*` attributes; `test/ui-smoke.mjs` finds things by them.
+The browser app is React with Mantine (`@mantine/core`, `hooks`, `modals`, `notifications`) and Tabler icons, in plain JavaScript with JSX under `app/src`. It imports the plan from `lib/partfolio.mjs`, so the grid and the CLI always agree. Vite builds it into `app/dist`, which the server serves. `partfolio ui` builds it first when `app/dist` is missing or older than the source. An icon inside a grid cell, such as a date's clear button or the note button, shows only while the pointer is on that cell or the keyboard is in it, never for the whole row. Icons that tell the owner something is there, such as a part's notes or a price's link, stay visible. Use Mantine components and theme props before adding CSS; `app/src/styles.css` holds only the window layout, sticky table parts and cell states. Keep the `data-*` attributes; `test/ui-smoke.mjs` finds things by them.
 
 ```sh
 npm install         # once, and after package.json changes

@@ -117,7 +117,7 @@ export function PriceForm({ g, part, shop }) {
           </Alert>
         ) : null}
         <Group gap="xs" grow align="flex-start">
-          {field('price', { label: pack ? `Price for a set of ${pack}` : 'Unit price', inputMode: 'decimal', 'data-autofocus': true, onFocus: (e) => e.currentTarget.select() })}
+          {field('price', { label: pack ? `Price for a set of ${pack}` : 'Unit price', inputMode: 'decimal', 'data-autofocus': true })}
           {field('pack', { label: 'Sold as a set of', placeholder: '1', inputMode: 'numeric', maw: 110 })}
         </Group>
         {pack && part.qty > 0 ? (

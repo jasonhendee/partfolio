@@ -30,7 +30,7 @@ The first start downloads what Partfolio needs, which takes a minute. Partfolio 
 1. In **Settings** (the gear at the top right), set your home sales tax rate. On **Shops**, add the shops you buy from.
 2. On **Projects**, click **+ Project** and say what it is for, such as your truck.
 3. Add shop columns and sections, type in your parts, and click a price cell to enter a price.
-4. The cheapest shop for each part is highlighted green, and each shop column totals what that order should cost.
+4. The cheapest shop for each part is highlighted yellow, and each shop column totals what that order should cost.
 5. When you buy, choose **Record an order** in that shop's **⋮** menu.
 
 Every change saves right away, and **Cmd+Z** (Ctrl+Z on Windows) undoes it. The [guide](docs/guide.md) covers the rest: international shops, kinds of row, old prices, orders and backups.

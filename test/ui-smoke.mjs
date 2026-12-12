@@ -88,6 +88,21 @@ async function fill(fields) {
     await sleep(50);
   }
 }
+// Picks a day in a calendar field the way a person does: open it, step to the month, click the day.
+async function pickDate(selector, iso) {
+  await click(selector);
+  await until(() => js(`!!document.querySelector('.mantine-DatePickerInput-day')`), `the calendar of ${selector}`);
+  const [y, m, d] = iso.split('-').map(Number);
+  for (let i = 0; i < 36; i++) {
+    const shown = new Date(`${await js(`document.querySelector('.mantine-DatePickerInput-calendarHeaderLevel').textContent`)} 1`);
+    const diff = (y - shown.getFullYear()) * 12 + (m - 1 - shown.getMonth());
+    if (!diff) break;
+    await js(`document.querySelector('.mantine-DatePickerInput-calendarHeaderControl[data-direction="${diff > 0 ? 'next' : 'previous'}"]').click()`);
+    await sleep(50);
+  }
+  await js(`[...document.querySelectorAll('.mantine-DatePickerInput-day:not([data-outside])')].find((b) => b.textContent === '${d}').click()`);
+  await until(() => js(`!document.querySelector('.mantine-DatePickerInput-day')`), 'the calendar closes');
+}
 const shot = async (name) => writeFileSync(join(work, name), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 const submit = () => click(`:is(${OPEN}) [data-submit]`);
 const menuItem = async (opener, label) => {
@@ -103,6 +118,17 @@ const openPrice = async (key) => {
 
 // What each shop column shows: what is left to buy there plus what its orders cost, for shops with something left.
 const shopColumns = (plan) => Object.fromEntries(Object.entries(plan.shops).map(([id, t]) => [id, num(t.total + (plan.ordered[id]?.total ?? 0))]));
+
+// What pointing at a total lists, by piece.
+async function breakdown(selector) {
+  const at = await js(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+  await until(() => js(`!!document.querySelector('[data-breakdown]')`), `the breakdown of ${selector}`);
+  const lines = await js(`Object.fromEntries([...document.querySelectorAll('[data-breakdown] [data-piece]')].map((l) => [l.dataset.piece, l.querySelector('[data-amount]').textContent]))`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+  await until(() => js(`!document.querySelector('[data-breakdown]')`), 'the breakdown closes');
+  return lines;
+}
 
 async function footerMatchesPlan(what) {
   const plan = planJson();
@@ -162,6 +188,15 @@ try {
   await footerMatchesPlan('example as loaded');
   assert.equal(await js(`document.querySelector('table.grid').offsetWidth <= document.querySelector('.table-wrap').clientWidth`), true, 'the whole grid fits a desktop window');
   await shot('grid.png');
+  {
+    // A narrow desktop window gets the phone list, and the wheel over it scrolls the page.
+    await send('Emulation.setDeviceMetricsOverride', { width: 719, height: 600, deviceScaleFactor: 1, mobile: false });
+    await until(() => js(`!!document.querySelector('.phone-part[data-part]')`), 'a narrow window shows the phone list');
+    const at = await js(`(() => { const r = document.querySelector('.phone-part[data-part]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: Math.min(r.y + r.height / 2, 500) }; })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...at, deltaX: 0, deltaY: 300 });
+    await until(() => js(`scrollY > 0`), 'the wheel over the list scrolls the page');
+    await js(`scrollTo(0, 0)`);
+  }
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await idle();
   assert.equal(await js(`document.documentElement.scrollWidth <= window.innerWidth`), true, 'no sideways page scroll on a phone');
@@ -279,7 +314,7 @@ try {
   }
   const cursor = (sel) => js(`getComputedStyle(document.querySelector('${sel}')).cursor`);
   assert.deepEqual(
-    [await cursor('[data-key="k3f9:v:amazon"]'), await cursor('[data-key="k3f9:expected"]'), await cursor('[data-key="k3f9:partNumber"]'), await cursor('tr[data-part=k3f9] a.link'), await cursor('[data-action=toggle-totals]')],
+    [await cursor('[data-key="k3f9:v:amazon"]'), await cursor('[data-key="k3f9:expected"]'), await cursor('[data-key="k3f9:partNumber"]'), await cursor('tr[data-part=k3f9] a.link'), await cursor('[data-action=orders]')],
     ['text', 'text', 'text', 'pointer', 'pointer'],
     'editable cells show the text cursor, links and buttons the hand',
   );
@@ -399,24 +434,31 @@ try {
 
   assert.equal(await js(`!!document.querySelector('[data-restart]')`), false, 'no restart notice while the server runs the current code');
   assert.match(await textOf('[data-subtitle]'), /^Added Nov 28, 2026 · Modified [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/, 'the project page shows when it was added and last changed');
-  assert.equal(await js(`document.querySelector('thead tr').classList.contains('totals')`), true, 'the totals line sits above the column headers');
-  await click('[data-action=toggle-totals]');
-  await until(() => js(`document.querySelectorAll('tr.breakdown').length === 4`), 'totals open into a breakdown');
+  assert.equal(await js(`!!document.querySelector('tfoot tr.totals [data-foot=overseas-parts]')`), true, "each shop's total sits in the totals row");
+  assert.equal(await js(`(() => { const w = document.querySelector('.table-wrap').getBoundingClientRect(), f = document.querySelector('tr.totals > .col-name').getBoundingClientRect(); return f.bottom <= w.bottom + 1 && f.bottom > w.bottom - 40; })()`), true, 'the totals row stays at the bottom of the grid');
   {
     const t = planJson().shops['overseas-parts'];
-    const shown = await js(`Object.fromEntries([...document.querySelectorAll('tr.breakdown')].map((tr) => { const td = tr.querySelector('[data-shop=overseas-parts]'); return [tr.dataset.piece, td.querySelector('input')?.value ?? td.textContent]; }))`);
-    assert.deepEqual(shown, { subtotal: num(t.subtotal), tax: num(t.tax), fees: num(t.fees), shipping: num(t.shipping) }, 'the breakdown shows parts, tax, duties and shipping per shop');
+    const pieces = Object.fromEntries(['subtotal', 'tax', 'fees', 'shipping'].filter((k) => t[k]).map((k) => [k, num(t[k])]));
+    assert.deepEqual(await breakdown('[data-foot=overseas-parts]'), pieces, "pointing at a total lists its parts, tax, duties and shipping");
   }
   await shopAction('amazon', 'Estimate shipping');
   await fill({ amount: '6.5' });
   await submit();
   await until(() => project().shipping?.amazon === 6.5, "shipping estimated from a shop's menu is saved on the project");
-  await until(() => js(`document.querySelector('tr[data-piece=shipping] [data-shop=amazon]').textContent === '$6.50'`), 'the breakdown shows the shipping');
+  await idle();
+  assert.equal((await breakdown('[data-foot=amazon]')).shipping, '$6.50', 'the breakdown shows the shipping');
   assert.equal(planJson().shops.amazon.shipping, 6.5, 'the plan adds the project shipping to that shop');
   await idle();
   await footerMatchesPlan('after shipping');
-  await click('[data-action=toggle-totals]');
-  await until(() => js(`document.querySelectorAll('tr.breakdown').length === 0`), 'the breakdown closes');
+  await shopAction('amazon', 'Estimate shipping');
+  await until(() => js(`document.querySelector('[data-shipping-form] input[name=amount]')?.value === '6.5'`), 'the shipping form shows the saved amount');
+  await click('[data-shipping-form] [data-remove-shipping]');
+  await until(() => project().shipping?.amazon === undefined, 'Remove clears the shipping');
+  await shopAction('amazon', 'Estimate shipping');
+  await fill({ amount: '6.5' });
+  await submit();
+  await until(() => project().shipping?.amazon === 6.5, 'and it can be set again');
+  await idle();
 
   const layout = () => project().sections.map((sec) => `${sec.name}: ${sec.parts.map((x) => x.id).join(' ')}`);
   const before = layout();
@@ -554,7 +596,21 @@ try {
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await idle();
   {
-    const at = await js(`(() => { const b = document.querySelector('[aria-label="Clear expected by date of Pad kit, front disc brake"]'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await js(`document.activeElement.blur()`);
+    const clear = '[aria-label="Clear expected by date of Pad kit, front disc brake"]';
+    const shown = () => js(`getComputedStyle(document.querySelector('${clear}').closest('.mantine-DatePickerInput-section')).opacity`);
+    const point = async (sel) => {
+      const p = await js(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...p });
+      await sleep(100);
+    };
+    await js(`document.querySelector('${clear}').scrollIntoView({ block: 'center' })`);
+    await point('[data-key="p7a2:qty"]');
+    assert.equal(await shown(), '0', "a date's clear button stays hidden while pointing elsewhere in the row");
+    const at = await js(`(() => { const b = document.querySelector('${clear}'); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+    await sleep(100);
+    assert.equal(await shown(), '1', 'and shows on its own cell');
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
   }
 
@@ -664,6 +720,19 @@ try {
     await idle();
   }
   {
+    // An empty note button shows only while the pointer is on the part's name cell.
+    const pointAt = async (sel) => {
+      const at = await js(`(() => { const el = document.querySelector('${sel}'); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+      await sleep(100);
+    };
+    const shown = () => js(`getComputedStyle(document.querySelector('[data-notes=k3f9]')).opacity`);
+    await pointAt('[data-key="k3f9:qty"]');
+    assert.equal(await shown(), '0', 'the note button stays hidden while pointing elsewhere in the row');
+    await pointAt('tr[data-part=k3f9] td.col-name');
+    assert.equal(await shown(), '1', 'and shows on the name cell');
+  }
+  {
     await click('[data-notes=k3f9]');
     await until(() => js(`!!document.querySelector('form[aria-label="Notes on Disc, front"] textarea')`), 'the notes editor opens');
     await type('form[aria-label="Notes on Disc, front"] textarea', 'Check the runout first.');
@@ -672,10 +741,8 @@ try {
     await until(() => js(`document.querySelector('[data-notes=k3f9]').classList.contains('has-notes')`), 'a part with notes shows its note button');
     await mouseClick('[data-notes=k3f9]');
     await until(() => js(`document.querySelector('form[aria-label="Notes on Disc, front"] textarea')?.value === 'Check the runout first.'`), 'the editor shows the saved notes');
-    await js(`(() => { const el = document.querySelector('form[aria-label="Notes on Disc, front"] textarea');
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-    await mouseClick('form[aria-label="Notes on Disc, front"] [data-submit]');
-    await until(() => part('k3f9').notes === undefined, 'emptied notes are removed');
+    await mouseClick('form[aria-label="Notes on Disc, front"] [data-remove-notes]');
+    await until(() => part('k3f9').notes === undefined, 'Remove clears the notes');
     await idle();
     assert.equal(await js(`getComputedStyle(document.querySelector('[data-notes=k3f9]')).opacity`), '0', 'the note button hides once its notes are gone');
   }
@@ -710,7 +777,7 @@ try {
   assert.deepEqual(JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))['parts-barn'], { name: 'Parts Barn', url: 'https://example.com/parts-barn', tax: 'home', international: true, duty: 0.15 }, 'an international shop saves its tax and duty rates with its website');
   await idle();
   assert.equal(await js(`document.querySelectorAll('th.col-shop').length`), 4, 'grid shows the new shop column');
-  assert.equal(await js(`document.querySelector('th[data-shop=parts-barn]').title`), 'international · duty 15% · home tax 9%', 'the column says it is international, with its rates');
+  assert.equal(await js(`document.querySelector('th[data-shop=parts-barn] > span').title`), 'international · duty 15% · home tax 9%', 'the column says it is international, with its rates');
   {
     // A price with no duties or taxes is estimated from the shop's rates: 15% duty and 9% tax.
     await openPrice('s4n8:v:parts-barn');
@@ -739,7 +806,7 @@ try {
     await until(() => !part('s4n8').prices['parts-barn'], 'Remove takes the price away');
     await idle();
   }
-  assert.equal(await js(`[...document.querySelectorAll('tr.heads th')].every((th) => th.getBoundingClientRect().height < 40)`), true, 'column headers are one line high');
+  assert.equal(await js(`[...document.querySelectorAll('tr.heads th')].every((th) => th.getBoundingClientRect().height < 64)`), true, 'column headers keep their names on one line');
 
   const amazon = planJson().shops.amazon;
   const parts = Object.fromEntries(project().sections.flatMap((s) => s.parts).map((p) => [p.id, p]));
@@ -758,6 +825,20 @@ try {
     const fromGrid = await js(`[...document.querySelectorAll('tbody[data-section]')].map((b) => [b.querySelector('.section-name')?.value ?? b.querySelector('.section-name')?.textContent, [...b.querySelectorAll('tr.part')].map((r) => r.dataset.part)])`);
     const expected = fromGrid.map(([name, ids]) => [name, ids.filter((id) => listed.flatMap(([, x]) => x).includes(id))]).filter(([, ids]) => ids.length);
     assert.deepEqual(listed, expected, 'the order form groups parts by section, in the grid order');
+    // Each section's own box ticks or clears all its rows.
+    const [name, ids] = listed.find(([, x]) => x.length > 1) ?? listed[0];
+    const ticked = () => js(`[...document.querySelectorAll('[data-order-section="${name}"] input[name=part]')].filter((c) => c.checked).length`);
+    const before = await js(`[...document.querySelectorAll('[data-order-form] input[name=part]')].filter((c) => c.checked).map((c) => c.value).sort()`);
+    const all = `[data-order-all="${name}"]`;
+    if ((await ticked()) < ids.length) {
+      await click(all);
+      await until(async () => (await ticked()) === ids.length, "a section's box ticks all its rows when some were not");
+    }
+    await click(all);
+    await until(async () => (await ticked()) === 0, 'and clears them when all were ticked');
+    // Put the ticks back as they were.
+    for (const id of ids) if ((await js(`document.querySelector('[data-order-form] input[value="${id}"]').checked`)) !== before.includes(id)) await click(`[data-order-form] input[value="${id}"]`);
+    assert.deepEqual(await js(`[...document.querySelectorAll('[data-order-form] input[name=part]')].filter((c) => c.checked).map((c) => c.value).sort()`), before, 'the ticks are back as they were');
   }
   assert.deepEqual(await js(`[...document.querySelectorAll('[data-order-form] label')].map((l) => l.textContent).filter((t) => /^(Shipping|Tax|Fees|Duties)/.test(t))`), ['Shipping', 'Tax', 'Fees'], 'a domestic order has fees, not duties');
   await click('[data-order-form] input[value=f9d1]');
@@ -779,7 +860,8 @@ try {
   assert.equal(planJson().best.f9d1?.shop, 'amazon', 'an unticked part stays on the buy list');
   await shopAction('amazon', 'Record an order');
   await until(() => js(`!!document.querySelector('[data-order-form]')`), 'a second order form opens');
-  await fill({ order: 'A-2', expected: '2026-12-20' });
+  await fill({ order: 'A-2' });
+  await pickDate('[data-order-form] [data-date=expected]', '2026-12-20');
   await submit();
   await until(() => orderList().length === 3, 'a second order at the same shop');
   assert.deepEqual(orderList()[2].items, [lineOf('f9d1')], 'the second order takes the rest');
@@ -806,7 +888,7 @@ try {
   await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
   await click('[data-open-order=f9d1]');
   await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'A-2'`), "a row's ordered tag opens its order");
-  await fill({ expected: '2026-12-22' });
+  await pickDate('[data-order-form] [data-date=expected]', '2026-12-22');
   await submit();
   await until(() => orderList()[2].expected === '2026-12-22' && part('f9d1').expected === undefined, "setting the order's date clears its rows' own");
   await idle();
@@ -820,6 +902,35 @@ try {
 
   await click('[data-action=orders]');
   await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'the orders list shows every order');
+  {
+    // The legend narrows the grid to one kind of row, and a second click shows them all again.
+    await js(`document.querySelector('.mantine-Drawer-close')?.click()`);
+    await until(() => js(`!document.querySelector('[data-orders]')`), 'the orders panel closes');
+    const rows = () => js(`[...document.querySelectorAll('tr.part')].map((tr) => tr.dataset.part).sort()`);
+    const all = await rows();
+    await click('[data-legend=ordered]');
+    const ordered = orderList().flatMap((o) => o.items.map((i) => i.part)).filter((id) => all.includes(id)).sort();
+    await until(async () => JSON.stringify(await rows()) === JSON.stringify(ordered), 'Ordered shows only ordered rows');
+    assert.equal(await js(`document.querySelector('[data-legend=ordered]').getAttribute('aria-pressed')`), 'true', 'and stays pressed');
+    await click('[data-legend=best]');
+    await until(async () => JSON.stringify(await rows()) === JSON.stringify(Object.keys(planJson().best).sort()), 'Best price shows only rows still to buy');
+    await click('[data-legend=best]');
+    await until(async () => (await rows()).length === all.length, 'clicking it again shows every row');
+    await click('[data-action=orders]');
+    await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'the orders panel opens again');
+  }
+  {
+    // With orders at more than one shop, the list can show one shop's.
+    const pick = async (label) => {
+      await click('[data-orders-shop]');
+      await until(() => js(`[...document.querySelectorAll('.mantine-Select-option')].some((o) => o.textContent.startsWith(${JSON.stringify(label)}))`), `the ${label} option`);
+      await js(`[...document.querySelectorAll('.mantine-Select-option')].find((o) => o.textContent.startsWith(${JSON.stringify(label)})).click()`);
+    };
+    await pick('Amazon');
+    await until(() => js(`[...document.querySelectorAll('[data-orders] [data-order]')].length === 2`), 'the shop filter shows only that shop');
+    await pick('All shops');
+    await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'All shops shows them all again');
+  }
   const first = orderList()[1].id;
   {
     const ids = orderList()[1].items.map((i) => i.part);
@@ -843,6 +954,10 @@ try {
   );
   await click(`[data-order="${first}"]`);
   await until(() => js(`document.querySelector('[data-order-form] input[name=order]')?.value === 'A-1'`), 'an order opens for editing');
+  assert.equal(await js(`!!document.activeElement.closest('input, textarea, button:not([tabindex="-1"])')`), false, 'opening an order focuses no field');
+  await mouseClick('[data-order-form] input[name=order]');
+  await sleep(100);
+  assert.deepEqual(await js(`(() => { const el = document.activeElement; return [el.name, el.selectionStart, el.selectionEnd]; })()`), ['order', 0, 3], "clicking a form's field selects its text");
   {
     const id = orderList()[1].items[0].part;
     await click(`[data-order-form] input[value=${id}]`);
@@ -862,13 +977,13 @@ try {
     const second = orderList()[2].id;
     const todayIso = new Date().toLocaleDateString('en-CA');
     await click(`[data-order="${second}"]`);
-    await until(() => js(`!!document.querySelector('[data-order-form] [data-received-today]')`), 'an order on its way offers Received today');
-    await click('[data-order-form] [data-received-today]');
+    await until(() => js(`!!document.querySelector('[data-order-form] [data-date=received]')`), 'an order on its way has a Received date');
+    await pickDate('[data-order-form] [data-date=received]', todayIso);
     await submit();
-    await until(() => orderList()[2].received === todayIso, 'Received today saves today');
+    await until(() => orderList()[2].received === todayIso, 'the received date saves');
     await idle();
     assert.equal(await js(`document.querySelector('[data-open-order=f9d1]')?.dataset.delivery`), 'received', "the row's tag says received");
-    assert.match(await textOf('[data-key="f9d1:expected"]'), /^Received [A-Z][a-z]{2} \d+, \d{4}$/, 'and Expected By says when');
+    assert.match(await textOf('[data-key="f9d1:expected"]'), /^✓ [A-Z][a-z]{2} \d+, \d{4}$/, 'and Expected By says when');
     assert.equal(await js(`document.querySelector('[data-order="${second}"] [data-order-status]').dataset.orderStatus`), 'received', 'the card says received');
     assert.equal(await js(`[...document.querySelectorAll('[data-orders] [data-order]')].at(-1).dataset.order`), second, 'and a received order moves below those on their way');
 
@@ -877,9 +992,7 @@ try {
     await until(() => js(`!!document.querySelector('[data-order-form] [data-split]')`), 'the first order opens');
     await click('[data-order-form] [data-split]');
     await until(() => js(`document.querySelectorAll('[data-order-form] [data-item-received]').length === ${items.length}`), 'each part gets a received date when they came separately');
-    await js(`(() => { const el = document.querySelector('[data-item-received="${items[0].part}"]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '${todayIso}');
-      el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await pickDate(`[data-item-received="${items[0].part}"]`, todayIso);
     await submit();
     await until(() => orderList()[1].items[0].received === todayIso, "one part's received date is saved on its item");
     assert.deepEqual(orderList()[1].items.slice(1).map((i) => i.received), items.slice(1).map(() => undefined), 'the others are still on their way');

@@ -21,7 +21,13 @@ import { SettingsPage } from './SettingsPage.jsx';
 import { ShopsPage } from './ShopsPage.jsx';
 import { Refresh, notify } from './ui.jsx';
 
-const theme = createTheme({ primaryColor: 'blue', defaultRadius: 'md', cursorType: 'pointer' });
+const theme = createTheme({
+  primaryColor: 'blue',
+  defaultRadius: 'md',
+  cursorType: 'pointer',
+  // Mantine's own scroll areas match the page's scroll bars: thin, and only while scrolling.
+  components: { ScrollArea: { defaultProps: { type: 'scroll', scrollbarSize: 4, scrollHideDelay: 900 } } },
+});
 
 // Text cut off with an ellipsis shows in full as a tooltip on hover. A tooltip set here is marked so
 // it can be taken away when the text fits again; tooltips the app sets itself are left alone.
@@ -39,8 +45,40 @@ function showFullText(e) {
   }
 }
 
+// Shows an element's scroll bar while it scrolls, and for a moment after (styles.css).
+const scrollTimers = new WeakMap();
+window.addEventListener(
+  'scroll',
+  (e) => {
+    const el = e.target === document ? document.documentElement : e.target;
+    if (!(el instanceof Element)) return;
+    el.setAttribute('data-scrolling', '');
+    clearTimeout(scrollTimers.get(el));
+    scrollTimers.set(el, setTimeout(() => el.removeAttribute('data-scrolling'), 900));
+  },
+  { capture: true, passive: true },
+);
+
+// Clicking or tabbing into a text or number field selects what's in it, ready to copy or type over.
+// The mouseup that ends the click would put the caret back, so the first one on the field is ignored.
+// Notes and other multi-line fields keep the caret where it lands.
+const SELECTS = new Set(['text', 'number', 'search', 'url', 'email', 'tel']);
+let justFocused = null;
+function selectOnFocus(e) {
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement) || !SELECTS.has(el.type) || el.readOnly) return;
+  el.select();
+  justFocused = el;
+}
+function keepSelection(e) {
+  if (justFocused && e.target === justFocused && justFocused.selectionStart !== justFocused.selectionEnd) e.preventDefault();
+  justFocused = null;
+}
+
 function App() {
   useWindowEvent('mouseover', showFullText);
+  useWindowEvent('focusin', selectOnFocus);
+  useWindowEvent('mouseup', keepSelection);
   const [hash] = useHash();
   const [rev, setRev] = useState(0);
   const { modals: open } = useModals();

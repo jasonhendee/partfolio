@@ -40,6 +40,11 @@ export function DateCell({ value, label, onChange, ...props }) {
   );
 }
 
+// A date in a form, with the same calendar as the grid's date cells. Values are YYYY-MM-DD, or '' when empty.
+export function DateField({ value, onChange, ...props }) {
+  return <DatePickerInput value={value || null} valueFormat="MMM D, YYYY" clearable popoverProps={{ withinPortal: true }} onChange={(date) => onChange(date || '')} {...props} />;
+}
+
 // One part's value in a custom column, edited the way its type suggests.
 export function CustomCell({ g, part, column }) {
   const value = part.fields?.[column.id];

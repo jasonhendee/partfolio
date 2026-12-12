@@ -5,6 +5,37 @@ import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
+// Marks a scrolling box with data-above and data-below while rows are hidden past its top or bottom,
+// and gives its visible width as --edge-w, so styles.css can shade the rows at that edge.
+function useScrollEdges() {
+  const [box, setBox] = useState(null);
+  useEffect(() => {
+    if (!box) return;
+    const mark = () => {
+      box.toggleAttribute('data-above', box.scrollTop > 0);
+      box.toggleAttribute('data-below', box.scrollTop + box.clientHeight < box.scrollHeight - 1);
+      box.style.setProperty('--edge-w', `${box.clientWidth}px`);
+    };
+    mark();
+    box.addEventListener('scroll', mark, { passive: true });
+    // The box's size and its content's both decide what is hidden, and the content can be swapped out.
+    const sizes = new ResizeObserver(mark);
+    const watch = () => {
+      sizes.disconnect();
+      for (const el of [box, ...box.children]) sizes.observe(el);
+    };
+    watch();
+    const swaps = new MutationObserver(watch);
+    swaps.observe(box, { childList: true });
+    return () => {
+      box.removeEventListener('scroll', mark);
+      sizes.disconnect();
+      swaps.disconnect();
+    };
+  }, [box]);
+  return setBox;
+}
+
 // The phone layout: a narrow window, or a touch screen too short for the grid, like a phone held
 // sideways. styles.css repeats this query; keep the two the same.
 export const PHONE = '(max-width: 767px), (pointer: coarse) and (max-height: 500px)';
@@ -128,6 +159,7 @@ export const askConfirm = (title, message, confirm) =>
 // The layout every page shares: title and stats, a toolbar, then one table filling the window.
 // `plain` leaves out the card around the content, for a page that lays out cards of its own.
 export function Page({ crumb, title, subtitle, stats, tools, after, plain, children }) {
+  const edges = useScrollEdges();
   return (
     <Stack gap="sm" className="page">
       <Group justify="space-between" align="flex-end" gap="sm" className="page-head">
@@ -153,9 +185,11 @@ export function Page({ crumb, title, subtitle, stats, tools, after, plain, child
       <Group gap="xs">{tools}</Group>
       {after}
       {plain ? (
-        <div className="table-wrap">{children}</div>
+        <div ref={edges} className="table-wrap">
+          {children}
+        </div>
       ) : (
-        <Paper withBorder radius="md" shadow="xs" className="table-wrap">
+        <Paper ref={edges} withBorder radius="md" shadow="xs" className="table-wrap">
           {children}
         </Paper>
       )}
@@ -178,28 +212,8 @@ export const Stat = ({ label, value, main, ...data }) => (
   </Paper>
 );
 
-// Focusing a cell selects its text, so it can be copied or typed over. The mouseup that follows a
-// click would put the caret back, so the first one after focus is ignored.
-export function CellInput({ inputClass = '', onFocus, onMouseUp, ...props }) {
-  const justFocused = useRef(false);
-  return (
-    <Input
-      variant="unstyled"
-      classNames={{ input: `cell ${inputClass}` }}
-      onFocus={(e) => {
-        e.currentTarget.select();
-        justFocused.current = true;
-        onFocus?.(e);
-      }}
-      onMouseUp={(e) => {
-        if (justFocused.current) e.preventDefault();
-        justFocused.current = false;
-        onMouseUp?.(e);
-      }}
-      {...props}
-    />
-  );
-}
+// A grid cell's text field. Focusing it selects its text, as every field does (main.jsx).
+export const CellInput = ({ inputClass = '', ...props }) => <Input variant="unstyled" classNames={{ input: `cell ${inputClass}` }} {...props} />;
 
 // A text cell that saves when it loses focus or on Enter. Escape puts back the saved value. What
 // the owner is typing survives reloads; a saved value that changed on disk shows when they're not.
