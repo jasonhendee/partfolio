@@ -39,7 +39,7 @@ Publish a project as a starting point for others, such as a suspension overhaul 
 - **Where:** in this public repo, in a folder of shared projects that people can browse and search from the web app, then import with one click.
 - **What rides along:** names, part numbers, quantities, sections, kinds, custom columns and notes. Prices ride too, each with the day it was seen (`seen`), so an importer can tell a fresh price from an old one.
 - **Shops:** the project's shop columns and the shops' settings (name, website, international, duty, tax, what they sell) come along. When the importing owner already has a matching shop, the app offers to merge it with their own instead of adding a copy.
-- **What never rides:** orders, tracking numbers, what was ordered, expected dates and anything personal. Notes are shown in a preview before publishing, since a note can hold personal details, and the owner can drop any of them.
+- **What never rides:** orders, tracking numbers, what was ordered, expected and received dates, and anything personal. Notes are shown in a preview before publishing, since a note can hold personal details, and the owner can drop any of them.
 - **Slices:** first, import from the repo's shared projects. Later, an export that anyone can use to publish a project, which needs review so nothing personal or abusive lands in the repo.
 
 Journals are not shared. A journal is `journal.md` beside `project.json`: dated notes that an AI agent writes when the owner asks, or when the owner made a decision worth recording. The app doesn't show it today.

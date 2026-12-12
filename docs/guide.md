@@ -18,10 +18,10 @@ Add shop columns and sections, then type parts into the last row of a section.
 
 - **Prices:** click a price cell to enter a price and a link. If a shop sells a set, such as a pair of shocks for one price, enter the set's size in **Sold as a set of**; Partfolio compares it with shops that sell single units.
 - **International shops:** Partfolio estimates duties and taxes from the shop's rates, marked **est.** Paste the amounts from your cart to check them.
-- **Fields:** click **Fields** to track more about each part, such as a part name code: text, number, date, link or Yes/No.
+- **Fields:** click **Fields** to track more about each part, such as a part name code: text, number, date, link or Yes/No. There you can also say what the project calls its rows, such as Item or Task instead of Part.
 - **Kinds:** a row can be a service, a fee or anything else, not only a part. Pick a row's kind from its **⋮** menu.
 - **Alternatives:** set a part's quantity to 0 to keep it in the list without buying it, such as a kit you might buy instead.
-- **Moving rows:** drag a part by the handle at the left of its row, or drop it into another section. The arrows beside a section's name move the whole section.
+- **Moving rows:** drag a part by the handle at the left of its row, or drop it into another section. The arrows beside a section's name, which show when you point at it, move the whole section. To move a shop column, drag its header left or right; on a phone, drag a shop by its handle in a part's sheet.
 - **Collapsing:** click the arrow beside a section to collapse it, or the one beside **Name** for all of them.
 
 ## Old prices
@@ -30,9 +30,11 @@ Each price remembers the day you last saved it. A clock marks prices you haven't
 
 ## Totals and orders
 
-The cheapest shop for each part is highlighted green, and the **Best** column shows what the part costs there. The totals at the top of each shop column are what that shop's order should cost. Click **Totals** to see the parts, tax, duties and shipping in each, and choose **Estimate shipping** in a shop's **⋮** menu to add the shipping you expect to pay.
+The cheapest shop for each part is highlighted green, and the **Best Remaining** column shows what the part costs there. The total at the top of each shop column is what that shop comes to for this project: what you've ordered there plus what's still to buy. Point at its check mark to see the split. **Best Remaining** is what's still to buy and **Spent** is what you've paid. Click **Totals** to see the parts, tax, duties and shipping in each, and choose **Estimate shipping** in a shop's **⋮** menu to add the shipping you expect to pay. Each section's heading shows what its parts come to: those still to buy at their best prices, and those ordered at what you paid for them, before shipping.
 
-When you buy, choose **Record an order** in that shop's **⋮** menu and tick the parts in it; a shop can have several orders. Add tracking numbers and Partfolio links each to its carrier. The **Orders** button lists every order, where you can edit or delete one.
+When you buy, choose **Record an order** in that shop's **⋮** menu and tick the parts in it; a shop can have several orders. Add tracking numbers and Partfolio links each to its carrier, and the date the order should arrive. An ordered part with no date of its own shows its order's date in blue; pick a date on the row to give that part its own, such as for a backorder. Setting the order's date again clears its parts' own dates, so they follow the order.
+
+When an order arrives, open it and click **Received today**, or pick the day under **Received**. If some parts came separately, switch on **Some parts came separately** and give each part its own day. A part's tag says **ordered**, **late** once its Expected By date has passed, or **received**, and Expected By shows the day it came. Orders still on their way sit at the top of the Orders list, each with the day it should arrive: the order's own Expected date, or else the latest Expected By of its parts still on the way. Clicking a part's **ordered** tag opens its order. The **Orders** button lists every order; click one to open it. **Delete order** is at the bottom of an open order.
 
 ## Saving, undo and backup
 

@@ -4,14 +4,14 @@ import { useLocalStorage } from '@mantine/hooks';
 import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconSquareMinus, IconSquarePlus, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCircleCheck, IconCheck, IconClock, IconClockCheck } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { Fragment, useReducer, useState } from 'react';
-import { PART, allParts, columnOrder, defaultKind, importCharges, kindOf, kindsOf, newId, offers, orderedParts, plan, projectOrders, round, staleDays } from '../../lib/partfolio.mjs';
+import { PART, allParts, columnOrder, defaultKind, importCharges, delivery, expectedBy, kindOf, kindsOf, newId, offers, orderedParts, plan, projectOrders, round, staleDays } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { CustomCell, DateCell, openColumnsForm } from './Columns.jsx';
 import { OrdersDrawer, openOrderForm, orderableParts } from './Orders.jsx';
 import { PartSheet, PhoneParts, ShopTotals } from './PhoneParts.jsx';
 import { PriceForm } from './PriceForm.jsx';
 import { ProjectSwitcher } from './ProjectSwitcher.jsx';
-import { ago, day, isStale, money, parseMoney, plural, taxLabel, today, when } from './format.js';
+import { ago, day, isStale, money, parseMoney, plural, taxLabel, termOf, today, when } from './format.js';
 import { byShopName, createShop, shopFields } from './records.js';
 import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, notify, usePage, usePhone } from './ui.jsx';
 
@@ -76,6 +76,7 @@ export function ProjectPage({ groupId, projectId }) {
     spent: spentByPart(orders),
     columns: project.shops.filter((v) => shops[v]),
     order: columnOrder(project),
+    term: termOf(project),
     custom: new Map((project.columns ?? []).map((c) => [c.id, c])),
     edit: (change) => act(() => api.edit(path, change)),
     editShops: (change) => act(() => api.edit('shops', change)),
@@ -86,6 +87,12 @@ export function ProjectPage({ groupId, projectId }) {
     kindName: (id) => kindsOf(settings).find((k) => k.id === id)?.name ?? id,
     $: (n) => money(n, settings.currency),
     showOrders: () => setOrdersOpen(true),
+    // A shop's orders: the one order itself when there is only one, otherwise the list.
+    showShopOrders: (shop) => {
+      const list = orders.filter((o) => o.shop === shop);
+      if (list.length === 1) openOrderForm(g, shop, list[0]);
+      else setOrdersOpen(true);
+    },
   };
   const { columns } = g;
 
@@ -226,8 +233,8 @@ export function ProjectPage({ groupId, projectId }) {
         ...(phone ? [collapseAll('input-sm')] : []),
         <TextInput
           key="search"
-          placeholder="Search parts"
-          aria-label="Search parts by name, part number or your own fields"
+          placeholder={`Search ${g.term.words}`}
+          aria-label={`Search ${g.term.words} by name, part number or your own fields`}
           leftSection={<IconSearch size={16} />}
           rightSection={query ? <CloseButton size="sm" aria-label="Clear search" data-clear-search onClick={() => setQuery('')} /> : null}
           value={query}
@@ -347,11 +354,19 @@ export function ProjectPage({ groupId, projectId }) {
                             >
                               {collapsed.includes(section.name) ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
                             </ActionIcon>
-                            <EditCell value={section.name} inputClass="section-name" aria-label="Section name" onCommit={(text) => renameSection(si, text)} />
+                            <EditCell value={section.name} inputClass="section-name" style={{ '--chars': section.name.length }} aria-label="Section name" onCommit={(text) => renameSection(si, text)} />
                             <Text size="xs" c="dimmed" className="nowrap">
-                              {searching ? `${shownParts(section).length} of ${plural(section.parts.length, 'part')}` : plural(section.parts.length, 'part')}
+                              {searching ? `${shownParts(section).length} of ${g.term.count(section.parts.length)}` : g.term.count(section.parts.length)}
+                              {result.sections[si].amount ? (
+                                <>
+                                  {' · '}
+                                  <span className="section-total" data-section-best>
+                                    {g.$(result.sections[si].amount)}
+                                  </span>
+                                </>
+                              ) : null}
                             </Text>
-                            <Group gap={0} wrap="nowrap">
+                            <Group gap={0} wrap="nowrap" className="section-tools">
                               {si > 0 && (
                                 <ActionIcon variant="subtle" color="gray" size="sm" onClick={() => moveSection(si, -1)} aria-label={`Move ${section.name} up`} title="Move section up">
                                   <IconArrowUp size={14} />
@@ -364,7 +379,7 @@ export function ProjectPage({ groupId, projectId }) {
                               )}
                             </Group>
                             {section.parts.length ? null : (
-                              <Button size="compact-sm" variant="subtle" color="gray" onClick={() => g.edit((p) => void p.sections.splice(si, 1))}>
+                              <Button size="compact-sm" variant="subtle" color="gray" className="section-tools" onClick={() => g.edit((p) => void p.sections.splice(si, 1))}>
                                 Remove section
                               </Button>
                             )}
@@ -412,7 +427,7 @@ function onGridKey(e) {
 }
 
 const HEAD_CLASS = { partNumber: 'col-pn', qty: 'col-qty num', best: 'col-best num', spent: 'col-spent num', expected: 'col-date' };
-const HEAD_TEXT = { partNumber: 'Part Number', qty: 'Qty', best: 'Best', spent: 'Spent', expected: 'Expected By' };
+const HEAD_TEXT = { partNumber: 'Part Number', qty: 'Qty', best: 'Best Remaining', spent: 'Spent', expected: 'Expected By' };
 
 // A row's cells in column order, plus the trailing menu column. render(key) gives the cell for one
 // column, or null for nothing there; neighbouring empty columns merge into one blank cell.
@@ -503,8 +518,9 @@ function Warnings({ warnings }) {
 
 function ShopHead({ g, shop }) {
   const v = g.shops[shop];
+  const drag = useShopDrag(g, shop, 'th[data-shop]', 'x');
   return (
-    <Table.Th className="col-shop num" data-shop={shop} title={taxLabel(v, g.settings)}>
+    <Table.Th className="col-shop num drag-shop" data-shop={shop} title={taxLabel(v, g.settings)} onPointerDown={(e) => !e.target.closest('button') && drag(e)}>
       {v.name}
       <ShopMenu g={g} shop={shop}>
         <ActionIcon variant="subtle" color="gray" size="sm" className="shop-menu" aria-label={`${v.name} options`} title={`${v.name} options`}>
@@ -513,6 +529,53 @@ function ShopHead({ g, shop }) {
       </ShopMenu>
     </Table.Th>
   );
+}
+
+// Moves a shop column before or after another.
+export const moveShop = (g, shop, target, after) =>
+  g.edit((p) => {
+    const list = p.shops.filter((x) => x !== shop);
+    list.splice(list.indexOf(target) + (after ? 1 : 0), 0, shop);
+    p.shops = list;
+  });
+
+// Drags a shop to a new place: a column header sideways, or a phone's shop row up or down. The
+// element under the pointer that matches `selector` and names another shop in data-shop is the
+// target, and a line on its near side shows where the shop will land. Gives the pointerdown handler.
+export function useShopDrag(g, shop, selector, axis) {
+  return (e) => {
+    if (e.button !== 0) return;
+    const start = axis === 'x' ? e.clientX : e.clientY;
+    let moved = false;
+    let drop = null;
+    const source = e.currentTarget;
+    const clear = () => document.querySelectorAll('[data-drop]').forEach((el) => el.removeAttribute('data-drop'));
+    const move = (m) => {
+      const at = axis === 'x' ? m.clientX : m.clientY;
+      if (!moved && Math.abs(at - start) < 6) return;
+      moved = true;
+      source.setAttribute('data-dragging', '');
+      const el = document.elementFromPoint(m.clientX, m.clientY)?.closest(selector);
+      clear();
+      drop = null;
+      if (!el || el.dataset.shop === shop) return;
+      const r = el.getBoundingClientRect();
+      const after = axis === 'x' ? at > r.left + r.width / 2 : at > r.top + r.height / 2;
+      el.setAttribute('data-drop', after ? 'after' : 'before');
+      drop = { target: el.dataset.shop, after };
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      source.removeAttribute('data-dragging');
+      clear();
+      if (drop) moveShop(g, shop, drop.target, drop.after);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
 }
 
 // A shop column's options, opened from its header, or from its total on a phone.
@@ -583,52 +646,42 @@ export function ShopMenu({ g, shop, children }) {
   );
 }
 
-// A column with nothing left to buy: if it has orders, say so and show what they cost.
-// A shop's orders in this project and what they cost.
-export function shopOrders(g, shop) {
-  const orders = g.orders.filter((o) => o.shop === shop);
+// What a shop comes to in this project: what its orders cost plus what is still to buy there.
+export function shopTotal(g, shop) {
+  const toBuy = g.result.shops[shop];
+  const ordered = g.result.ordered[shop];
+  const piece = (key) => round((toBuy?.[key] ?? 0) + (ordered?.[key] ?? 0));
   return {
-    count: orders.length,
-    spent: round(orders.reduce((s, o) => s + o.spent, 0)),
+    toBuy,
+    ordered,
+    total: piece('total'),
+    piece,
+    // Hover text: the split between ordered and still to buy.
+    title: ordered ? `Ordered ${g.$(ordered.total)} in ${plural(ordered.orders, 'order')} · ${g.$(toBuy?.total ?? 0)} to buy. Click to ${ordered.orders === 1 ? 'open it' : 'see them'}.` : undefined,
   };
 }
 
-// A shop column's total. A check after it says the shop has orders: grey while parts are left to
-// buy there, blue with what the orders cost once everything is ordered. Either opens the orders.
+// A shop column's total: its orders and what is left to buy there. A check after it says the shop has
+// orders: grey while some is left to buy, the whole total blue once everything is ordered. Either
+// opens the orders.
 function ColumnTotal({ g, shop }) {
-  const total = g.result.shops[shop];
-  const { count, spent } = shopOrders(g, shop);
-  if (total)
+  const t = shopTotal(g, shop);
+  if (t.toBuy)
     return (
       <Group justify="flex-end" gap={4} wrap="nowrap">
-        <span data-foot={shop}>{g.$(total.total)}</span>
-        {count ? (
-          <ActionIcon
-            variant="transparent"
-            color="gray"
-            size="xs"
-            onClick={g.showOrders}
-            title={`${plural(count, 'order')} so far came to ${g.$(spent)}. Click to see them.`}
-            aria-label={`Orders at ${g.shops[shop].name}`}
-            data-some-ordered={shop}
-          >
+        <span data-foot={shop}>{g.$(t.total)}</span>
+        {t.ordered ? (
+          <ActionIcon variant="transparent" color="gray" size="xs" onClick={() => g.showShopOrders(shop)} title={t.title} aria-label={`Orders at ${g.shops[shop].name}`} data-some-ordered={shop}>
             <IconCircleCheck size={15} />
           </ActionIcon>
         ) : null}
       </Group>
     );
-  if (!count) return null;
+  if (!t.ordered) return null;
   return (
-    <UnstyledButton
-      onClick={g.showOrders}
-      title={`All ordered: ${plural(count, 'order')} came to ${g.$(spent)}. Click to see them.`}
-      aria-label={`All ordered at ${g.shops[shop].name}, ${g.$(spent)}`}
-      data-foot-ordered={shop}
-      fz="inherit"
-      fw="inherit"
-    >
+    <UnstyledButton onClick={() => g.showShopOrders(shop)} title={t.title} aria-label={`All ordered at ${g.shops[shop].name}, ${g.$(t.total)}`} data-foot-ordered={shop} fz="inherit" fw="inherit">
       <Group justify="flex-end" gap={4} wrap="nowrap" c="blue.7">
-        <span className="tabular">{g.$(spent)}</span>
+        <span className="tabular">{g.$(t.total)}</span>
         <IconCircleCheck size={15} />
       </Group>
     </UnstyledButton>
@@ -643,23 +696,13 @@ const PIECES = [
   ['shipping', 'Shipping'],
 ];
 
-// The same pieces for what was spent, from the orders placed.
-function spentPieces(orders) {
-  const sum = { subtotal: 0, tax: 0, fees: 0, shipping: 0 };
-  for (const o of orders) {
-    for (const item of o.items) sum.subtotal += item.qty * item.price;
-    for (const key of ['tax', 'fees', 'shipping']) sum[key] += (o[key] ?? 0) * o.share;
-  }
-  return sum;
-}
-
 // The totals line sits above the column headers, like the spreadsheet, and opens to show each
 // column's parts, tax, duties and shipping.
 function Totals({ g }) {
   const { columns, result } = g;
   const [open, setOpen] = useLocalStorage({ key: 'partfolio-totals-open', defaultValue: false });
   const best = Object.fromEntries(PIECES.map(([key]) => [key, round(Object.values(result.shops).reduce((s, t) => s + t[key], 0))]));
-  const spent = spentPieces(g.orders);
+  const spent = Object.fromEntries(PIECES.map(([key]) => [key, round(Object.values(result.ordered).reduce((s, t) => s + t[key], 0))]));
   const cell = (value, props = {}) => (
     <Table.Td className="num pad" {...props}>
       {value ? g.$(value) : ''}
@@ -704,14 +747,14 @@ function Totals({ g }) {
               (col) =>
                 col === 'name' ? (
                   <Table.Th className="col-name label" title={key === 'shipping' ? "Set each shop's shipping from its ⋯ menu." : undefined}>
-                    {label}
+                    {key === 'subtotal' ? g.term.many : label}
                   </Table.Th>
                 ) : col === 'shops' ? (
-                  columns.map((v) => cell(result.shops[v]?.[key], { key: v, 'data-shop': v }))
+                  columns.map((v) => cell(shopTotal(g, v).piece(key), { key: v, 'data-shop': v }))
                 ) : col === 'best' ? (
                   cell(best[key])
                 ) : col === 'spent' ? (
-                  cell(round(spent[key]))
+                  cell(spent[key])
                 ) : null,
               { className: 'blank' },
             )}
@@ -751,9 +794,9 @@ function PartRow({ g, part, index, locked }) {
           const target = findPart(p, part.id);
           const raw = typed.trim();
           if (key === 'qty') {
-            if (!/^\d+$/.test(raw)) throw new Error('Quantity must be a whole number. Use 0 to keep a part as an alternative.');
+            if (!/^\d+$/.test(raw)) throw new Error(`Quantity must be a whole number. Use 0 to keep ${g.term.a} as an alternative.`);
             target.qty = Number(raw);
-          } else if (key === 'name' && !raw) throw new Error('A part needs a name.');
+          } else if (key === 'name' && !raw) throw new Error(`${g.term.A} needs a name.`);
           else if (raw) target[key] = raw;
           else delete target[key];
         })
@@ -761,7 +804,7 @@ function PartRow({ g, part, index, locked }) {
     />
   );
   const remove = async () => {
-    if (await askConfirm('Delete part', `Delete "${part.name}"?`, 'Delete')) g.edit((p) => p.sections.forEach((s) => (s.parts = s.parts.filter((x) => x.id !== part.id))));
+    if (await askConfirm(`Delete ${g.term.word}`, `Delete "${part.name}"?`, 'Delete')) g.edit((p) => p.sections.forEach((s) => (s.parts = s.parts.filter((x) => x.id !== part.id))));
   };
   return (
     <Draggable draggableId={part.id} index={index} isDragDisabled={locked}>
@@ -786,12 +829,23 @@ function PartRow({ g, part, index, locked }) {
             if (key === 'shops') return columns.map((v) => <PriceCell key={v} g={g} part={part} shop={v} />);
             if (key === 'best') return <BestCell g={g} part={part} />;
             if (key === 'spent') return <Table.Td className="num pad spent">{g.spent[part.id] != null ? g.$(g.spent[part.id]) : ''}</Table.Td>;
-            if (key === 'expected')
+            if (key === 'expected') {
+              // A row's own date wins; an ordered row without one shows its order's, which only the order changes.
+              // Once received, the cell says when.
+              const fromOrder = !part.expected && ordered.get(part.id)?.expected;
+              const d = delivery(part, ordered, today());
+              if (d?.state === 'received')
+                return (
+                  <Table.Td className="pad received-on" data-key={`${part.id}:expected`} title="Change it in the order">
+                    Received {day(d.date)}
+                  </Table.Td>
+                );
               return (
-                <Table.Td>
+                <Table.Td className={[fromOrder && 'from-order', d?.state === 'late' && 'late'].filter(Boolean).join(' ') || undefined} title={fromOrder ? "The order's date. Pick a date to give this row its own." : undefined}>
                   <DateCell
-                    value={part.expected}
+                    value={expectedBy(part, ordered)}
                     label={`expected by date of ${part.name}`}
+                    clearable={Boolean(part.expected)}
                     data-col="expected"
                     data-key={`${part.id}:expected`}
                     onChange={(date) =>
@@ -804,6 +858,7 @@ function PartRow({ g, part, index, locked }) {
                   />
                 </Table.Td>
               );
+            }
             if (key.startsWith('col:')) return <CustomCell g={g} part={part} column={g.custom.get(key.slice(4))} />;
             return (
               <Table.Td className="col-menu">
@@ -944,6 +999,23 @@ function PriceCell({ g, part, shop }) {
   );
 }
 
+// An ordered part's tag: ordered (blue), late (orange) or received (green). It opens the order.
+const DELIVERY = { ordered: 'blue', late: 'orange', received: 'green' };
+export function deliveryTitle(part, g) {
+  const order = g.ordered.get(part.id);
+  const d = delivery(part, g.ordered, today());
+  const when = d.state === 'received' ? `, received ${day(d.date)}` : d.date ? `, expected ${day(d.date)}` : '';
+  return `Ordered ${day(order.date)}${order.order ? ` (order ${order.order})` : ''}${when}. Open the order.`;
+}
+function DeliveryTag({ g, part, order }) {
+  const d = delivery(part, g.ordered, today());
+  return (
+    <Tag color={DELIVERY[d.state]} component="button" onClick={() => openOrderForm(g, order.shop, order)} style={{ cursor: 'pointer' }} title={deliveryTitle(part, g)} data-open-order={part.id} data-delivery={d.state}>
+      {d.state}
+    </Tag>
+  );
+}
+
 function BestCell({ g, part }) {
   const best = g.result.best[part.id];
   let content = null;
@@ -954,9 +1026,7 @@ function BestCell({ g, part }) {
         <Text span size="xs" c="dimmed" truncate data-ordered-at>
           {g.shops[order.shop]?.name ?? order.shop}
         </Text>
-        <Tag color="blue" component="button" onClick={g.showOrders} style={{ cursor: 'pointer' }} title={`Ordered ${day(order.date)}${order.order ? `, order ${order.order}` : ''}. See the order.`}>
-          ordered
-        </Tag>
+        <DeliveryTag g={g} part={part} order={order} />
       </Group>
     );
   else if (g.result.unpriced.includes(part.id)) content = <Tag color="orange">no price</Tag>;
@@ -1045,20 +1115,20 @@ function AddRow({ g, section, si }) {
         key === 'name' ? (
           <Table.Td className="col-name">
             {input('name', {
-              placeholder: '+ Part',
-              'aria-label': `New part name in ${section.name}`,
+              placeholder: `+ ${g.term.one}`,
+              'aria-label': `New ${g.term.word} name in ${section.name}`,
             })}
           </Table.Td>
         ) : key === 'partNumber' ? (
-          <Table.Td>{input('partNumber', { placeholder: 'Part number', 'aria-label': `New part number in ${section.name}`, inputClass: 'mono' })}</Table.Td>
+          <Table.Td>{input('partNumber', { placeholder: 'Part number', 'aria-label': `New ${g.term.word} number in ${section.name}`, inputClass: 'mono' })}</Table.Td>
         ) : key === 'qty' ? (
-          <Table.Td>{input('qty', { inputMode: 'numeric', 'aria-label': `New part quantity in ${section.name}`, inputClass: 'num' })}</Table.Td>
+          <Table.Td>{input('qty', { inputMode: 'numeric', 'aria-label': `New ${g.term.word} quantity in ${section.name}`, inputClass: 'num' })}</Table.Td>
         ) : key === 'shops' ? (
           g.columns.map((shop) => (
             <Table.Td key={shop} className="price">
               <UnstyledButton
                 className="cell num"
-                aria-label={`Add this part with a ${g.shops[shop].name} price`}
+                aria-label={`Add this ${g.term.word} with a ${g.shops[shop].name} price`}
                 data-add-price={shop}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => addPrice(shop, e)}

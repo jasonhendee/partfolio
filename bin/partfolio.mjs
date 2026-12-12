@@ -98,8 +98,8 @@ const commands = {
     const ordered = orderedParts(orders);
     // A row that isn't a part says what it is, such as [Service].
     const kindTag = (p) => (kindOf(p) === PART.id ? '' : ` [${kindsOf(loaded.settings).find((k) => k.id === kindOf(p))?.name ?? kindOf(p)}]`);
-    const rows = [['Part', 'Qty', 'Best at', 'Each', 'Amount'], ...project.sections.flatMap((section) => [
-      [section.name],
+    const rows = [['Part', 'Qty', 'Best at', 'Each', 'Amount'], ...project.sections.flatMap((section, si) => [
+      result.sections[si].amount ? [section.name, '', '', '', $(result.sections[si].amount)] : [section.name],
       ...section.parts.map((p) => {
         const best = result.best[p.id];
         const status = best ? [name(best.shop), $(best.unit), $(best.amount)] : [ordered.has(p.id) ? `ordered at ${name(ordered.get(p.id).shop)}` : p.qty > 0 ? 'no price' : 'not buying', '', ''];
@@ -110,6 +110,10 @@ const commands = {
     rows.push(['Shop totals', '', '', 'Shipping', 'Total']);
     for (const [id, t] of Object.entries(result.shops)) rows.push([`  ${name(id)}`, '', '', $(t.shipping), $(t.total)]);
     if (!Object.keys(result.shops).length) rows.push(['  Nothing left to buy.']);
+    if (Object.keys(result.ordered).length) {
+      rows.push([''], ['Ordered', '', '', 'Shipping', 'Total']);
+      for (const [id, t] of Object.entries(result.ordered)) rows.push([`  ${name(id)} (${t.orders === 1 ? '1 order' : `${t.orders} orders`})`, '', '', $(t.shipping), $(t.total)]);
+    }
     rows.push([''], ['Remaining', '', '', '', $(result.remaining)], ['Spent', '', '', '', $(result.spent)]);
     const widths = [0, 1, 2, 3, 4].map((i) => Math.max(...rows.filter((r) => r.length > 1).map((r) => (r[i] ?? '').length)));
     console.log(`${project.name}\n`);

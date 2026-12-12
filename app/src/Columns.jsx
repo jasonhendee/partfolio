@@ -6,6 +6,7 @@ import { modals } from '@mantine/modals';
 import { IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
 import { BUILT_IN_COLUMNS, COLUMN_TYPES, allParts, columnOrder, fieldFits, isWebUrl, newId, slug, webUrl } from '../../lib/partfolio.mjs';
+import { termOf } from './format.js';
 import { EditCell, isPhone, notify, usePhone } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
@@ -129,6 +130,7 @@ function ColumnsForm({ g, close }) {
     const order = columnOrder(project);
     return (project.columns ?? []).map((c) => ({ ...c, key: c.id, after: order[order.indexOf(`col:${c.id}`) - 1] }));
   });
+  const [term, setTerm] = useState(project.term ?? '');
   const set = (i, change) => setRows(rows.map((r, j) => (j === i ? { ...r, ...change } : r)));
   const remove = (i) => setRows(rows.filter((_, j) => j !== i).map((r) => (r.after === `col:${rows[i].key}` ? { ...r, after: rows[i].after } : r)));
   const order = arrange(rows);
@@ -163,6 +165,9 @@ function ColumnsForm({ g, close }) {
       }
       if (columns.length) p.columns = columns;
       else delete p.columns;
+      const word = term.trim();
+      if (word && word !== 'Part') p.term = word;
+      else delete p.term;
     });
     if (ok) close();
   };
@@ -171,8 +176,14 @@ function ColumnsForm({ g, close }) {
   return (
     <form onSubmit={save} data-columns-form>
       <Stack gap="sm">
+        <Group gap="xs" wrap="nowrap">
+          <Text fw={600} size="sm" className="nowrap">
+            Each row is {termOf({ term }).a.split(' ')[0]}
+          </Text>
+          <TextInput aria-label="What each row is" placeholder="Part" value={term} onChange={(e) => setTerm(e.currentTarget.value)} maxLength={30} w={180} name="term" data-term />
+        </Group>
         <Text size="sm" c="dimmed">
-          Track more about each part, such as a code from the parts catalog or whether it's installed.
+          Track more about each {termOf({ term }).word}, such as a code from a catalog or whether it's installed.
         </Text>
         {rows.map((r, i) => {
           // On a phone each field is a card with its name on a line of its own; labels repeat so each card reads alone.

@@ -11,6 +11,19 @@ export const when = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { mont
 export const today = () => new Date().toLocaleDateString('en-CA');
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+// A word's plural, by the common English rules: Battery, Batteries; Box, Boxes; Part, Parts.
+const pluralOf = (word) => (/[^aeiou]y$/i.test(word) ? `${word.slice(0, -1)}ies` : /(s|x|z|ch|sh)$/i.test(word) ? `${word}es` : `${word}s`);
+
+// What a project calls its rows (`term`), Part when it says nothing: as a title (Part, Parts), in a
+// sentence (part, parts, a part, A part), and counted (3 parts).
+export function termOf(project) {
+  const one = project?.term?.trim() || 'Part';
+  const many = pluralOf(one);
+  const word = one.toLowerCase();
+  const an = /^[aeiou]/i.test(one) ? 'an' : 'a';
+  return { one, many, word, words: many.toLowerCase(), a: `${an} ${word}`, A: `${an === 'an' ? 'An' : 'A'} ${word}`, count: (n) => `${n} ${n === 1 ? word : many.toLowerCase()}` };
+}
+
 // Whole days from one YYYY-MM-DD date to another.
 const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00Z`) - Date.parse(`${from}T00:00Z`)) / 86400000);
 // How long ago a price was seen, in words: "today", "3 weeks ago".

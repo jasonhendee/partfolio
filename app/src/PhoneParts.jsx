@@ -4,10 +4,11 @@ import { Draggable, Droppable } from '@hello-pangea/dnd';
 import { ActionIcon, Anchor, Badge, Button, Checkbox, Drawer, Group, Menu, NativeSelect, ScrollArea, Stack, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
 import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconCircleCheck, IconDotsVertical, IconPencil, IconPlus, IconTrash, IconGripVertical } from '@tabler/icons-react';
 import { useState } from 'react';
-import { PART, allParts, isWebUrl, kindOf, webUrl } from '../../lib/partfolio.mjs';
+import { PART, allParts, delivery, isWebUrl, kindOf, webUrl } from '../../lib/partfolio.mjs';
+import { openOrderForm } from './Orders.jsx';
 import { PriceForm } from './PriceForm.jsx';
-import { KindTag, ShopMenu, StaleMark, addPart, priceCharges, shopOrders } from './ProjectPage.jsx';
-import { day, plural, taxLabel } from './format.js';
+import { KindTag, ShopMenu, StaleMark, addPart, deliveryTitle, priceCharges, shopTotal, useShopDrag } from './ProjectPage.jsx';
+import { day, taxLabel, today } from './format.js';
 import { askConfirm, askForm } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
@@ -33,19 +34,19 @@ export function ShopTotals({ g }) {
   );
 }
 
-// What a shop comes to: its total, or once everything there is ordered, what its orders cost.
+// What a shop comes to: its orders plus what is still to buy there, blue once everything is ordered.
 function ShopAmount({ g, shop }) {
-  const { count, spent } = shopOrders(g, shop);
-  if (g.result.shops[shop])
+  const t = shopTotal(g, shop);
+  if (t.toBuy)
     return (
       <Group gap={4} wrap="nowrap">
         <Text size="sm" fw={650} className="tabular" data-foot={shop}>
-          {g.$(g.result.shops[shop].total)}
+          {g.$(t.total)}
         </Text>
-        {count ? <IconCircleCheck size={15} color="var(--mantine-color-gray-6)" aria-label="Some ordered" /> : null}
+        {t.ordered ? <IconCircleCheck size={15} color="var(--mantine-color-gray-6)" aria-label="Some ordered" /> : null}
       </Group>
     );
-  if (!count)
+  if (!t.ordered)
     return (
       <Text size="sm" c="dimmed">
         nothing yet
@@ -54,7 +55,7 @@ function ShopAmount({ g, shop }) {
   return (
     <Group gap={4} wrap="nowrap" c="blue.7" title="All ordered" data-foot-ordered={shop}>
       <Text size="sm" fw={650} c="blue.7" className="tabular">
-        {g.$(spent)}
+        {g.$(t.total)}
       </Text>
       <IconCircleCheck size={15} />
     </Group>
@@ -66,7 +67,7 @@ export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename
   const { project } = g;
   const add = async (si) => {
     const values = await askForm({
-      title: `Add a part to ${project.sections[si].name}`,
+      title: `Add ${g.term.a} to ${project.sections[si].name}`,
       submit: 'Add',
       fields: [
         { name: 'name', label: 'Name', required: true },
@@ -84,6 +85,7 @@ export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename
         const parts = shownParts(section);
         if (searching && !parts.length) return null;
         const shut = collapsed.includes(section.name);
+        const best = g.result.sections[si].amount;
         return (
           <section key={si} data-section={si}>
             <Group className="phone-section" gap={4} wrap="nowrap">
@@ -92,8 +94,16 @@ export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename
                 <Text fw={700} size="sm" truncate>
                   {section.name}
                 </Text>
-                <Text size="xs" c="dimmed" className="nowrap" ml="auto">
-                  {searching ? `${parts.length} of ${plural(section.parts.length, 'part')}` : plural(section.parts.length, 'part')}
+                <Text size="xs" c="dimmed" className="nowrap">
+                  {searching ? `${parts.length} of ${g.term.count(section.parts.length)}` : g.term.count(section.parts.length)}
+                  {best ? (
+                    <>
+                      {' · '}
+                      <span className="section-total" data-section-best>
+                        {g.$(best)}
+                      </span>
+                    </>
+                  ) : null}
                 </Text>
               </UnstyledButton>
               <Menu position="bottom-end" withinPortal>
@@ -136,7 +146,7 @@ export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename
             </Droppable>
             {searching || shut ? null : (
               <UnstyledButton className="phone-part phone-add" onClick={() => add(si)} data-phone-add={si}>
-                <IconPlus size={16} /> Part
+                <IconPlus size={16} /> {g.term.one}
               </UnstyledButton>
             )}
           </section>
@@ -151,23 +161,23 @@ function Outcome({ g, part, long }) {
   const best = g.result.best[part.id];
   const order = g.ordered.get(part.id);
   if (order)
-    // Like the grid's ordered tag, it opens the orders; from the sheet, the sheet closes first.
+    // Like the grid's ordered tag, it opens the order; from the sheet, the sheet closes first.
     return (
       <Badge
         size="sm"
         variant="light"
-        color="blue"
+        color={{ ordered: 'blue', late: 'orange', received: 'green' }[delivery(part, g.ordered, today()).state]}
         tt="none"
         component="button"
         className="phone-ordered"
-        title="See the order"
+        title={deliveryTitle(part, g)}
         data-ordered-badge={part.id}
         onClick={() => {
           g.setEditing(null);
-          g.showOrders();
+          openOrderForm(g, order.shop, order);
         }}
       >
-        ordered at {g.shops[order.shop]?.name ?? order.shop}
+        {delivery(part, g.ordered, today()).state} at {g.shops[order.shop]?.name ?? order.shop}
       </Badge>
     );
   if (part.qty === 0) return <Text size="sm" c="dimmed">not buying</Text>;
@@ -261,7 +271,7 @@ function PartDetails({ g, part }) {
   // Once ordered, prices are a record: only the shop it was bought from and those that had a price are worth showing.
   const shops = ordered ? [...new Set([...g.columns.filter((shop) => shop === ordered.shop || part.prices?.[shop]), ordered.shop])].filter((shop) => g.shops[shop]) : g.columns;
   const remove = async () => {
-    if (!(await askConfirm('Delete part', `Delete "${part.name}"?`, 'Delete'))) return;
+    if (!(await askConfirm(`Delete ${g.term.word}`, `Delete "${part.name}"?`, 'Delete'))) return;
     g.setEditing(null);
     g.edit((p) => p.sections.forEach((s) => (s.parts = s.parts.filter((x) => x.id !== part.id))));
   };
@@ -270,7 +280,7 @@ function PartDetails({ g, part }) {
       <Outcome g={g} part={part} long />
       <div>
         {shops.map((shop) => (
-          <ShopPrice key={shop} g={g} part={part} shop={shop} />
+          <ShopPrice key={shop} g={g} part={part} shop={shop} movable={!ordered && g.columns.length > 1} />
         ))}
         {g.columns.length ? null : (
           <Text size="sm" c="dimmed">
@@ -292,14 +302,15 @@ function PartDetails({ g, part }) {
       )}
       {ordered ? null : (
         <Button variant="subtle" color="red" onClick={remove} data-delete-part>
-          Delete part
+          Delete {g.term.word}
         </Button>
       )}
     </Stack>
   );
 }
 
-function ShopPrice({ g, part, shop }) {
+function ShopPrice({ g, part, shop, movable }) {
+  const drag = useShopDrag(g, shop, '[data-shop-row]', 'y');
   const price = part.prices?.[shop];
   const v = g.shops[shop];
   const { extra, estimated } = priceCharges(g, part, shop);
@@ -309,8 +320,13 @@ function ShopPrice({ g, part, shop }) {
   const paid = order?.shop === shop ? order.items.find((item) => item.part === part.id)?.price : undefined;
   const state = g.ordered.get(part.id)?.shop === shop ? 'bought' : g.result.best[part.id]?.shop === shop ? 'chosen' : '';
   return (
-    <Group justify="space-between" wrap="nowrap" className="phone-price-row">
-      <div>
+    <Group justify="space-between" wrap="nowrap" className="phone-price-row" data-shop-row data-shop={shop}>
+      {movable ? (
+        <span className="phone-grip shop-grip" onPointerDown={drag} aria-label={`Drag ${v.name} to move it`} data-shop-grip={shop}>
+          <IconGripVertical size={16} />
+        </span>
+      ) : null}
+      <div className="phone-price-shop">
         <Text size="sm">{v.name}</Text>
         <Text size="xs" c="dimmed">
           {taxLabel(v, g.settings)}
@@ -364,13 +380,14 @@ function DetailsForm({ g, part }) {
   const set = (key) => (e) => setV({ ...v, [key]: e.currentTarget.type === 'checkbox' ? e.currentTarget.checked : e.currentTarget.value });
   const text = (key, label, props) => <TextInput label={label} value={v[key]} onChange={set(key)} {...props} />;
 
+  const order = g.ordered.get(part.id);
   const save = (e) => {
     e.preventDefault();
     g.edit((p) => {
       const target = findPart(p, part.id);
       const name = v.name.trim();
-      if (!name) throw new Error('A part needs a name.');
-      if (!/^\d+$/.test(v.qty.trim())) throw new Error('Quantity must be a whole number. Use 0 to keep a part as an alternative.');
+      if (!name) throw new Error(`${g.term.A} needs a name.`);
+      if (!/^\d+$/.test(v.qty.trim())) throw new Error(`Quantity must be a whole number. Use 0 to keep ${g.term.a} as an alternative.`);
       target.name = name;
       target.qty = Number(v.qty.trim());
       if (v.kind === PART.id) delete target.kind;
@@ -413,7 +430,7 @@ function DetailsForm({ g, part }) {
           {text('partNumber', 'Part number')}
           {text('qty', 'Qty', { inputMode: 'numeric', maw: 90 })}
         </Group>
-        {text('expected', 'Expected by', { type: 'date' })}
+        {text('expected', 'Expected by', { type: 'date', description: order?.expected && !v.expected ? `Empty uses the order's date, ${day(order.expected)}` : undefined })}
         {custom.map((c) =>
           c.type === 'check' ? (
             <Checkbox key={c.id} label={c.name} checked={v[`col:${c.id}`] === true} onChange={set(`col:${c.id}`)} />

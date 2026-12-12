@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check, columnOrder, defaultKind, isWebUrl, kindsOf, orderEstimate, plan, projectOrders, staleDays, webUrl } from '../lib/partfolio.mjs';
+import { check, columnOrder, defaultKind, delivery, isWebUrl, kindsOf, orderDelivery, orderEstimate, plan, projectOrders, receivedOn, staleDays, webUrl } from '../lib/partfolio.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
 import { startServer } from '../lib/server.mjs';
@@ -61,12 +61,15 @@ test('the CLI plan of the example data', () => {
   const out = JSON.parse(execFileSync('node', ['bin/partfolio.mjs', 'plan', 'tacoma/front-end-refresh', '--data', 'example', '--json'], { encoding: 'utf8' }));
   assert.deepEqual(Object.entries(out.shops).map(([id, t]) => [id, t.total]), [['amazon', 68.63], ['valley-toyota', 48.17], ['overseas-parts', 329.6]]);
   assert.deepEqual([out.remaining, out.spent, out.unpriced], [446.4, 19.26, ['g7w1']]);
+  assert.deepEqual(out.sections, [{ amount: 226.69 }, { amount: 136.54 }, { amount: 54.37 }]);
+  assert.deepEqual(out.ordered, { rockauto: { orders: 1, subtotal: 6.2, tax: 0.56, fees: 0, shipping: 12.5, total: 19.26 } });
 });
 
 test('validation reports bad files by field', () => {
   const shops = { a: { name: 'A', tax: 0 }, j: { name: 'J', international: true } };
   const bad = {
     name: '',
+    term: ' ',
     shops: ['a', 'j', 'zz'],
     shipping: { a: 5, zz: 1, j: 'lots' },
     sections: [{ name: 'S', parts: [
@@ -79,6 +82,7 @@ test('validation reports bad files by field', () => {
     [
       'error name: is required',
       'error shops[2]: "zz" is not in shops.json',
+      'error term: must be a word of up to 30 characters, such as Item',
       'error shipping.j: must be a number of 0 or more',
       'error sections[0].parts[0].qty: must be a whole number of 0 or more',
       'error sections[0].parts[0].expected: must be a date like 2026-12-10',
@@ -297,16 +301,19 @@ test('orders.json is checked against the shops and the projects its items name',
   const shops = { a: { name: 'A', tax: 0 } };
   const projects = new Map([['t/p', new Set(['x'])]]);
   const orders = {
-    ok: { shop: 'a', date: '2026-12-01', items: [{ project: 't/p', part: 'x', qty: 1, price: 2 }] },
-    'Bad Id': { shop: 'zz', date: 'today', items: [{ project: 'nowhere', part: 'x', qty: 0, price: 2 }] },
+    ok: { shop: 'a', date: '2026-12-01', expected: '2026-12-09', received: '2026-12-08', items: [{ project: 't/p', part: 'x', qty: 1, price: 2, received: '2026-12-07' }] },
+    'Bad Id': { shop: 'zz', date: 'today', expected: 'soon', received: 'yes', items: [{ project: 'nowhere', part: 'x', qty: 0, price: 2, received: 1 }] },
     lost: { shop: 'a', date: '2026-12-01', items: [{ project: 't/gone', part: 'x', qty: 1, price: 2 }, { project: 't/p', part: 'gone', qty: 1, price: 2 }] },
   };
   assert.deepEqual(check('orders', orders, { shops, projects }).map((i) => `${i.level} ${i.field}`), [
     'error Bad Id',
     'error Bad Id.shop',
     'error Bad Id.date',
+    'error Bad Id.expected',
+    'error Bad Id.received',
     'error Bad Id.items[0].project',
     'error Bad Id.items[0].qty',
+    'error Bad Id.items[0].received',
     'warning lost.items[0].project',
     'warning lost.items[1].part',
   ]);
@@ -335,4 +342,22 @@ test('opening the app moves orders an older Partfolio kept in project files into
   assert.deepEqual(store.upgrade(), [], 'running it again changes nothing');
   assert.deepEqual(store.loadAll().issues, []);
   rmSync(dir, { recursive: true, force: true });
+});
+
+test('an ordered part is ordered, late or received, and an order can come in parts', () => {
+  const order = { shop: 'a', date: '2026-12-01', expected: '2026-12-10', items: [{ part: 'x', qty: 1, price: 1 }, { part: 'y', qty: 1, price: 1 }] };
+  const ordered = (o) => new Map(o.items.map((i) => [i.part, o]));
+  assert.deepEqual(delivery({ id: 'x' }, ordered(order), '2026-12-09'), { state: 'ordered', date: '2026-12-10' });
+  assert.deepEqual(delivery({ id: 'x' }, ordered(order), '2026-12-11'), { state: 'late', date: '2026-12-10' });
+  assert.deepEqual(delivery({ id: 'x', expected: '2026-12-20' }, ordered(order), '2026-12-11'), { state: 'ordered', date: '2026-12-20' }, "a row's own date wins");
+  assert.equal(delivery({ id: 'z' }, ordered(order), '2026-12-11'), null, 'a part not ordered has no delivery');
+  assert.deepEqual(orderDelivery(order, '2026-12-11'), { state: 'late', date: '2026-12-10' });
+  const whole = { ...order, received: '2026-12-12' };
+  assert.deepEqual(delivery({ id: 'y' }, ordered(whole), '2026-12-20'), { state: 'received', date: '2026-12-12' });
+  assert.deepEqual(orderDelivery(whole, '2026-12-20'), { state: 'received', date: '2026-12-12' });
+  const parts = { ...order, items: [{ ...order.items[0], received: '2026-12-08' }, order.items[1]] };
+  assert.equal(receivedOn(parts, 'x'), '2026-12-08');
+  assert.deepEqual(orderDelivery(parts, '2026-12-09'), { state: 'partly', count: 1, of: 2, date: '2026-12-10', late: false });
+  assert.deepEqual(orderDelivery({ ...order, expected: undefined }, '2026-12-11', '2026-12-18'), { state: 'ordered', date: '2026-12-18' }, 'a date from its parts');
+  assert.deepEqual(orderDelivery({ ...parts, items: [parts.items[0], { ...order.items[1], received: '2026-12-11' }] }, '2026-12-20'), { state: 'received', date: '2026-12-11' }, 'the last day a part came');
 });
