@@ -1,7 +1,8 @@
 // The project on a phone: one line per part with its best price, and a sheet that edits a part and
 // its price at every shop. The grid needs a wide screen; this shows the same plan.
+import { Draggable, Droppable } from '@hello-pangea/dnd';
 import { ActionIcon, Anchor, Badge, Button, Checkbox, Drawer, Group, Menu, ScrollArea, Stack, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
-import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconCircleCheck, IconDotsVertical, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconCircleCheck, IconDotsVertical, IconPencil, IconPlus, IconTrash, IconGripVertical } from '@tabler/icons-react';
 import { useState } from 'react';
 import { allParts, isWebUrl, round, webUrl } from '../../lib/partfolio.mjs';
 import { PriceForm } from './PriceForm.jsx';
@@ -91,10 +92,10 @@ export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename
                 <Text fw={700} size="sm" truncate>
                   {section.name}
                 </Text>
+                <Text size="xs" c="dimmed" className="nowrap" ml="auto">
+                  {searching ? `${parts.length} of ${plural(section.parts.length, 'part')}` : plural(section.parts.length, 'part')}
+                </Text>
               </UnstyledButton>
-              <Text size="xs" c="dimmed" className="nowrap" ml="auto">
-                {searching ? `${parts.length} of ${plural(section.parts.length, 'part')}` : plural(section.parts.length, 'part')}
-              </Text>
               <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
                   <ActionIcon variant="subtle" color="gray" aria-label={`${section.name} options`}>
@@ -123,12 +124,19 @@ export function PhoneParts({ g, shownParts, searching, collapsed, toggle, rename
                 </Menu.Dropdown>
               </Menu>
             </Group>
-            {parts.map((part) => (
-              <PartLine key={part.id} g={g} part={part} />
-            ))}
+            <Droppable droppableId={String(si)}>
+              {(drop) => (
+                <div ref={drop.innerRef} {...drop.droppableProps}>
+                  {parts.map((part, index) => (
+                    <PartLine key={part.id} g={g} part={part} index={index} locked={searching} />
+                  ))}
+                  {drop.placeholder}
+                </div>
+              )}
+            </Droppable>
             {searching || shut ? null : (
               <UnstyledButton className="phone-part phone-add" onClick={() => add(si)} data-phone-add={si}>
-                <IconPlus size={14} /> Part
+                <IconPlus size={16} /> Part
               </UnstyledButton>
             )}
           </section>
@@ -143,8 +151,22 @@ function Outcome({ g, part, long }) {
   const best = g.result.best[part.id];
   const order = g.ordered.get(part.id);
   if (order)
+    // Like the grid's ordered tag, it opens the orders; from the sheet, the sheet closes first.
     return (
-      <Badge size="sm" variant="light" color="blue" tt="none">
+      <Badge
+        size="sm"
+        variant="light"
+        color="blue"
+        tt="none"
+        component="button"
+        className="phone-ordered"
+        title="See the order"
+        data-ordered-badge={part.id}
+        onClick={() => {
+          g.setEditing(null);
+          g.showOrders();
+        }}
+      >
         ordered at {g.shops[order.shop]?.name ?? order.shop}
       </Badge>
     );
@@ -173,16 +195,29 @@ function Outcome({ g, part, long }) {
   );
 }
 
-function PartLine({ g, part }) {
+// One part: hold its grip and drag to move it, as on a wide screen; tap the rest to open it.
+function PartLine({ g, part, index, locked }) {
+  const ordered = g.ordered.has(part.id);
   const cls = ['phone-part', part.qty === 0 && 'zero', g.ordered.has(part.id) && 'is-ordered'].filter(Boolean).join(' ');
   return (
-    <UnstyledButton className={cls} onClick={() => g.setEditing({ part: part.id })} data-part={part.id}>
-      <Text size="sm" className="phone-part-name">
-        {part.name}
-        {part.qty > 1 ? <span className="phone-qty"> ×{part.qty}</span> : null}
-      </Text>
-      <Outcome g={g} part={part} />
-    </UnstyledButton>
+    <Draggable draggableId={part.id} index={index} isDragDisabled={locked}>
+      {(drag, snap) => (
+        <div ref={drag.innerRef} {...drag.draggableProps} className={snap.isDragging ? 'phone-line dragging' : 'phone-line'}>
+          <span {...drag.dragHandleProps} className="phone-grip" data-off={locked || undefined} aria-label={`Drag ${part.name} to move it`} data-grip={part.id}>
+            <IconGripVertical size={16} />
+          </span>
+          <UnstyledButton className={cls} onClick={() => g.setEditing({ part: part.id })} data-part={part.id}>
+            <Text size="sm" className="phone-part-name">
+              {part.name}
+              {part.qty > 1 ? <span className="phone-qty"> ×{part.qty}</span> : null}
+            </Text>
+            {ordered ? null : <Outcome g={g} part={part} />}
+          </UnstyledButton>
+          {/* An ordered part's tag is its own button, so it sits beside the row's, not inside it. */}
+          {ordered ? <Outcome g={g} part={part} /> : null}
+        </div>
+      )}
+    </Draggable>
   );
 }
 

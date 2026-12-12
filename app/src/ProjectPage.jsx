@@ -173,6 +173,17 @@ export function ProjectPage({ groupId, projectId }) {
     },
   ];
   const editingPart = editing && findPart(project, editing.part);
+  // One button folds or unfolds every section: in the Name header on a wide screen, beside the search on a phone.
+  const collapseAll = (size) => {
+    if (!project.sections.length) return null;
+    const allShut = project.sections.every((s) => collapsed.includes(s.name));
+    const label = allShut ? 'Expand all sections' : 'Collapse all sections';
+    return (
+      <ActionIcon key="collapse-all" variant={size === 'sm' ? 'subtle' : 'default'} color="gray" size={size} aria-label={label} title={label} data-collapse-all onClick={() => setCollapsed(allShut ? [] : project.sections.map((s) => s.name))}>
+        {allShut ? <IconArrowsMoveVertical size={size === 'sm' ? 15 : 18} /> : <IconFold size={size === 'sm' ? 15 : 18} />}
+      </ActionIcon>
+    );
+  };
   const toggleSection = (name) => setCollapsed(collapsed.includes(name) ? collapsed.filter((n) => n !== name) : [...collapsed, name]);
   const renameSection = (si, text) => {
     const name = text.trim();
@@ -196,13 +207,28 @@ export function ProjectPage({ groupId, projectId }) {
       subtitle={[project.added && `Added ${day(project.added)}`, modified && `Modified ${when(modified)}`].filter(Boolean).join(' · ')}
       stats={[<Stat key="r" label="Remaining" value={$(result.remaining)} main data-remaining />, <Stat key="s" label="Spent" value={$(result.spent)} data-spent />]}
       tools={[
+        // The search comes first; on a phone the fold button goes before it and the menu after.
+        ...(phone ? [collapseAll('input-sm')] : []),
+        <TextInput
+          key="search"
+          placeholder="Search parts"
+          aria-label="Search parts by name, part number or your own fields"
+          leftSection={<IconSearch size={16} />}
+          rightSection={query ? <CloseButton size="sm" aria-label="Clear search" data-clear-search onClick={() => setQuery('')} /> : null}
+          value={query}
+          onChange={(e) => setQuery(e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+          w={phone ? undefined : 220}
+          flex={phone ? 1 : undefined}
+          data-search
+        />,
         ...(phone
           ? [
-              <Menu key="more" position="bottom-start" withinPortal>
+              <Menu key="more" position="bottom-end" withinPortal>
                 <Menu.Target>
-                  <Button variant="default" px="xs" aria-label="Project options" data-action="project-menu">
+                  <ActionIcon variant="default" size="input-sm" aria-label="Project options" data-action="project-menu">
                     <IconDotsVertical size={18} />
-                  </Button>
+                  </ActionIcon>
                 </Menu.Target>
                 <Menu.Dropdown>
                   {actions.map((a) => (
@@ -218,19 +244,6 @@ export function ProjectPage({ groupId, projectId }) {
                 {a.label}
               </Button>
             ))),
-        <TextInput
-          key="search"
-          placeholder="Search parts"
-          aria-label="Search parts by name, part number or your own fields"
-          leftSection={<IconSearch size={16} />}
-          rightSection={query ? <CloseButton size="sm" aria-label="Clear search" data-clear-search onClick={() => setQuery('')} /> : null}
-          value={query}
-          onChange={(e) => setQuery(e.currentTarget.value)}
-          onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-          w={phone ? undefined : 220}
-          flex={phone ? 1 : undefined}
-          data-search
-        />,
         phone ? null : <Legend key="legend" />,
       ]}
       after={
@@ -247,28 +260,30 @@ export function ProjectPage({ groupId, projectId }) {
       }
     >
       {phone ? (
-        <PhoneParts
-          g={g}
-          shownParts={shownParts}
-          searching={searching}
-          collapsed={collapsed}
-          toggle={toggleSection}
-          moveSection={moveSection}
-          rename={async (si) => {
-            const v = await askForm({
-              title: 'Rename section',
-              fields: [
-                {
-                  name: 'name',
-                  label: 'Name',
-                  value: project.sections[si].name,
-                  required: true,
-                },
-              ],
-            });
-            if (v) renameSection(si, v.name);
-          }}
-        />
+        <DragDropContext onDragEnd={onDragEnd}>
+          <PhoneParts
+            g={g}
+            shownParts={shownParts}
+            searching={searching}
+            collapsed={collapsed}
+            toggle={toggleSection}
+            moveSection={moveSection}
+            rename={async (si) => {
+              const v = await askForm({
+                title: 'Rename section',
+                fields: [
+                  {
+                    name: 'name',
+                    label: 'Name',
+                    value: project.sections[si].name,
+                    required: true,
+                  },
+                ],
+              });
+              if (v) renameSection(si, v.name);
+            }}
+          />
+        </DragDropContext>
       ) : (
         <Table className="grid" stickyHeader verticalSpacing={0} horizontalSpacing={0} fz="sm" onKeyDown={onGridKey}>
           <Table.Thead>
@@ -279,16 +294,7 @@ export function ProjectPage({ groupId, projectId }) {
                   {key === 'name' ? (
                     <Table.Th className="col-name">
                       <Group gap={16} wrap="nowrap">
-                        {project.sections.length > 0 &&
-                          (() => {
-                            const allShut = project.sections.every((s) => collapsed.includes(s.name));
-                            const label = allShut ? 'Expand all sections' : 'Collapse all sections';
-                            return (
-                              <ActionIcon variant="subtle" color="gray" size="sm" aria-label={label} title={label} data-collapse-all onClick={() => setCollapsed(allShut ? [] : project.sections.map((s) => s.name))}>
-                                {allShut ? <IconArrowsMoveVertical size={15} /> : <IconFold size={15} />}
-                              </ActionIcon>
-                            );
-                          })()}
+                        {collapseAll('sm')}
                         Name
                       </Group>
                     </Table.Th>
@@ -708,7 +714,7 @@ function PartRow({ g, part, index, locked }) {
               return (
                 <Table.Td className="col-name">
                   <Group gap={0} wrap="nowrap">
-                    <span {...drag.dragHandleProps} className="grip" aria-label={`Drag ${part.name} to move it`} title="Drag to move">
+                    <span {...drag.dragHandleProps} className="grip" data-off={locked || undefined} aria-label={`Drag ${part.name} to move it`} title="Drag to move">
                       <IconGripVertical size={14} />
                     </span>
                     {field('name', 'Name')}

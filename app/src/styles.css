@@ -69,7 +69,11 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .col-when { min-width: 170px; width: 1%; }
 .col-switch { width: 1%; }
 .col-menu { width: 36px; text-align: center; }
-.grip { display: inline-flex; align-items: center; align-self: stretch; padding: 0 2px 0 6px; color: var(--mantine-color-gray-5); cursor: grab; }
+/* The grip sits in the same column as the toggles above it, and names start where the headings' words do. */
+.grip { display: inline-flex; align-items: center; align-self: stretch; padding: 0 12px; color: var(--mantine-color-gray-5); cursor: grab; }
+.grid tr.add-row .col-name input { padding-left: 46px; }
+/* Search filters the rows, so there is nowhere sensible to drop: the grips hide but keep their room. */
+.grip[data-off], .phone-grip[data-off] { visibility: hidden; }
 .grip:hover { color: var(--mantine-color-gray-8); }
 .grid td.col-name > div > .mantine-Input-wrapper { flex: 1; min-width: 0; }
 /* A part's note button shows when it has notes, or on the row being pointed at or used. */
@@ -158,9 +162,17 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .shop-totals { flex: none; }
 .shop-total { display: block; flex: none; min-width: 92px; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: var(--mantine-radius-md); background: var(--mantine-color-white); }
 .phone-section { padding: 6px 4px 6px 8px; background: var(--mantine-color-gray-0); border-bottom: 1px solid var(--line); }
-.phone-section-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* The whole row, all but its menu, folds the section. */
+.phone-section-name { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; align-self: stretch; padding-right: 8px; }
 .phone-part { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
 .phone-part:active { background: var(--mantine-color-gray-0); }
+/* A part's line: its grip in the column of the section chevrons, then the part, whose name lines up with the section's. */
+.phone-line { display: flex; align-items: stretch; background: var(--mantine-color-white); border-bottom: 1px solid var(--line); }
+.phone-line > .phone-part { border-bottom: none; padding-left: 0; }
+.phone-line.dragging { box-shadow: var(--mantine-shadow-md); }
+.phone-grip { display: flex; align-items: center; padding: 0 6px 0 8px; color: var(--mantine-color-gray-5); touch-action: none; }
+.phone-add { padding-left: 8px; }
+.phone-line > .phone-ordered { flex: none; align-self: center; margin-right: 12px; max-width: 45%; cursor: pointer; }
 .phone-part-name { min-width: 0; }
 .phone-qty { color: var(--mantine-color-dimmed); }
 .phone-part.zero, .phone-part.is-ordered .phone-part-name { color: var(--mantine-color-dimmed); }
@@ -177,7 +189,9 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
   /* On a phone the whole page scrolls, so the list gets the screen once the header scrolls away. */
   .main { height: auto; min-height: 100dvh; overflow: visible; }
-  .table-wrap { flex: none; overflow-y: visible; overflow-x: auto; }
+  .table-wrap { flex: none; overflow-y: visible; overflow-x: auto; padding-bottom: 0; }
+  /* Room under the last row, clear of the phone's home bar. */
+  .page { padding-bottom: calc(var(--mantine-spacing-xl) + env(safe-area-inset-bottom)); }
   /* A group's heading stays inside the screen while its table scrolls sideways under it. */
   .section-head { max-width: calc(100vw - 40px); }
   .section-head .cell.section-name { width: 100%; min-width: 0; }

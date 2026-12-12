@@ -166,6 +166,45 @@ try {
       Object.fromEntries(Object.entries(plan.best).map(([p, b]) => [p, `${num(b.amount)}${shopsFile()[b.shop].name}`])),
       'a phone shows each part at its best shop and amount',
     );
+    const partLines = () => js(`document.querySelectorAll('.phone-part[data-part]').length`);
+    await mouseClick('section[data-section="0"] .phone-section-name .nowrap');
+    await until(async () => (await partLines()) === 12 - project().sections[0].parts.length, 'tapping anywhere on a section row folds it');
+    await mouseClick('section[data-section="0"] .phone-section-name .nowrap');
+    await until(async () => (await partLines()) === 12, 'and tapping again unfolds it');
+    await click('[data-collapse-all]');
+    await until(async () => (await partLines()) === 0, 'one button folds every section on a phone');
+    await click('[data-collapse-all]');
+    await until(async () => (await partLines()) === 12, 'and unfolds them again');
+    // A finger holds a part's grip, then drags it, as on a phone.
+    const touchDrag = async (fromSel, toSel) => {
+      await js(`document.querySelector(${JSON.stringify(fromSel)}).scrollIntoView({ block: 'center' })`);
+      await sleep(100);
+      const at = (sel) => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const [x, y] = await at(fromSel);
+      const [, ty] = await at(toSel);
+      const touch = (type, ty2) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: ty2 }] });
+      await touch('touchStart', y);
+      await sleep(400);
+      for (let i = 1; i <= 12; i++) {
+        await touch('touchMove', y + ((ty - y) * i) / 12);
+        await sleep(30);
+      }
+      await sleep(250);
+      await touch('touchEnd');
+    };
+    await type('[data-search]', 'disc');
+    await until(() => js(`document.querySelectorAll('.phone-part[data-part]').length < 12`), 'search narrows the phone list');
+    assert.equal(await js(`getComputedStyle(document.querySelector('[data-grip]')).visibility`), 'hidden', 'grips hide while searching, since a filtered list has nowhere sensible to drop');
+    await click('[data-clear-search]');
+    await until(() => js(`document.querySelectorAll('.phone-part[data-part]').length === 12 && getComputedStyle(document.querySelector('[data-grip]')).visibility === 'visible'`), 'and come back when the search clears');
+    const order = () => project().sections[0].parts.map((x) => x.id);
+    const before = order();
+    await touchDrag('[data-grip=k3f9]', '.phone-part[data-part=s4n8]');
+    await until(() => order().indexOf('k3f9') === 2, 'holding a grip and dragging moves a part on a phone');
+    await idle();
+    await touchDrag('[data-grip=k3f9]', `.phone-part[data-part=${before[0] === 'k3f9' ? before[1] : before[0]}]`);
+    await until(() => order().join() === before.join(), 'and moves it back');
+    await idle();
     await click('.phone-part[data-part=k3f9]');
     await until(() => js(`!!document.querySelector('[data-phone-price=amazon]')`), 'the part sheet');
     await click('[data-phone-price=amazon]');
@@ -183,7 +222,14 @@ try {
     assert.deepEqual(await js(`[...document.querySelectorAll('[data-phone-price]')].map((b) => [b.dataset.phonePrice, b.disabled])`), [...project().shops.filter((shop) => part('o2f4').prices?.[shop]), 'rockauto'].map((shop) => [shop, true]), 'an ordered part lists where it was bought and the shops it had prices at, locked');
     assert.equal(await textOf('[data-phone-price=rockauto]'), '$6.20', 'the shop it was bought from shows what was paid');
     assert.equal(await js(`!!document.querySelector('[data-prices-locked]')`), true, 'and says why');
+    await click('[data-part-sheet] [data-ordered-badge=o2f4]');
+    await until(() => js(`!!document.querySelector('[data-orders] [data-order]') && !document.querySelector('[data-part-sheet] [data-ordered-badge]')`), "the sheet's ordered tag closes the sheet and opens the orders");
     await js(`document.querySelector('.mantine-Drawer-close').click()`);
+    await until(() => js(`!document.querySelector('[data-orders]')`), 'the orders close');
+    await click('.phone-line [data-ordered-badge=o2f4]');
+    await until(() => js(`!!document.querySelector('[data-orders] [data-order]')`), "an ordered part's tag in the list opens the orders");
+    await js(`document.querySelector('.mantine-Drawer-close').click()`);
+    await until(() => js(`!document.querySelector('[data-orders]')`), 'the orders close again');
     await idle();
     await menuItem('[data-action=project-menu]', 'Fields');
     await until(() => js(`!!document.querySelector('[data-columns-form]')`), 'the fields form from the phone menu');
