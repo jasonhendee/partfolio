@@ -1,12 +1,27 @@
 // App-wide settings: currency, the home tax rate, whether shipping is taxed, and the kinds of row,
 // such as Part and Service, with whether each is taxed. A shop can say otherwise for itself.
-import { ActionIcon, Button, Checkbox, Group, Radio, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Button, Checkbox, Grid, Group, Paper, Radio, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconLock, IconPlus, IconTrash } from '@tabler/icons-react';
 import { PART, STALE_DAYS, allParts, defaultKind, kindOf, kindsOf, slug, staleDays } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { parseTax, pct, plural } from './format.js';
 import { loadAll } from './records.js';
 import { EditCell, Page, Problem, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
+
+// One part of the page: a titled card, with an optional button beside the title. Cards in a row match heights.
+const Card = ({ title, action, children }) => (
+  <Paper withBorder radius="md" shadow="xs" p="md" h="100%">
+    <Stack gap="xs">
+      <Group justify="space-between" wrap="nowrap">
+        <Title order={2} size="h5">
+          {title}
+        </Title>
+        {action}
+      </Group>
+      {children}
+    </Stack>
+  </Paper>
+);
 
 export function SettingsPage() {
   const { data, error, act } = usePage(loadAll);
@@ -77,12 +92,10 @@ export function SettingsPage() {
   };
 
   return (
-    <Page title="Settings">
-      <Stack gap="lg" p="md" maw={720} data-settings>
-        <Stack gap="xs">
-          <Title order={2} size="h5">
-            Money
-          </Title>
+    <Page title="Settings" plain>
+      <Grid gutter="md" data-settings>
+        <Grid.Col span={{ base: 12, md: 6, xl: 4 }}>
+          <Card title="Money and tax">
           <Group gap="md" align="flex-end">
             <TextInput
               label="Currency"
@@ -115,7 +128,7 @@ export function SettingsPage() {
             />
           </Group>
           <Text size="xs" c="dimmed">
-            The rate where you live, for shops that charge it, such as online shops that collect your state's tax.
+            The rate where you live, for shops that collect your state's tax, such as most online shops.
           </Text>
           <Checkbox
             mt="xs"
@@ -128,10 +141,13 @@ export function SettingsPage() {
             }}
             data-tax-shipping
           />
-          <Group gap="md" align="center" wrap="nowrap">
+          </Card>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 6, xl: 4 }}>
+          <Card title="Old prices">
             <Checkbox
               label="Mark old prices"
-              description="A clock marks a price you haven't checked in a while, so you check it before ordering. A shop can set its own."
+              description="A clock marks a price you haven't checked in a while, so you check it before ordering. A shop can set its own number of days."
               checked={staleDays(settings) > 0}
               onChange={(e) => {
                 const on = e.currentTarget.checked;
@@ -142,9 +158,11 @@ export function SettingsPage() {
             {staleDays(settings) > 0 ? (
               <TextInput
                 key={staleDays(settings)}
+                label="Old after"
                 aria-label="Days before a price is old"
                 defaultValue={String(staleDays(settings))}
-                w={110}
+                w={120}
+                ml={34}
                 inputMode="numeric"
                 rightSection={<Text size="xs" c="dimmed" pr={8}>days</Text>}
                 rightSectionWidth={44}
@@ -161,20 +179,20 @@ export function SettingsPage() {
                 }}
               />
             ) : null}
-          </Group>
-        </Stack>
+          </Card>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, xl: 4 }}>
 
-        <Stack gap="xs">
-          <Group justify="space-between">
-            <Title order={2} size="h5">
-              Kinds of row
-            </Title>
+        <Card
+          title="Kinds of row"
+          action={
             <Button variant="default" size="xs" leftSection={<IconPlus size={14} />} onClick={addKind} data-add-kind>
               Kind
             </Button>
-          </Group>
+          }
+        >
           <Text size="xs" c="dimmed">
-            What a row in a project can be, such as a part or a service. Each kind is taxed or not; a shop can say otherwise, and say which kinds it sells.
+            What a row in a project can be, such as a part or a service. Each kind is taxed or not, and a shop can say otherwise or say which kinds it sells.
           </Text>
           <Radio.Group value={chosen} onChange={(id) => edit((x) => (id === PART.id ? delete x.defaultKind : (x.defaultKind = id)))}>
             <Table className="grid list kinds-table" verticalSpacing={0} horizontalSpacing={0} fz="sm" data-kinds>
@@ -229,8 +247,9 @@ export function SettingsPage() {
               </Table.Tbody>
             </Table>
           </Radio.Group>
-        </Stack>
-      </Stack>
+        </Card>
+        </Grid.Col>
+      </Grid>
     </Page>
   );
 }

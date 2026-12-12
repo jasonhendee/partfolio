@@ -126,7 +126,8 @@ export const askConfirm = (title, message, confirm) =>
   );
 
 // The layout every page shares: title and stats, a toolbar, then one table filling the window.
-export function Page({ crumb, title, subtitle, stats, tools, after, children }) {
+// `plain` leaves out the card around the content, for a page that lays out cards of its own.
+export function Page({ crumb, title, subtitle, stats, tools, after, plain, children }) {
   return (
     <Stack gap="sm" className="page">
       <Group justify="space-between" align="flex-end" gap="sm" className="page-head">
@@ -151,9 +152,13 @@ export function Page({ crumb, title, subtitle, stats, tools, after, children }) 
       </Group>
       <Group gap="xs">{tools}</Group>
       {after}
-      <Paper withBorder radius="md" shadow="xs" className="table-wrap">
-        {children}
-      </Paper>
+      {plain ? (
+        <div className="table-wrap">{children}</div>
+      ) : (
+        <Paper withBorder radius="md" shadow="xs" className="table-wrap">
+          {children}
+        </Paper>
+      )}
     </Stack>
   );
 }

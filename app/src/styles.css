@@ -6,6 +6,9 @@
   --line-strong: var(--mantine-color-gray-4);
 }
 body { background: var(--mantine-color-gray-0); }
+/* Wrap text without leaving one word alone on a line; titles balance their lines. */
+body { text-wrap: pretty; }
+h1, h2, h3, h4 { text-wrap: balance; }
 .brand { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
 /* Anything clickable shows the hand, except grid cells (below). */
 button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cursor: pointer; }
