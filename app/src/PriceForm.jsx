@@ -4,9 +4,10 @@
 import { Alert, Anchor, Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { IconClock, IconReceipt } from '@tabler/icons-react';
 import { useState } from 'react';
-import { allParts, isTaxed, kindOf, listings, round, staleDays, taxRate, webUrl } from '../../lib/partfolio.mjs';
+import { allParts, isTaxed, kindOf, listings, plan, round, staleDays, taxRate, webUrl } from '../../lib/partfolio.mjs';
 import { ago, day, isStale, parseMoney, pct, today } from './format.js';
 import { openOrderForm } from './Orders.jsx';
+import { notify } from './ui.jsx';
 
 const parseDays = (text) => {
   const t = String(text ?? '').trim();
@@ -22,7 +23,8 @@ const parsePack = (text) => {
   return Number(t);
 };
 
-export function PriceForm({ g, part, shop }) {
+// `close` closes the form for good, where saving may instead go back, as a phone's part sheet does.
+export function PriceForm({ g, part, shop, close = () => g.setEditing(null) }) {
   const current = part.prices?.[shop] ?? {};
   const intl = g.shops[shop].international === true;
   const rowQty = part.qty > 0 ? part.qty : 1;
@@ -83,34 +85,50 @@ export function PriceForm({ g, part, shop }) {
   const old = isStale(current.seen, staleDays(g.settings, shopInfo));
   const confirm = () => editPrice((prices) => (prices[shop].seen = today()));
   const remove = () => editPrice((prices) => delete prices[shop]);
-  // A priced row still to buy can be ordered from here, with the rest of what's cheapest at this shop.
-  const orderable = current.price !== undefined && part.qty > 0 && !g.ordered.has(part.id);
-  const record = () => {
-    g.setEditing(null);
-    openOrderForm(g, shop, null, part);
+  // The price as typed, ready to store, or undefined when it is blank. Throws on a bad entry.
+  const typed = () => {
+    const price = parseMoney(v.price);
+    if (price === undefined) return undefined;
+    const next = { price, seen: today() };
+    const size = parsePack(v.pack);
+    if (size) next.pack = size;
+    const days = parseDays(v.days);
+    if (days !== undefined) next.days = days;
+    const url = webUrl(v.url);
+    if (url) next.url = url;
+    if (intl)
+      for (const key of ['duties', 'taxes']) {
+        const line = parseMoney(v[key]);
+        if (line !== undefined) next[key] = +(line / lineCount(size)).toFixed(4);
+      }
+    return next;
   };
-
+  const apply = (p, next) => {
+    const target = allParts(p).find((x) => x.id === part.id);
+    target.prices ??= {};
+    if (next) target.prices[shop] = next;
+    else delete target.prices[shop];
+  };
   const save = () => {
     g.setEditing(null);
-    g.edit((p) => {
-      const target = allParts(p).find((x) => x.id === part.id);
-      target.prices ??= {};
-      const price = parseMoney(v.price);
-      if (price === undefined) return void delete target.prices[shop];
-      const next = { price, seen: today() };
-      const size = parsePack(v.pack);
-      if (size) next.pack = size;
-      const days = parseDays(v.days);
-      if (days !== undefined) next.days = days;
-      const url = webUrl(v.url);
-      if (url) next.url = url;
-      if (intl)
-        for (const key of ['duties', 'taxes']) {
-          const line = parseMoney(v[key]);
-          if (line !== undefined) next[key] = +(line / lineCount(size)).toFixed(4);
-        }
-      target.prices[shop] = next;
-    });
+    g.edit((p) => apply(p, typed()));
+  };
+  // A row still to buy can be ordered from here, with the rest of what's cheapest at this shop. The
+  // price as typed is saved first, so a price entered here can be ordered at once.
+  const orderable = part.qty > 0 && !g.ordered.has(part.id);
+  const record = async () => {
+    let next;
+    try {
+      next = typed();
+    } catch (e) {
+      return notify(e.message);
+    }
+    close();
+    if (!(await g.edit((p) => apply(p, next)))) return;
+    // The order form opens on the project as just saved, which this render hasn't seen yet.
+    const project = structuredClone(g.project);
+    apply(project, next);
+    openOrderForm({ ...g, project, result: plan(g.settings, g.shops, project, g.orders) }, shop, null, allParts(project).find((x) => x.id === part.id));
   };
 
   return (
@@ -170,7 +188,7 @@ export function PriceForm({ g, part, shop }) {
         <Group gap="xs" justify="space-between" align="flex-end" wrap="nowrap">
           {field('days', { label: 'Arrives in', placeholder: '–', inputMode: 'numeric', rightSection: <Text size="xs" c="dimmed">days</Text>, rightSectionWidth: 44, 'data-days': true })}
           {orderable ? (
-            <Button size="xs" variant="light" leftSection={<IconReceipt size={14} />} onClick={record} data-record-order>
+            <Button size="xs" variant="light" leftSection={<IconReceipt size={14} />} onClick={record} disabled={!String(v.price).trim()} data-record-order>
               Record order
             </Button>
           ) : null}

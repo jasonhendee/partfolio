@@ -306,6 +306,34 @@ try {
     await submit();
     await until(() => part('k3f9').prices.amazon === undefined, 'an emptied price is removed');
     {
+      // A price typed in can be ordered at once, and the part sheet closes behind the order.
+      const cancel = () => js(`[...document.querySelectorAll('[data-order-form] button')].find((b) => b.textContent === 'Cancel').click()`);
+      const orderOnly = () => js(`document.querySelector('[data-order-form] input[value=k3f9]')?.checked === true && !document.querySelector('[data-part-sheet] .sheet-header')`);
+      await click('[data-phone-price=amazon]');
+      await fill({ price: '44.10' });
+      await click('[data-record-order]');
+      await until(() => part('k3f9').prices.amazon?.price === 44.1, 'Record order saves the price typed first');
+      await until(orderOnly, 'then opens the order with the part ticked, the part sheet closed');
+      await cancel();
+      await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
+      // The part sheet orders at the part's cheapest shop, as a wide screen's row menu does.
+      await click('.phone-part[data-part=k3f9]');
+      await until(() => js(`!!document.querySelector('[data-sheet-order=k3f9]')`), "the part sheet offers to record an order");
+      const best = planJson().best.k3f9.shop;
+      assert.equal(await textOf('[data-sheet-order=k3f9]'), `Record order at ${JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))[best].name}`, 'at its cheapest shop');
+      await click('[data-sheet-order=k3f9]');
+      await until(orderOnly, 'which opens the order with the part ticked, the part sheet closed');
+      await cancel();
+      await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
+      await click('.phone-part[data-part=k3f9]');
+      await until(() => js(`!!document.querySelector('[data-phone-price=amazon]')`), 'the part sheet again');
+      await click('[data-phone-price=amazon]');
+      await fill({ price: '' });
+      await submit();
+      await until(() => part('k3f9').prices.amazon === undefined, 'and the price is removed again');
+      await sleep(500); // the sheet slides in
+    }
+    {
       // Pulling the sheet down by its header closes it.
       const [x, y] = await js(`(() => { const r = document.querySelector('[data-part-sheet] .sheet-header').getBoundingClientRect(); return [r.x + r.width / 3, r.y + 8]; })()`);
       const touch = (type, ty) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: ty }] });

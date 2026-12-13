@@ -2,7 +2,7 @@
 // its price at every shop. The grid needs a wide screen; this shows the same plan.
 import { Draggable, Droppable } from '@hello-pangea/dnd';
 import { Box, ActionIcon, Anchor, Badge, Button, Checkbox, Group, Menu, NativeSelect, ScrollArea, Stack, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
-import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconDotsVertical, IconPencil, IconPlus, IconTrash, IconGripVertical, IconTag } from '@tabler/icons-react';
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconDotsVertical, IconPencil, IconPlus, IconReceipt, IconTrash, IconGripVertical, IconTag } from '@tabler/icons-react';
 import { useState } from 'react';
 import { PART, allParts, delivery, expectedBy, isWebUrl, kindOf, webUrl } from '../../lib/partfolio.mjs';
 import { DateField } from './Columns.jsx';
@@ -256,7 +256,7 @@ export function PartSheet({ g, part, shop }) {
       }
       data-part-sheet
     >
-      {part && (shop ? <PriceForm g={{ ...g, setEditing: back }} part={part} shop={shop} /> : <PartDetails key={part.id} g={g} part={part} />)}
+      {part && (shop ? <PriceForm g={{ ...g, setEditing: back }} close={() => g.setEditing(null)} part={part} shop={shop} /> : <PartDetails key={part.id} g={g} part={part} />)}
     </Dialog>
   );
 }
@@ -270,9 +270,24 @@ function PartDetails({ g, part }) {
     g.setEditing(null);
     g.edit((p) => p.sections.forEach((s) => (s.parts = s.parts.filter((x) => x.id !== part.id))));
   };
+  // As in a wide screen's row menu, a part still to buy can be ordered at its cheapest shop.
+  const best = ordered ? undefined : g.result.best[part.id]?.shop;
   return (
     <Stack gap="md">
       <Outcome g={g} part={part} long />
+      {best ? (
+        <Button
+          variant="light"
+          leftSection={<IconReceipt size={16} />}
+          onClick={() => {
+            g.setEditing(null);
+            openOrderForm(g, best, null, part);
+          }}
+          data-sheet-order={part.id}
+        >
+          Record order at {g.shops[best].name}
+        </Button>
+      ) : null}
       <div>
         {shops.map((shop) => (
           <ShopPrice key={shop} g={g} part={part} shop={shop} movable={!ordered && g.columns.length > 1} />
