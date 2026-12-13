@@ -2,7 +2,7 @@
 // its content to flow, and a form dialog for a short task. On a phone each is a sheet from the bottom
 // that the owner pulls down by its header to close. test/dialogs.test.mjs keeps other files from
 // opening Mantine's Modal or Drawer themselves.
-import { Box, Drawer, Group, Modal, ThemeIcon } from '@mantine/core';
+import { Box, Drawer, Group, Modal } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { IconTrash } from '@tabler/icons-react';
 import { isValidElement } from 'react';
@@ -17,7 +17,7 @@ function dialogProps(kind, phone, styles = {}) {
   const page = kind === 'page';
   const shared = {
     ...styles,
-    title: { fontWeight: 700, ...(page && { fontSize: 'var(--mantine-font-size-lg)' }), ...styles.title },
+    title: { fontWeight: 600, ...(page && { fontSize: 'var(--mantine-font-size-lg)' }), ...styles.title },
     body: { overflowWrap: 'anywhere', ...styles.body },
   };
   if (!phone) return { size: page ? PAGE_WIDTH : FORM_WIDTH, styles: shared };
@@ -41,24 +41,18 @@ function dialogProps(kind, phone, styles = {}) {
   };
 }
 
-// Every dialog's title has an icon beside it: a Tabler icon component, tinted `color` (blue when
-// missing), or an element of the same size to put in its place, such as a back button.
+// Every dialog's title has a small icon at its start: a Tabler icon component, gray unless `color`
+// marks a warning, such as red for a delete, or an element to put in its place.
 const titled = (Icon, color, title) => (
-  <Group gap="sm" wrap="nowrap" w="100%">
-    {isValidElement(Icon) ? (
-      Icon
-    ) : (
-      <ThemeIcon variant="light" color={color} size="lg" radius="md">
-        <Icon size={20} />
-      </ThemeIcon>
-    )}
+  <Group gap={8} wrap="nowrap" w="100%">
+    {isValidElement(Icon) ? Icon : <Icon size={18} stroke={1.75} color={`var(--mantine-color-${color ?? 'gray'}-6)`} style={{ flex: 'none' }} />}
     {title}
   </Group>
 );
 
 // The same title for a popup tied to a spot on the page, such as a price's form.
 export const PopupTitle = ({ icon, color, children }) => (
-  <Box mb="sm" fw={700}>
+  <Box mb="sm" fw={600}>
     {titled(icon, color, children)}
   </Box>
 );
@@ -77,7 +71,7 @@ export const openConfirm = ({ title, ...props }) => modals.openConfirmModal({ ..
 // A panel beside the page on a wide screen, so the grid stays in view; a page sheet on a phone.
 export function SidePanel({ icon, title, ...props }) {
   const phone = usePhone();
-  return phone ? <Dialog kind="page" icon={icon} title={title} {...props} /> : <Drawer position="right" size="md" title={titled(icon, undefined, title)} styles={{ title: { fontWeight: 700, fontSize: 'var(--mantine-font-size-lg)' } }} {...props} />;
+  return phone ? <Dialog kind="page" icon={icon} title={title} {...props} /> : <Drawer position="right" size="md" title={titled(icon, undefined, title)} styles={{ title: { fontWeight: 600, fontSize: 'var(--mantine-font-size-lg)' } }} {...props} />;
 }
 
 // Dragging a sheet's header moves the sheet with the finger. Let go past a quarter of its height, or

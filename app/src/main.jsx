@@ -21,6 +21,7 @@ import { ProjectsPage } from './ProjectsPage.jsx';
 import { SettingsDialog } from './SettingsPage.jsx';
 import { ShopsPage } from './ShopsPage.jsx';
 import { Dialog } from './Dialog.jsx';
+import { Arrivals } from './Arrivals.jsx';
 import { Refresh, notify } from './ui.jsx';
 
 const theme = createTheme({
@@ -169,7 +170,7 @@ function App() {
       <AppShell.Header>
         <Group h="100%" px="md" gap="lg" wrap="nowrap">
           <Anchor href="#/" c="dark" fw={700} underline="never" className="brand">
-            <img src={`${import.meta.env.BASE_URL}partfolio.svg`} alt="" width="22" height="22" /> Partfolio
+            <img src={`${import.meta.env.BASE_URL}partfolio.svg`} alt="" width="22" height="22" /> <span className="brand-word">Partfolio</span>
           </Anchor>
           <Group gap={4} wrap="nowrap">
             {nav('#/', 'Projects', route === '' || route === undefined)}
@@ -177,6 +178,7 @@ function App() {
           </Group>
           <Group ml="auto" gap="md" wrap="nowrap">
             <RestartNotice />
+            <Arrivals rev={rev} onSaved={() => setRev((r) => r + 1)} />
             <Backup />
             <ActionIcon component="a" href="#/settings" variant={setting ? 'light' : 'subtle'} color={setting ? 'blue' : 'gray'} aria-label="Settings" title="Settings" data-settings-link>
               <IconSettings size={18} />

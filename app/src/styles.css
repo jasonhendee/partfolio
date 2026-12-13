@@ -289,6 +289,8 @@ button.cell { display: flex; align-items: center; justify-content: flex-end; gap
 .phone-price:disabled:not(.bought) { border-color: transparent; color: var(--mantine-color-dimmed); }
 
 @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  /* The logo alone makes room for the parts-due button in a phone's top bar. */
+  .mantine-AppShell-header:has([data-arrivals]) .brand-word { display: none; }
   /* On a phone the whole page scrolls, so the list gets the screen once the header scrolls away. */
   .main { height: auto; min-height: 100dvh; overflow: visible; }
   /* overflow-x makes it a scroll box, so it must not keep a scroll from passing up to the page. */

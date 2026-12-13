@@ -65,16 +65,16 @@ function OrderForm({ g, shop, order, part, close }) {
   // A field the owner has not typed in follows the parts picked; null means "work it out".
   const [v, setV] = useState(() =>
     order
-      ? { order: order.order ?? '', date: order.date, expected: together(order.items.map((i) => i.expected ?? '')), received: order.received ?? '', tracking: order.tracking ?? '', shipping: String(order.shipping ?? 0), tax: String(order.tax ?? 0), fees: String(order.fees ?? 0), total: String(order.total ?? 0) }
+      ? { order: order.order ?? '', date: order.date, expected: together(order.items.map((i) => i.expected ?? '')), received: together(order.items.map((i) => i.received ?? '')), tracking: order.tracking ?? '', shipping: String(order.shipping ?? 0), tax: String(order.tax ?? 0), fees: String(order.fees ?? 0), total: String(order.total ?? 0) }
       : { order: '', date: today(), expected: null, received: '', tracking: '', shipping: String(g.project.shipping?.[shop] ?? 0), tax: null, fees: null, total: null },
   );
   // Each part's Expected date, by part id, once the owner picks one for it.
   const [due, setDue] = useState(() => Object.fromEntries((order?.items ?? []).map((i) => [i.part, i.expected ?? ''])));
   // Whether parts come on different days: null follows the dates, true or false once the owner says.
   const [dueSplitOn, setDueSplit] = useState(() => (order && order.items.length > 1 && !together(order.items.map((i) => i.expected ?? '')) && order.items.some((i) => i.expected) ? true : null));
-  // When parts came separately, each has its own received date, by part id.
-  const [splitOn, setSplit] = useState(() => Boolean(order?.items.some((i) => i.received)));
-  const [got, setGot] = useState(() => Object.fromEntries((order?.items ?? []).map((i) => [i.part, i.received ?? order.received ?? ''])));
+  // Each part has its own received date, by part id. One date for the order gives every part that day.
+  const [splitOn, setSplit] = useState(() => new Set((order?.items ?? []).map((i) => i.received ?? '')).size > 1);
+  const [got, setGot] = useState(() => Object.fromEntries((order?.items ?? []).map((i) => [i.part, i.received ?? ''])));
   // A single part can't come separately, so it takes the order's day.
   const split = splitOn && picked.length > 1;
   // Lines keep the grid's order, whatever order they were ticked in.
@@ -114,10 +114,9 @@ function OrderForm({ g, shop, order, part, close }) {
         date: shown.date,
         // When the order was entered, so orders placed the same day keep the order they were placed in.
         created: order ? order.created : new Date().toISOString(),
-        received: split ? undefined : shown.received || undefined,
         order: shown.order.trim() || undefined,
         tracking: shown.tracking.trim() || undefined,
-        items: [...others, ...lines.map(({ received, expected, ...line }) => ({ project: g.ref, ...line, expected: (dueSplit ? dueOf(line.part) : shown.expected) || undefined, received: split ? got[line.part] || undefined : undefined }))],
+        items: [...others, ...lines.map(({ received, expected, ...line }) => ({ project: g.ref, ...line, expected: (dueSplit ? dueOf(line.part) : shown.expected) || undefined, received: (split ? got[line.part] : shown.received) || undefined }))],
         shipping: parseMoney(shown.shipping) ?? 0,
         tax: parseMoney(shown.tax) ?? 0,
         fees: parseMoney(shown.fees) ?? 0,
@@ -354,9 +353,6 @@ function bySection(project, items) {
 const FEW = 3;
 function OrderLines({ g, order, names }) {
   const { items } = order;
-  // An order that came in parts marks each one, unless they all came the same day, which the card already says.
-  const days = new Set(items.map((i) => i.received ?? ''));
-  const split = items.some((i) => i.received) && days.size > 1;
   const [all, setAll] = useState(false);
   const shown = all || items.length <= FEW + 1 ? items : bySection(g.project, items).flatMap(([, list]) => list).slice(0, FEW);
   return (
@@ -374,7 +370,7 @@ function OrderLines({ g, order, names }) {
                 {names[i.part] ?? i.part}
               </Text>
               <Text size="xs" c="dimmed" className="nowrap">
-                {split ? (i.received ? <Text span size="xs" c="var(--received-text)">{`✓ received ${day(i.received)} · `}</Text> : 'on its way · ') : null}
+                <LineDate line={i} />
                 <LineText line={i} g={g} />
               </Text>
             </Group>
@@ -400,8 +396,25 @@ function OrderLines({ g, order, names }) {
   );
 }
 
+// Each part's own date: the day it came, else the day it should, in orange once that has passed.
+function LineDate({ line }) {
+  if (line.received)
+    return (
+      <Text span size="xs" c="var(--received-text)" data-line-date="received">
+        {`✓ received ${day(line.received)} · `}
+      </Text>
+    );
+  if (!line.expected) return null;
+  const late = line.expected < today();
+  return (
+    <Text span size="xs" c={late ? 'orange.8' : undefined} data-line-date={late ? 'late' : 'expected'}>
+      {`${late ? 'late, due' : 'expected'} ${day(line.expected)} · `}
+    </Text>
+  );
+}
+
 // The dates an order's parts still on their way are expected, earliest first.
-const dueDates = (o) => o.items.filter((i) => !(i.received ?? o.received)).map((i) => i.expected).filter(Boolean).sort();
+const dueDates = (o) => o.items.filter((i) => !i.received).map((i) => i.expected).filter(Boolean).sort();
 
 // Where an order stands, in words and a color: "Expected Dec 18", "1 late, rest expected Dec 18",
 // "✓ Received Dec 4". Each part still on its way counts by its own Expected date, the same as its

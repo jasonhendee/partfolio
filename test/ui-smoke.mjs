@@ -92,7 +92,7 @@ async function fill(fields) {
 async function pickDate(selector, iso) {
   await click(selector);
   await until(() => js(`!!document.querySelector('.mantine-DatePickerInput-day')`), `the calendar of ${selector}`);
-  const today = await js(`(() => { const el = document.querySelector('.mantine-DatePickerInput-day[data-today]'); return el && [el.hasAttribute('data-highlight-today'), getComputedStyle(el).fontWeight]; })()`);
+  const today = await js(`(() => { const el = document.querySelector('.mantine-DatePickerInput-day[data-today]:not([data-selected])'); return el && [el.hasAttribute('data-highlight-today'), getComputedStyle(el).fontWeight]; })()`);
   if (today) assert.deepEqual(today, [true, '700'], 'the calendar marks today');
   const [y, m, d] = iso.split('-').map(Number);
   for (let i = 0; i < 36; i++) {
@@ -1113,8 +1113,10 @@ try {
     await until(() => js(`!!document.querySelector('[data-order-form] [data-date=received]')`), 'an order on its way has a Received date');
     await pickDate('[data-order-form] [data-date=received]', todayIso);
     await submit();
-    await until(() => orderList()[2].received === todayIso, 'the received date saves');
+    await until(() => orderList()[2].items.every((i) => i.received === todayIso), "the order's received date saves on each of its parts");
+    assert.equal(orderList()[2].received, undefined, 'and the order keeps no date of its own');
     await idle();
+    assert.equal(await js(`[...document.querySelectorAll('[data-order="${second}"] [data-line-date]')].map((el) => el.dataset.lineDate).join()`), orderList()[2].items.map(() => 'received').join(), 'each part on the card shows the day it came');
     assert.equal(await js(`document.querySelector('[data-open-order=f9d1]')?.dataset.delivery`), 'received', "the row's tag says received");
     assert.match(await textOf('[data-key="f9d1:expected"]'), /^✓ [A-Z][a-z]{2} \d+, \d{4}$/, 'and Expected By says when');
     assert.equal(await js(`document.querySelector('[data-order="${second}"] [data-order-status]').dataset.orderStatus`), 'received', 'the card says received');
@@ -1127,7 +1129,7 @@ try {
     await until(() => js(`document.querySelector('[data-orders-received] [data-order="${second}"]').getBoundingClientRect().height > 0`), 'showing the received orders');
     await click('[data-orders-archive]');
     {
-      const due = (o) => o.items.filter((i) => !(i.received ?? o.received)).map((i) => i.expected).filter(Boolean).sort()[0] ?? '￿';
+      const due = (o) => o.items.filter((i) => !i.received).map((i) => i.expected).filter(Boolean).sort()[0] ?? '￿';
       const open = await js(`[...document.querySelectorAll('[data-orders] [data-order]')].filter((el) => !el.closest('[data-orders-received]')).map((el) => el.dataset.order)`);
       const dues = open.map((id) => due(orderList().find((o) => o.id === id)));
       assert.deepEqual(dues, [...dues].sort(), 'orders on their way are listed by when their parts start to arrive');
@@ -1383,6 +1385,33 @@ try {
     await until(() => !JSON.parse(readFileSync(join(copy, 'settings.json'), 'utf8')).kinds.some((k) => k.id === 'service'), 'and is gone');
     await js(`location.hash = '#/p/tacoma/front-end-refresh'`);
     await until(() => js(`!!document.querySelector('tr[data-part]')`), 'back to the project once more');
+    await idle();
+  }
+
+  {
+    // Parts due today or late, from any project, show in the top bar to check in, on an earlier day if need be.
+    const iso = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toLocaleDateString('en-CA');
+    const ordersPath = join(copy, 'orders.json');
+    const item = (part, expected) => ({ project: 'printer/hotend-rebuild', part, qty: 1, price: 5, expected });
+    const due = { shop: 'maker-supply', date: iso(9), items: [item('h8b3', iso(3)), item('t2m6', iso(0))], shipping: 0, tax: 0, fees: 0, total: 10 };
+    writeFileSync(ordersPath, JSON.stringify({ ...JSON.parse(readFileSync(ordersPath, 'utf8')), due }, null, 2) + '\n');
+    await js(`window.dispatchEvent(new Event('focus'))`);
+    await until(async () => (await textOf('[data-arrivals]')) === '2 due', 'a late part and one due today show in the top bar');
+    await click('[data-arrivals]');
+    await until(() => js(`document.querySelectorAll('[data-arrivals-dialog] [data-arrival]').length === 2`), 'the button lists them');
+    assert.equal(await js(`document.querySelector('[data-arrivals-save]').disabled`), true, 'nothing is checked in until a part is ticked');
+    await click('[data-arrival=h8b3]');
+    await pickDate('[data-arrivals-date]', iso(1));
+    await click('[data-arrivals-save]');
+    const saved = () => orderList().find((o) => o.id === 'due');
+    await until(() => saved().items[0].received === iso(1), 'a late part is checked in on the day it came');
+    assert.equal(saved().items[1].received, undefined, 'the part not ticked is still on its way');
+    await until(async () => (await textOf('[data-arrivals]')) === '1 due', 'and leaves the list');
+    await click('[data-arrival=t2m6]');
+    await click('[data-arrivals-save]');
+    await until(() => saved().items[1].received === iso(0), 'the other part is checked in today');
+    assert.equal(saved().items[0].received, iso(1), 'and the part that came another day keeps its own date');
+    await until(() => js(`!document.querySelector('[data-arrivals]') && !document.querySelector('[data-arrivals-dialog]')`), 'with nothing left due, the button and its dialog go');
     await idle();
   }
 

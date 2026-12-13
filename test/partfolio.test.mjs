@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { allParts, arrivesBy, check, columnOrder, defaultKind, delivery, isWebUrl, kindsOf, moveExpected, orderDelivery, orderEstimate, plan, projectOrders, receivedOn, staleDays, webUrl } from '../lib/partfolio.mjs';
+import { allParts, arrivals, arrivesBy, checkIn, check, columnOrder, defaultKind, delivery, isWebUrl, kindsOf, moveDates, orderDelivery, orderEstimate, plan, projectOrders, receivedOn, staleDays, webUrl } from '../lib/partfolio.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
 import { dayRange } from '../app/src/format.js';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
@@ -305,7 +305,7 @@ test('orders.json is checked against the shops and the projects its items name',
   const shops = { a: { name: 'A', tax: 0 } };
   const projects = new Map([['t/p', new Set(['x'])]]);
   const orders = {
-    ok: { shop: 'a', date: '2026-12-01', received: '2026-12-08', items: [{ project: 't/p', part: 'x', qty: 1, price: 2, expected: '2026-12-09', received: '2026-12-07' }] },
+    ok: { shop: 'a', date: '2026-12-01', items: [{ project: 't/p', part: 'x', qty: 1, price: 2, expected: '2026-12-09', received: '2026-12-07' }] },
     'Bad Id': { shop: 'zz', date: 'today', expected: 'soon', received: 'yes', items: [{ project: 'nowhere', part: 'x', qty: 0, price: 2, expected: 'soon', received: 1 }] },
     lost: { shop: 'a', date: '2026-12-01', items: [{ project: 't/gone', part: 'x', qty: 1, price: 2 }, { project: 't/p', part: 'gone', qty: 1, price: 2 }] },
   };
@@ -313,8 +313,8 @@ test('orders.json is checked against the shops and the projects its items name',
     'error Bad Id',
     'error Bad Id.shop',
     'error Bad Id.date',
-    'error Bad Id.received',
     'warning Bad Id.expected',
+    'warning Bad Id.received',
     'error Bad Id.items[0].project',
     'error Bad Id.items[0].qty',
     'error Bad Id.items[0].expected',
@@ -359,7 +359,7 @@ test('an ordered part is ordered, late or received, and an order can come in par
   assert.deepEqual(orderDelivery(apart, '2026-12-11'), { state: 'late', date: '2026-12-20' }, 'an order is due when its last part is, and late when any part is');
   assert.equal(delivery({ id: 'z' }, ordered(order), '2026-12-11'), null, 'a part not ordered has no delivery');
   assert.deepEqual(orderDelivery(order, '2026-12-11'), { state: 'late', date: '2026-12-10' });
-  const whole = { ...order, received: '2026-12-12' };
+  const whole = { ...order, items: order.items.map((i) => ({ ...i, received: '2026-12-12' })) };
   assert.deepEqual(delivery({ id: 'y' }, ordered(whole), '2026-12-20'), { state: 'received', date: '2026-12-12' });
   assert.deepEqual(orderDelivery(whole, '2026-12-20'), { state: 'received', date: '2026-12-12' });
   const parts = { ...order, items: [{ ...order.items[0], received: '2026-12-08' }, order.items[1]] };
@@ -368,14 +368,16 @@ test('an ordered part is ordered, late or received, and an order can come in par
   assert.deepEqual(orderDelivery({ ...parts, items: [parts.items[0], { ...order.items[1], received: '2026-12-11' }] }, '2026-12-20'), { state: 'received', date: '2026-12-11' }, 'the last day a part came');
 });
 
-test('Expected By dates move from parts and whole orders onto order items', () => {
+test('Expected By and received dates move from parts and whole orders onto order items', () => {
   const projects = new Map([['t/p', { sections: [{ name: 'S', parts: [{ id: 'x', expected: '2026-12-20' }, { id: 'y' }, { id: 'z', expected: '2026-12-25' }] }] }]]);
-  const orders = { o: { shop: 'a', date: '2026-12-01', expected: '2026-12-10', items: [{ project: 't/p', part: 'x' }, { project: 't/p', part: 'y' }] } };
-  assert.deepEqual(moveExpected(orders, projects), { projects: ['t/p'], orders: true });
+  const orders = { o: { shop: 'a', date: '2026-12-01', expected: '2026-12-10', received: '2026-12-12', items: [{ project: 't/p', part: 'x', received: '2026-12-11' }, { project: 't/p', part: 'y' }] } };
+  assert.deepEqual(moveDates(orders, projects), { projects: ['t/p'], orders: true });
   assert.deepEqual(orders.o.items.map((i) => i.expected), ['2026-12-20', '2026-12-10'], "a part's own date wins over the order's");
   assert.equal(orders.o.expected, undefined);
+  assert.deepEqual(orders.o.items.map((i) => i.received), ['2026-12-11', '2026-12-12'], "each part gets the order's received date unless it has its own");
+  assert.equal(orders.o.received, undefined, 'and the order has none of its own');
   assert.deepEqual(allParts(projects.get('t/p')).map((p) => p.expected), [undefined, undefined, undefined], 'a part not ordered loses its date');
-  assert.deepEqual(moveExpected(orders, projects), { projects: [], orders: false }, 'running it again changes nothing');
+  assert.deepEqual(moveDates(orders, projects), { projects: [], orders: false }, 'running it again changes nothing');
 });
 
 test('a listing arrives the days its shop says after the order', () => {
@@ -396,4 +398,26 @@ test('an order may say when it was entered', () => {
   const order = (created) => ({ o1: { shop: 'a', date: '2026-12-10', created, items: [] } });
   assert.deepEqual(check('orders', order('2026-12-10T15:04:05.000Z'), { shops }).filter((i) => i.field === 'o1.created'), []);
   assert.equal(check('orders', order('soon'), { shops }).find((i) => i.field === 'o1.created')?.message, 'must be a time like 2026-12-10T15:04:05Z');
+});
+
+test('parts due today or late show to check in, and checking them in records the day', () => {
+  const item = (part, expected, more) => ({ project: 'g/p', part, qty: 1, price: 1, expected, ...more });
+  const orders = {
+    o1: { shop: 'rockauto', date: '2026-12-01', items: [item('a', '2026-12-13'), item('b', '2026-12-14'), item('c', '2026-12-13', { received: '2026-12-12' })] },
+    o2: { shop: 'valley', date: '2026-12-01', items: [item('d', '2026-12-11'), item('e')] },
+    o3: { shop: 'amazon', date: '2026-12-01', items: [item('f', '2026-12-09', { received: '2026-12-10' })] },
+    o4: { shop: 'zoro', date: '2026-12-01', items: [item('g', '2026-12-13'), item('h', '2026-12-12')] },
+  };
+  assert.deepEqual(
+    arrivals(orders, '2026-12-13').map((d) => [d.id, d.item.part, d.late]),
+    [['o2', 'd', true], ['o4', 'g', false], ['o4', 'h', true], ['o1', 'a', false]],
+    'late orders first, each order kept together, then by shop',
+  );
+
+  const both = { shop: 'x', date: '2026-12-01', items: [item('a', '2026-12-11'), { ...item('b', '2026-12-11'), project: 'g/q' }] };
+  const one = checkIn(both, [{ project: 'g/p', part: 'a' }], '2026-12-12');
+  assert.deepEqual(one.items.map((i) => i.received), ['2026-12-12', undefined], 'only the part checked in');
+  assert.equal(both.items[0].received, undefined, 'the order given is left alone');
+  const all = checkIn(one, [{ project: 'g/q', part: 'b' }], '2026-12-12');
+  assert.deepEqual([all.received, ...all.items.map((i) => i.received)], [undefined, '2026-12-12', '2026-12-12'], 'every part keeps its own date, even when they all came the same day');
 });
