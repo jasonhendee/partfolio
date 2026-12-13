@@ -7,7 +7,7 @@ import { notifications } from '@mantine/notifications';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 // Marks a scrolling box with data-above and data-below while rows are hidden past its top or bottom,
-// and gives its visible width as --edge-w, so styles.css can shade the rows at that edge.
+// data-left while columns are hidden under the name column, and gives its visible width as --edge-w, so styles.css can shade the rows at that edge.
 function useScrollEdges() {
   const [box, setBox] = useState(null);
   useEffect(() => {
@@ -15,6 +15,7 @@ function useScrollEdges() {
     const mark = () => {
       box.toggleAttribute('data-above', box.scrollTop > 0);
       box.toggleAttribute('data-below', box.scrollTop + box.clientHeight < box.scrollHeight - 1);
+      box.toggleAttribute('data-left', box.scrollLeft > 0);
       box.style.setProperty('--edge-w', `${box.clientWidth}px`);
     };
     mark();

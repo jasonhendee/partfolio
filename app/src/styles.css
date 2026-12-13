@@ -112,8 +112,14 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
 .grid tr.totals > .col-name { z-index: 3; }
 .foot-total { cursor: default; }
 
-/* The name column stays put while shop columns scroll sideways. */
+/* The name column stays put while shop columns scroll sideways, with a soft shadow on its right edge
+   once columns slide under it (data-left from useScrollEdges). A gradient rather than a box-shadow,
+   which would fade out at each cell's top and bottom. */
 .grid .col-name { position: sticky; left: 0; z-index: 1; min-width: var(--name-w); }
+.grid thead .col-name::before, .grid tbody .col-name::after, .grid tr.totals > .col-name::after { content: ''; position: absolute; top: 0; bottom: -1px; left: 100%; width: 12px; pointer-events: none; opacity: 0; transition: opacity 150ms; background: linear-gradient(to right, rgb(0 0 0 / 0.035), rgb(0 0 0 / 0.012) 45%, rgb(0 0 0 / 0)); }
+.table-wrap[data-left] .grid thead .col-name::before, .table-wrap[data-left] .grid tbody .col-name::after, .table-wrap[data-left] .grid tr.totals > .col-name::after { opacity: 1; }
+/* The totals row's name cell keeps its right line while scrolled, so its edge lines up with the rows above. */
+.table-wrap[data-left] .grid tr.totals > .col-name { border-right: 1px solid var(--line); }
 /* Width 1% keeps these columns at their minimum, so spare width goes to the name column. */
 .col-pn { min-width: 130px; width: 1%; }
 .col-custom { min-width: 110px; width: 1%; }
