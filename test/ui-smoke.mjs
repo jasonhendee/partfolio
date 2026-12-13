@@ -1092,6 +1092,17 @@ try {
     await search('');
     await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'clearing it shows every order');
   }
+  {
+    // A shop's menu opens the orders panel on just that shop's orders; the Orders button shows them all.
+    await click('.mantine-Drawer-close');
+    await until(() => js(`!document.querySelector('[data-orders]')`), 'the orders panel closes');
+    await shopAction('amazon', 'Show orders');
+    await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 2 && document.querySelector('[data-orders-shop]').value.startsWith('Amazon')`), "Show orders in a shop's menu shows only that shop's orders");
+    await click('.mantine-Drawer-close');
+    await until(() => js(`!document.querySelector('[data-orders]')`), 'the orders panel closes again');
+    await click('[data-action=orders]');
+    await until(() => js(`document.querySelectorAll('[data-orders] [data-order]').length === 3`), 'the Orders button shows every shop again');
+  }
   const first = orderList()[1].id;
   {
     const ids = orderList()[1].items.map((i) => i.part);

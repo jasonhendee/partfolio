@@ -439,10 +439,10 @@ export function orderStatus(o) {
 
 // Every order in the project. Those still on their way come first, by when their parts start to
 // arrive (undated last), then by when they were placed. Received orders fold away under Received, newest first.
-export function OrdersDrawer({ g, opened, onClose }) {
+// `only` is the shop it shows, or '' for every shop.
+export function OrdersDrawer({ g, opened, onClose, only, setOnly }) {
   const done = (o) => orderDelivery(o, today()).state === 'received';
   // With orders at more than one shop, the list can show just one shop's.
-  const [only, setOnly] = useState('');
   const [archiveOpen, setArchiveOpen] = useState(false);
   // The search finds orders with a part that matches, the same way the grid's search does.
   const [query, setQuery] = useState('');

@@ -42,6 +42,8 @@ export function ProjectPage({ groupId, projectId }) {
   const { data, error, act } = usePage(() => loadProject(groupId, projectId));
   const [editing, setEditing] = useState(null);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  // The one shop the orders panel shows, or '' for every shop.
+  const [ordersShop, setOrdersShop] = useState('');
   const [, redraw] = useReducer((n) => n + 1, 0);
   const phone = usePhone();
   // Collapsed sections, by name, remembered per project in this browser.
@@ -81,7 +83,11 @@ export function ProjectPage({ groupId, projectId }) {
     kinds: kindsOf(settings).filter((k) => !project.shops.some((id) => shops[id]) || project.shops.some((id) => shops[id] && offers(shops[id], k.id))),
     kindName: (id) => kindsOf(settings).find((k) => k.id === id)?.name ?? id,
     $: (n) => money(n, settings.currency),
-    showOrders: () => setOrdersOpen(true),
+    // Opens the orders panel, on one shop's orders when given one.
+    showOrders: (shop = '') => {
+      setOrdersShop(shop);
+      setOrdersOpen(true);
+    },
   };
   const { columns } = g;
 
@@ -179,7 +185,7 @@ export function ProjectPage({ groupId, projectId }) {
       key: 'orders',
       label: `Orders (${g.orders.length})`,
       icon: <IconPackage size={16} />,
-      onClick: () => setOrdersOpen(true),
+      onClick: () => g.showOrders(),
     },
   ];
   // On a phone, the legend's old-prices menu lives in the project menu instead.
@@ -419,7 +425,7 @@ export function ProjectPage({ groupId, projectId }) {
           </Table.Tfoot>
         </Table>
       )}
-      <OrdersDrawer g={g} opened={ordersOpen} onClose={() => setOrdersOpen(false)} />
+      <OrdersDrawer g={g} opened={ordersOpen} onClose={() => setOrdersOpen(false)} only={ordersShop} setOnly={setOrdersShop} />
       {phone && <PartSheet g={g} part={editingPart} shop={editing?.shop} />}
     </Page>
   );
@@ -703,6 +709,11 @@ export function ShopMenu({ g, shop, children }) {
             Record an order
           </Menu.Item>
         )}
+        {g.orders.some((o) => o.shop === shop) ? (
+          <Menu.Item onClick={() => g.showOrders(shop)} rightSection={<IconPackage size={14} />} data-shop-orders={shop}>
+            Show orders
+          </Menu.Item>
+        ) : null}
         {openPrices(g, shop).length ? (
           <Menu.Item onClick={() => markSeen(g, shop)} rightSection={<IconClockCheck size={14} />} data-shop-current={shop}>
             Prices still current
@@ -713,7 +724,7 @@ export function ShopMenu({ g, shop, children }) {
             Open website
           </Menu.Item>
         )}
-        {(orderable || v.url || openPrices(g, shop).length > 0) && <Menu.Divider />}
+        {(orderable || v.url || openPrices(g, shop).length > 0 || g.orders.some((o) => o.shop === shop)) && <Menu.Divider />}
         {g.orders.some((o) => o.shop === shop) ? (
           <Menu.Item disabled rightSection={<IconLock size={14} />} title={`${v.name} has orders in this project, so it stays.`}>
             Remove from project
