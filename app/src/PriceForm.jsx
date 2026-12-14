@@ -188,7 +188,7 @@ export function PriceForm({ g, part, shop, close = () => g.setEditing(null) }) {
         <Group gap="xs" justify="space-between" align="flex-end" wrap="nowrap">
           {field('days', { label: 'Arrives in', placeholder: '–', inputMode: 'numeric', rightSection: <Text size="xs" c="dimmed">days</Text>, rightSectionWidth: 44, 'data-days': true })}
           {orderable ? (
-            <Button size="xs" variant="light" leftSection={<IconReceipt size={14} />} onClick={record} disabled={!String(v.price).trim()} data-record-order>
+            <Button size="xs" variant="light" leftSection={<IconReceipt size={14} />} onClick={record} disabled={!String(v.price).trim()} flex="none" data-record-order>
               Record order
             </Button>
           ) : null}
