@@ -2,18 +2,18 @@ import '@mantine/core/styles.layer.css';
 import '@mantine/notifications/styles.layer.css';
 import '@mantine/dates/styles.layer.css';
 import './styles.css';
-import { ActionIcon, Anchor, AppShell, Button, Center, Container, Group, List, Loader, MantineProvider, Menu, Stack, Text, createTheme } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, AppShell, Button, Center, Container, Group, List, Loader, MantineProvider, Menu, Stack, Text, createTheme } from '@mantine/core';
 import { DatesProvider } from '@mantine/dates';
 import { useHash, useWindowEvent } from '@mantine/hooks';
 import { ModalsProvider, useModals } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
-import { IconCloudCheck, IconCloudUpload, IconDotsVertical, IconLock, IconLogout, IconRobot, IconSettings, IconGitMerge } from '@tabler/icons-react';
+import { IconCloudCheck, IconCloudUpload, IconDotsVertical, IconFlask, IconLock, IconLogout, IconRobot, IconSettings, IconGitMerge } from '@tabler/icons-react';
 import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { backupAfter } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { ConnectPage } from './Connect.jsx';
-import { connection, disconnect } from './github.js';
+import { connection, disconnect, resetDemo } from './github.js';
 import { AGENTS_TITLE, AgentsPage } from './AgentsPage.jsx';
 import { PRIVACY_TITLE, PrivacyPage } from './PrivacyPage.jsx';
 import { ProjectPage } from './ProjectPage.jsx';
@@ -22,7 +22,7 @@ import { SettingsDialog } from './SettingsPage.jsx';
 import { ShopsPage } from './ShopsPage.jsx';
 import { Dialog } from './Dialog.jsx';
 import { Arrivals } from './Arrivals.jsx';
-import { Refresh, notify } from './ui.jsx';
+import { Refresh, askConfirm, notify } from './ui.jsx';
 
 const theme = createTheme({
   primaryColor: 'blue',
@@ -189,6 +189,7 @@ function App() {
       </AppShell.Header>
       <AppShell.Main className="main">
         <Refresh.Provider value={rev}>
+          <DemoBanner />
           {page}
           <SettingsDialog opened={setting != null} tab={setting} onTab={(t) => location.replace(`#/settings/${t}`)} onClose={close} />
           <ReadingDialog opened={dialog === 'agents'} icon={IconRobot} title={AGENTS_TITLE} onClose={close}>
@@ -344,11 +345,49 @@ function Backup() {
   );
 }
 
+const inDemo = () => api.HOSTED && Boolean(connection()?.demo);
+
+// Leaving the demo forgets it and goes to the page for connecting a repo.
+async function leaveDemo() {
+  if (!(await askConfirm('Leave the demo', 'Leave the demo and connect your own repo? What you changed in the demo will be lost.', 'Leave demo'))) return;
+  disconnect();
+  location.replace('#/');
+  location.reload();
+}
+
+// The demo says plainly where its lists live, with a way to start over or to connect for real.
+function DemoBanner() {
+  if (!inDemo()) return null;
+  const reset = async () => {
+    if (!(await askConfirm('Reset the demo', 'Put the demo back the way it started? What you changed in it will be lost.', 'Reset'))) return;
+    resetDemo();
+    location.reload();
+  };
+  return (
+    <Alert variant="light" color="blue" mb="md" p="xs" icon={<IconFlask size={18} />} data-demo>
+      <Group gap="xs" justify="space-between">
+        <Text size="sm" flex="1 1 320px">
+          This is a demo. Your changes stay only in this browser, and can vanish whenever it clears its storage. To keep your own lists, connect a private GitHub repo.
+        </Text>
+        <Group gap="xs" wrap="nowrap">
+          <Button size="compact-sm" variant="subtle" onClick={reset} data-demo-reset>
+            Reset demo
+          </Button>
+          <Button size="compact-sm" onClick={leaveDemo} data-demo-leave>
+            Connect your own repo
+          </Button>
+        </Group>
+      </Group>
+    </Alert>
+  );
+}
+
 // The web app's menu: tips for using an agent with your data, and disconnecting this browser.
 function AccountMenu() {
   const auth = api.HOSTED && connection();
   if (!auth) return null;
   const leave = async () => {
+    if (auth.demo) return leaveDemo();
     const { changed } = await api.backupStatus();
     const lose = changed ? ` ${changed} change${changed === 1 ? '' : 's'} not backed up yet will be lost.` : '';
     if (!window.confirm(`Disconnect this browser from ${auth.repo}? You'll need your key to connect again.${lose}`)) return;
@@ -363,7 +402,7 @@ function AccountMenu() {
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Label>{auth.repo}</Menu.Label>
+        <Menu.Label>{auth.demo ? 'Demo' : auth.repo}</Menu.Label>
         <Menu.Item component="a" href="#/agents" rightSection={<IconRobot size={14} />}>
           Use your own AI agent
         </Menu.Item>
@@ -371,7 +410,7 @@ function AccountMenu() {
           Privacy
         </Menu.Item>
         <Menu.Item color="red" rightSection={<IconLogout size={14} />} onClick={leave} data-disconnect>
-          Disconnect
+          {auth.demo ? 'Leave demo' : 'Disconnect'}
         </Menu.Item>
       </Menu.Dropdown>
     </Menu>

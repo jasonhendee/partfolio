@@ -5,7 +5,8 @@
 // edit is applied again to the fresh copy.
 
 import { respond } from '../../lib/api.mjs';
-import { createCopy } from './github.js';
+import { connection, createCopy } from './github.js';
+import { SAMPLE } from './sample.js';
 
 // True in the web app, which keeps your data in your own GitHub repo instead of on a local server.
 export const HOSTED = import.meta.env.VITE_HOSTED === '1';
@@ -15,7 +16,7 @@ let copy;
 
 // Opens this browser's copy of the repo and brings in what changed on GitHub. Web app only.
 export async function open() {
-  copy = createCopy();
+  copy = createCopy(connection(), SAMPLE);
   try {
     await copy.pull();
   } catch (e) {

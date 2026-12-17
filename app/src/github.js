@@ -6,8 +6,9 @@ import { createRecords } from '../../lib/records.mjs';
 
 const AUTH = 'partfolio:auth';
 const COPY = 'partfolio:copy';
+const DEMO = 'partfolio:demo';
 
-// { repo: 'owner/name', branch, token }, or null before connecting.
+// { repo: 'owner/name', branch, token }, { demo: true } in the demo, or null before connecting.
 export const connection = () => JSON.parse(localStorage.getItem(AUTH) ?? 'null');
 
 // The files changed both here and on GitHub since the last back up.
@@ -47,6 +48,13 @@ async function github(auth, method, path, body, raw) {
 
 const blank = (auth) => ({ repo: auth?.repo, head: null, tree: null, shas: {}, base: {}, local: {}, modified: {}, since: null, clash: [] });
 
+// The demo's copy starts as the sample files, standing in for what GitHub would have.
+function sample(files) {
+  const now = new Date().toISOString();
+  const paths = Object.keys(files);
+  return { ...blank(null), shas: Object.fromEntries(paths.map((p) => [p, 'sample'])), base: { ...files }, modified: Object.fromEntries(paths.map((p) => [p, now])) };
+}
+
 const bytesToBase64 = (text) => {
   let binary = '';
   for (const b of new TextEncoder().encode(text)) binary += String.fromCharCode(b);
@@ -54,10 +62,12 @@ const bytesToBase64 = (text) => {
 };
 const urlPath = (p) => p.split('/').map(encodeURIComponent).join('/');
 
-export function createCopy(auth = connection()) {
-  const stored = JSON.parse(localStorage.getItem(COPY) ?? 'null');
-  let copy = stored?.repo === auth?.repo ? stored : blank(auth);
-  const persist = () => localStorage.setItem(COPY, JSON.stringify(copy));
+// `sampleFiles` holds the demo's files by path, for when this browser is in the demo.
+export function createCopy(auth = connection(), sampleFiles = {}) {
+  const key = auth?.demo ? DEMO : COPY;
+  const stored = JSON.parse(localStorage.getItem(key) ?? 'null');
+  let copy = auth?.demo ? (stored ?? sample(sampleFiles)) : stored?.repo === auth?.repo ? stored : blank(auth);
+  const persist = () => localStorage.setItem(key, JSON.stringify(copy));
   const now = () => new Date().toISOString();
   const pending = () => Object.keys(copy.local);
   const onGitHub = (p) => p in copy.shas;
@@ -197,8 +207,19 @@ export function createCopy(auth = connection()) {
     return status();
   }
 
+  // The demo has no GitHub behind it: nothing comes in, and there is nowhere to back up to.
+  if (auth?.demo) return { records, pull: async () => false, push: async () => ({ repo: false }), status: () => ({ repo: false }), pending: () => 0 };
   return { records, pull, push, status, pending: () => pending().length };
 }
+
+// Opens the demo in this browser, from the sample, with no GitHub account.
+export function startDemo() {
+  localStorage.removeItem(DEMO);
+  localStorage.setItem(AUTH, JSON.stringify({ demo: true }));
+}
+
+// Puts the demo back to the sample.
+export const resetDemo = () => localStorage.removeItem(DEMO);
 
 // Checks the repo and key, then remembers them in this browser. Refuses a public repo.
 export async function connect(repo, token) {
@@ -215,4 +236,5 @@ export async function connect(repo, token) {
 export function disconnect() {
   localStorage.removeItem(AUTH);
   localStorage.removeItem(COPY);
+  localStorage.removeItem(DEMO);
 }

@@ -21,6 +21,11 @@ const P = 'tacoma/front-end-refresh';
 rmSync(copy, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 cpSync(join(appRoot, 'example'), copy, { recursive: true });
+// The example's order is due on a fixed day; push it far ahead so it never turns late as the calendar moves on.
+{
+  const file = join(copy, 'orders.json');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('"expected": "2026-12-15"', '"expected": "2099-12-15"'));
+}
 
 const cli = (...args) => execFileSync('node', [join(appRoot, 'bin/partfolio.mjs'), ...args, '--data', copy], { encoding: 'utf8' });
 const planJson = () => JSON.parse(cli('plan', P, '--json'));
@@ -673,7 +678,7 @@ try {
   {
     // An ordered part's date lives on its line in the order.
     const itemOf = (id) => orderList().flatMap((o) => o.items).find((i) => i.part === id);
-    assert.equal(await textOf('[data-key="o2f4:expected"]'), 'Dec 15, 2026', "an ordered part shows its line's date");
+    assert.equal(await textOf('[data-key="o2f4:expected"]'), 'Dec 15, 2099', "an ordered part shows its line's date");
     await click('[data-key="o2f4:expected"]');
     await until(() => js(`!!document.querySelector('.mantine-DatePickerInput-day')`), 'the expected by cell opens a calendar');
     assert.equal(await js(`document.querySelector('.mantine-DatePickerInput-weekday').textContent`), 'Su', 'calendars start on Sunday');
@@ -978,7 +983,8 @@ try {
   await fill({ order: 'A-2' });
   await pickDate('[data-order-form] [data-date=expected]', '2026-12-20');
   assert.equal(await js(`!!document.querySelector('[data-order-form] [data-due-split]')`), false, 'a single part has no Different days');
-  assert.equal(await textOf('[data-order-form] [data-line-expected=f9d1]'), 'Expected Dec 20, 2026', "the order's Expected date shows on each ticked row");
+  assert.equal(await textOf('[data-order-form] [data-item-expected-fixed=f9d1]'), 'Dec 20, 2026', "the order's Expected date shows on each ticked row, under Expected");
+  assert.equal(await textOf('[data-order-form] [data-item-received-fixed=f9d1]'), '–', 'and a dash under Received until it comes');
   await submit();
   await until(() => orderList().length === 3, 'a second order at the same shop');
   assert.deepEqual(orderList()[2].items, [{ ...lineOf('f9d1'), expected: '2026-12-20' }], 'the second order takes the rest, with its Expected date on the line');
@@ -1006,6 +1012,7 @@ try {
     assert.equal(await js(`document.querySelector('[data-order-form] [data-due-split]').checked`), false, 'off while they share a day');
     await click('[data-order-form] [data-due-split]');
     await until(() => js(`document.querySelectorAll('[data-order-form] [data-item-expected]').length === ${items.length}`), 'each part gets an Expected date');
+    assert.match(await textOf('[data-order-form] [data-order-date-heads]'), /^Expected/, 'the dates beside the parts are headed Expected');
     await pickDate(`[data-item-expected="${items[0].part}"]`, '2027-01-08');
     await submit();
     await until(() => orderList().find((o) => o.id === id).items[0].expected === '2027-01-08', 'the part picked saves its own day');
@@ -1014,6 +1021,12 @@ try {
     await until(() => textOf(`[data-key="${items[0].part}:expected"]`).then((t) => t === 'Jan 8, 2027'), 'the row shows its own day');
     await click(`[data-open-order="${items[0].part}"]`);
     await until(() => js(`document.querySelector('[data-order-form] [data-due-split]')?.checked === true`), 'an order whose parts differ opens with Different days on');
+    await pickDate('[data-order-form] [data-date=received]', '2026-12-12');
+    await sleep(200);
+    assert.equal(await js(`document.querySelectorAll('[data-order-form] [data-item-expected]').length`), items.length, 'with the whole order received, each part still shows its Expected date');
+    assert.equal(await textOf(`[data-order-form] [data-item-received-fixed="${items[0].part}"]`), 'Dec 12, 2026', "and the order's Received date beside it, to read only");
+    assert.match(await textOf('[data-order-form] [data-order-date-heads]'), /^ExpectedReceived$/, 'under both headings');
+    assert.ok(await js(`!!document.querySelector('[data-order-form] [data-item-expected="${items[0].part}"]').closest('.mantine-Group-root').parentElement.textContent.includes('$')`), 'a dated row keeps its price on a wide screen');
     await js(`[...document.querySelectorAll('[data-order-form] button')].find((b) => b.textContent === 'Cancel').click()`);
     await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
   }
@@ -1179,6 +1192,7 @@ try {
     await until(() => js(`!!document.querySelector('[data-order-form] [data-split]')`), 'the first order opens');
     await click('[data-order-form] [data-split]');
     await until(() => js(`document.querySelectorAll('[data-order-form] [data-item-received]').length === ${items.length}`), 'each part gets a received date when they came separately');
+    assert.match(await textOf('[data-order-form] [data-order-date-heads]'), /Received$/, 'and Received');
     await pickDate(`[data-item-received="${items[0].part}"]`, todayIso);
     await submit();
     await until(() => orderList()[1].items[0].received === todayIso, "one part's received date is saved on its item");
@@ -1437,8 +1451,30 @@ try {
     await js(`window.dispatchEvent(new Event('focus'))`);
     await until(async () => (await textOf('[data-arrivals]')) === '2 due', 'a late part and one due today show in the top bar');
     await click('[data-arrivals]');
-    await until(() => js(`document.querySelectorAll('[data-arrivals-dialog] [data-arrival]').length === 2`), 'the button lists them');
+    await until(() => js(`document.querySelectorAll('[data-arrivals-dialog] [data-arrival-order=due] [data-arrival]').length === 2`), 'the button lists them');
     assert.equal(await js(`document.querySelector('[data-arrivals-save]').disabled`), true, 'nothing is checked in until a part is ticked');
+    assert.equal(await textOf('[data-arrivals-dialog] .mantine-Modal-title'), 'Arriving', 'the dialog is called Arriving');
+    assert.equal(await js(`document.querySelector('[data-arrivals-coming-toggle]').getAttribute('aria-expanded')`), 'true', 'parts due later show under On the way');
+    assert.match(await textOf('[data-arrivals-coming-toggle]'), /^On the way \(\d+\)$/, 'which says how many there are');
+    await click('[data-arrivals-coming-toggle]');
+    await until(() => js(`document.querySelector('[data-arrivals-coming-toggle]').getAttribute('aria-expanded') === 'false'`), 'and folds away');
+    assert.equal(await js(`getComputedStyle(document.querySelector('[data-arrivals-footer]')).position`), 'sticky', 'the date and Check in stay at the bottom');
+    const searchArrivals = (text) => js(`(() => { const el = document.querySelector('[data-arrivals-search]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(text)}); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await searchArrivals('oil');
+    await until(() => js(`document.querySelector('[data-arrivals-coming-toggle]').getAttribute('aria-expanded') === 'true'`), 'a search opens On the way');
+    const listed = () => js(`[...document.querySelectorAll('[data-arrivals-dialog] [data-arrival]')].map((el) => el.dataset.arrival).join()`);
+    assert.match(await listed(), /o2f4/, 'and finds a part due later');
+    assert.doesNotMatch(await listed(), /h8b3|t2m6/, 'and leaves out the parts that do not match');
+    await searchArrivals('maker');
+    await until(async () => (await listed()) === 'h8b3,t2m6', 'a search finds parts by their shop too');
+    await searchArrivals('nothing like it');
+    await until(() => js(`!!document.querySelector('[data-arrivals-none]')`), 'a search with no match says so');
+    await type('[data-arrivals-search]', 'oil');
+    await until(() => js(`document.querySelector('[data-arrivals-search]').value === 'oil'`), 'typing in the search');
+    await press('Escape');
+    await until(() => js(`document.querySelector('[data-arrivals-search]')?.value === ''`), 'Escape in a search clears it');
+    await sleep(300);
+    assert.ok(await js(`!!document.querySelector('[data-arrivals-dialog] form')`), 'and leaves the dialog open');
     await click('[data-arrival=h8b3]');
     await pickDate('[data-arrivals-date]', iso(1));
     await click('[data-arrivals-save]');
@@ -1450,7 +1486,11 @@ try {
     await click('[data-arrivals-save]');
     await until(() => saved().items[1].received === iso(0), 'the other part is checked in today');
     assert.equal(saved().items[0].received, iso(1), 'and the part that came another day keeps its own date');
-    await until(() => js(`!document.querySelector('[data-arrivals]') && !document.querySelector('[data-arrivals-dialog]')`), 'with nothing left due, the button and its dialog go');
+    await until(() => js(`!document.querySelector('[data-arrivals-dialog] form') && document.querySelector('[data-arrivals]')?.title === 'Parts on the way'`), 'with nothing left due, the dialog closes and the button stays quiet for parts on the way');
+    await click('[data-arrivals]');
+    await until(async () => /o2f4/.test(await listed()) && !/h8b3|t2m6/.test(await listed()), 'with nothing due, the parts on the way show open');
+    await press('Escape');
+    await until(() => js(`!document.querySelector('[data-arrivals-dialog] form')`), 'and the dialog closes');
     await idle();
   }
 

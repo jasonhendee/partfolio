@@ -1,0 +1,154 @@
+{
+  "name": "Christmas list",
+  "added": "2026-11-20",
+  "term": "Gift",
+  "sectionTerm": "Person",
+  "shops": [
+    "amazon",
+    "target",
+    "rei",
+    "corner-books",
+    "clay-studio"
+  ],
+  "columns": [
+    {
+      "id": "wrapped",
+      "name": "Wrapped?",
+      "type": "check",
+      "at": 4
+    }
+  ],
+  "sections": [
+    {
+      "name": "Mom",
+      "parts": [
+        {
+          "id": "m4d1",
+          "name": "Cast iron Dutch oven, 6 qt",
+          "qty": 1,
+          "prices": {
+            "amazon": {
+              "price": 79.9
+            },
+            "target": {
+              "price": 84.99
+            }
+          },
+          "fields": {
+            "wrapped": true
+          }
+        },
+        {
+          "id": "m7p2",
+          "name": "Pottery class for two",
+          "qty": 1,
+          "prices": {
+            "clay-studio": {
+              "price": 120
+            }
+          },
+          "kind": "experience"
+        }
+      ]
+    },
+    {
+      "name": "Dad",
+      "parts": [
+        {
+          "id": "d2h5",
+          "name": "Rechargeable headlamp",
+          "qty": 1,
+          "prices": {
+            "amazon": {
+              "price": 44.95
+            },
+            "rei": {
+              "price": 49.95
+            }
+          }
+        },
+        {
+          "id": "d9b3",
+          "name": "Book: a history of the American road trip",
+          "qty": 1,
+          "prices": {
+            "amazon": {
+              "price": 15.49
+            },
+            "corner-books": {
+              "price": 18
+            }
+          },
+          "notes": "Corner Books wraps it for free."
+        }
+      ]
+    },
+    {
+      "name": "Maya",
+      "parts": [
+        {
+          "id": "y3w8",
+          "name": "Watercolor paint set, 36 colors",
+          "qty": 1,
+          "prices": {
+            "amazon": {
+              "price": 32
+            },
+            "target": {
+              "price": 34.99
+            }
+          }
+        },
+        {
+          "id": "y6s1",
+          "name": "Sketchbooks",
+          "qty": 2,
+          "prices": {
+            "amazon": {
+              "price": 9.5,
+              "pack": 2
+            },
+            "target": {
+              "price": 5.99
+            }
+          }
+        },
+        {
+          "id": "y1t4",
+          "name": "Wireless earbuds",
+          "qty": 0,
+          "prices": {
+            "amazon": {
+              "price": 59.99
+            },
+            "target": {
+              "price": 49.99
+            }
+          },
+          "notes": "Only if the paint set is out of stock."
+        }
+      ]
+    },
+    {
+      "name": "Grandpa",
+      "parts": [
+        {
+          "id": "g5k7",
+          "name": "Wool throw blanket",
+          "qty": 1,
+          "prices": {
+            "amazon": {
+              "price": 42
+            },
+            "target": {
+              "price": 39.99
+            },
+            "rei": {
+              "price": 64.95
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

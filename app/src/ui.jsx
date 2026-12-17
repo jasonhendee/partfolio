@@ -40,6 +40,22 @@ function useScrollEdges() {
 
 // The phone layout: a narrow window, or a touch screen too short for the grid, like a phone held
 // sideways. styles.css repeats this query; keep the two the same.
+// Escape in a search box with text in it clears the box and does nothing else, so it doesn't also
+// close the dialog or popup the box is in. Mantine closes those from listeners that run first, so this
+// one listens on the window as the page loads, ahead of them. Mark a search box with data-search-box.
+window.addEventListener(
+  'keydown',
+  (e) => {
+    const box = e.target;
+    if (e.key !== 'Escape' || e.isComposing || !box?.matches?.('input[data-search-box]') || !box.value) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, '');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  },
+  { capture: true },
+);
+
 export const PHONE = '(max-width: 767px), (pointer: coarse) and (max-height: 500px)';
 export const isPhone = () => window.matchMedia(PHONE).matches;
 export const usePhone = () => useMediaQuery(PHONE, isPhone(), { getInitialValueInEffect: false });

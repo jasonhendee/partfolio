@@ -245,7 +245,7 @@ export function ProjectPage({ groupId, projectId }) {
           rightSection={query ? <CloseButton size="sm" aria-label="Clear search" data-clear-search onClick={() => setQuery('')} /> : null}
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
-          onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+          data-search-box
           w={phone ? undefined : 220}
           flex={phone ? 1 : undefined}
           data-search

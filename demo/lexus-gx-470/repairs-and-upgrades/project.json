@@ -1,0 +1,223 @@
+{
+  "name": "Repairs and upgrades",
+  "added": "2026-12-10",
+  "shops": [
+    "amayama",
+    "bell-lexus-north-scottsdale",
+    "camelback-toyota",
+    "ebay",
+    "gromaudio",
+    "weathertech"
+  ],
+  "columns": [
+    {
+      "id": "name-code",
+      "name": "Part Name Code",
+      "type": "text",
+      "at": 1
+    }
+  ],
+  "sections": [
+    {
+      "name": "Keys",
+      "parts": [
+        {
+          "id": "fp44",
+          "name": "Transmitter Assy, Door Control",
+          "qty": 1,
+          "prices": {
+            "bell-lexus-north-scottsdale": {
+              "price": 156.2,
+              "url": "https://parts.belllexusnorthscottsdale.com/products/product/door-control-transmitter-assembly-8907060801"
+            },
+            "camelback-toyota": {
+              "price": 151.12,
+              "url": "https://parts.camelbacktoyota.com/oem-parts/toyota-transmitter-assembly-do-8907060801-b1ba50"
+            }
+          },
+          "partNumber": "89070-60801"
+        },
+        {
+          "id": "dq9c",
+          "name": "Transmitter, Transponder Key Sub",
+          "qty": 1,
+          "prices": {
+            "bell-lexus-north-scottsdale": {
+              "price": 21.64,
+              "url": "https://parts.belllexusnorthscottsdale.com/products/product/transponder-key-sub-transmitter-8978660150"
+            }
+          },
+          "partNumber": "89786-60150"
+        }
+      ]
+    },
+    {
+      "name": "Interior",
+      "parts": [
+        {
+          "id": "k8ux",
+          "name": "Armrest Assy, Front, Rh",
+          "qty": 1,
+          "fields": {
+            "name-code": "74210"
+          },
+          "prices": {
+            "ebay": {
+              "price": 44.99,
+              "url": "https://www.ebay.com/itm/326633396977"
+            }
+          },
+          "partNumber": "74210-60200-A0"
+        },
+        {
+          "id": "rz9p",
+          "name": "Armrest Assy, Front, Lh",
+          "qty": 1,
+          "fields": {
+            "name-code": "74220"
+          },
+          "prices": {
+            "amayama": {
+              "price": 41.57,
+              "seen": "2026-12-12",
+              "url": "https://www.amayama.com/en/part/toyota/7422060200a0",
+              "duties": 6.24,
+              "taxes": 3.78
+            }
+          },
+          "partNumber": "74220-60200-A0"
+        },
+        {
+          "id": "yqbw",
+          "name": "Pocket Sub-Assy, Back Door Trim",
+          "qty": 1,
+          "fields": {
+            "name-code": "67709B"
+          },
+          "prices": {
+            "bell-lexus-north-scottsdale": {
+              "price": 103.31,
+              "url": "https://parts.belllexusnorthscottsdale.com/products/product/back-door-trim-pocket-sub-assembly-6770960030a0"
+            },
+            "amayama": {
+              "price": 50.54,
+              "url": "https://www.amayama.com/en/part/toyota/6770960030a0",
+              "duties": 7.58,
+              "taxes": 4.6
+            }
+          },
+          "partNumber": "67709-60030-A0"
+        },
+        {
+          "id": "xuia",
+          "name": "WeatherTech Floor Mats",
+          "qty": 1,
+          "prices": {
+            "weathertech": {
+              "price": 328.85,
+              "url": "https://www.weathertech.com/floorliner-digitalfit-lexus-gx.html"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Entertainment",
+      "parts": [
+        {
+          "id": "c659",
+          "name": "GROM VLite VT2 CarPlay and Android Auto Integration System",
+          "qty": 1,
+          "prices": {
+            "gromaudio": {
+              "price": 569.95,
+              "url": "https://gromaudio.com/store/vlite/select-lexus-toyota-2004-2006-vlite-vt2-for-carplay-and-android-auto-integration-kit-navigation-upgrade.html"
+            }
+          },
+          "partNumber": "LEX4VT2"
+        }
+      ]
+    },
+    {
+      "name": "Suspension",
+      "parts": [
+        {
+          "id": "tlo9",
+          "name": "Front Shock Absorber",
+          "qty": 2,
+          "fields": {
+            "name-code": "48510(RH)/48520(LH)"
+          },
+          "prices": {
+            "bell-lexus-north-scottsdale": {
+              "price": 246,
+              "url": "https://parts.belllexusnorthscottsdale.com/products/product/front-shock-absorber-assembly-4851060121"
+            },
+            "amayama": {
+              "price": 248.76,
+              "url": "https://www.amayama.com/en/part/toyota/4851060121",
+              "duties": 37.315,
+              "taxes": 22.635
+            },
+            "ebay": {
+              "price": 469.95,
+              "pack": 2
+            }
+          },
+          "partNumber": "48510-60121"
+        },
+        {
+          "id": "fane",
+          "name": "Rear Shock Absorber",
+          "qty": 2,
+          "fields": {
+            "name-code": "48530(RH)/48540(LH)"
+          },
+          "prices": {
+            "bell-lexus-north-scottsdale": {
+              "price": 875.75,
+              "url": "https://parts.belllexusnorthscottsdale.com/products/product/rear-shock-absorber-set-4853069485"
+            },
+            "amayama": {
+              "price": 450.19,
+              "url": "https://www.amayama.com/en/part/toyota/4853069485",
+              "duties": 67.5285,
+              "taxes": 40.9673
+            },
+            "ebay": {
+              "price": 1099.99,
+              "pack": 2,
+              "url": "https://www.ebay.com/itm/255275882162"
+            }
+          },
+          "partNumber": "48530-69485"
+        }
+      ]
+    },
+    {
+      "name": "Steering",
+      "parts": [
+        {
+          "id": "ie3r",
+          "name": "Boot, Steering Rack, NO.1",
+          "qty": 1,
+          "prices": {
+            "bell-lexus-north-scottsdale": {
+              "price": 35.66,
+              "url": "https://parts.belllexusnorthscottsdale.com/products/product/steering-rack-boot-1-4553526030"
+            },
+            "camelback-toyota": {
+              "price": 39.14,
+              "url": "https://parts.camelbacktoyota.com/oem-parts/toyota-rack-and-pinion-bellows-4553526030"
+            },
+            "amayama": {
+              "price": 11.34,
+              "url": "https://www.amayama.com/en/part/toyota/4553526030"
+            }
+          },
+          "partNumber": "45535-26030"
+        }
+      ]
+    }
+  ]
+}

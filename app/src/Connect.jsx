@@ -1,7 +1,7 @@
 // The web app's first page: connects this browser to the owner's private GitHub repo.
 import { Anchor, Button, Container, Image, List, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useState } from 'react';
-import { connect } from './github.js';
+import { connect, startDemo } from './github.js';
 
 const help = (file) => `${import.meta.env.BASE_URL}help/${file}`;
 
@@ -57,6 +57,21 @@ export function ConnectPage({ onConnected }) {
             <Title order={2}>Partfolio</Title>
             <Text c="dimmed" ta="center">
               Your parts lists, with the cheapest shop for every part.
+            </Text>
+          </Stack>
+          <Stack gap={6} align="center">
+            <Button
+              variant="light"
+              onClick={() => {
+                startDemo();
+                onConnected();
+              }}
+              data-try-demo
+            >
+              Try the demo
+            </Button>
+            <Text size="sm" c="dimmed" ta="center">
+              No account needed. It opens two sample lists, a car's repairs and a Christmas list, kept only in this browser.
             </Text>
           </Stack>
           <Text>

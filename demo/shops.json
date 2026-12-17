@@ -1,0 +1,75 @@
+{
+  "amayama": {
+    "name": "Amayama",
+    "url": "https://www.amayama.com/en",
+    "tax": "home",
+    "international": true,
+    "offers": [
+      "part"
+    ]
+  },
+  "bell-lexus-north-scottsdale": {
+    "name": "Bell Lexus North Scottsdale",
+    "tax": 0.0805,
+    "url": "https://parts.belllexusnorthscottsdale.com/"
+  },
+  "camelback-toyota": {
+    "name": "Camelback Toyota",
+    "url": "https://parts.camelbacktoyota.com/",
+    "tax": "home"
+  },
+  "ebay": {
+    "name": "eBay",
+    "url": "https://www.ebay.com/",
+    "tax": "home",
+    "offers": [
+      "part"
+    ]
+  },
+  "gromaudio": {
+    "name": "GROMAudio",
+    "url": "https://gromaudio.com/",
+    "tax": 0,
+    "offers": [
+      "part"
+    ]
+  },
+  "weathertech": {
+    "name": "WeatherTech",
+    "url": "https://www.weathertech.com/",
+    "tax": "home",
+    "offers": [
+      "part"
+    ]
+  },
+  "amazon": {
+    "name": "Amazon",
+    "url": "https://www.amazon.com/",
+    "tax": "home"
+  },
+  "target": {
+    "name": "Target",
+    "url": "https://www.target.com/",
+    "tax": "home"
+  },
+  "rei": {
+    "name": "REI",
+    "url": "https://www.rei.com/",
+    "tax": "home",
+    "offers": [
+      "part"
+    ]
+  },
+  "corner-books": {
+    "name": "Corner Books",
+    "tax": 0.09,
+    "notes": "The bookshop by the park. Gift wraps for free."
+  },
+  "clay-studio": {
+    "name": "Clay Studio",
+    "tax": 0.09,
+    "offers": [
+      "experience"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "currency": "USD",
+  "homeTaxRate": 0.09,
+  "kinds": [
+    {
+      "id": "part",
+      "name": "Part",
+      "taxed": true
+    },
+    {
+      "id": "service",
+      "name": "Service",
+      "taxed": false
+    },
+    {
+      "id": "experience",
+      "name": "Experience",
+      "taxed": false
+    }
+  ],
+  "staleDays": 0
+}

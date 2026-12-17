@@ -1,0 +1,40 @@
+{
+  "g1": {
+    "shop": "gromaudio",
+    "date": "2026-12-04",
+    "tracking": "1Z999AA10123456784",
+    "items": [
+      {
+        "project": "lexus-gx-470/repairs-and-upgrades",
+        "part": "c659",
+        "qty": 1,
+        "price": 569.95,
+        "expected": "2026-12-10",
+        "received": "2026-12-10"
+      }
+    ],
+    "shipping": 23.85,
+    "tax": 0,
+    "fees": 0,
+    "total": 593.8
+  },
+  "c1": {
+    "shop": "amazon",
+    "date": "2026-11-28",
+    "created": "2026-11-28T18:00:00.000Z",
+    "items": [
+      {
+        "project": "holidays/christmas-list",
+        "part": "m4d1",
+        "qty": 1,
+        "price": 79.9,
+        "expected": "2026-12-02",
+        "received": "2026-12-02"
+      }
+    ],
+    "shipping": 0,
+    "tax": 7.19,
+    "fees": 0,
+    "total": 87.09
+  }
+}

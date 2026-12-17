@@ -43,6 +43,7 @@ export function ProjectSwitcher({ list, current }) {
           value={search}
           placeholder="Search projects"
           aria-label="Search projects"
+          data-search-box
           onChange={(e) => {
             setSearch(e.currentTarget.value);
             combobox.selectFirstOption();

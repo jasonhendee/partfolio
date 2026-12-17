@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { allParts, arrivals, arrivesBy, checkIn, check, columnOrder, defaultKind, delivery, isWebUrl, kindsOf, moveDates, orderDelivery, orderEstimate, plan, projectOrders, receivedOn, staleDays, webUrl } from '../lib/partfolio.mjs';
+import { allParts, arrivals, arrivesBy, checkIn, onTheWay, check, columnOrder, defaultKind, delivery, isWebUrl, kindsOf, moveDates, orderDelivery, orderEstimate, plan, projectOrders, receivedOn, staleDays, webUrl } from '../lib/partfolio.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
 import { dayRange } from '../app/src/format.js';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
@@ -126,6 +126,10 @@ test('the store refuses stale writes, invalid records and names outside the data
   assert.equal(existsSync(join(dir, 'kart/brakes')), false, 'deleting a project removes its folder and journal');
   assert.deepEqual(store.list(), [{ id: 'kart', name: 'Go-kart', projects: [] }]);
   rmSync(dir, { recursive: true });
+});
+
+test("the web app's demo data is valid, with no warnings", () => {
+  assert.equal(execFileSync('node', ['bin/partfolio.mjs', 'validate', '--data', 'demo'], { encoding: 'utf8' }), 'OK\n');
 });
 
 test('validate prints each problem and exits 1 on errors', () => {
@@ -412,6 +416,11 @@ test('parts due today or late show to check in, and checking them in records the
     arrivals(orders, '2026-12-13').map((d) => [d.id, d.item.part, d.late]),
     [['o2', 'd', true], ['o4', 'g', false], ['o4', 'h', true], ['o1', 'a', false]],
     'late orders first, each order kept together, then by shop',
+  );
+  assert.deepEqual(
+    onTheWay({ ...orders, o5: { shop: 'amazon', date: '2026-12-01', items: [item('i', '2026-12-20'), item('j', '2026-12-15')] } }, '2026-12-13').map((d) => [d.id, d.item.part]),
+    [['o1', 'b'], ['o5', 'i'], ['o5', 'j'], ['o2', 'e']],
+    'parts due later, for ones that come early: by the first day each order should come, undated last',
   );
 
   const both = { shop: 'x', date: '2026-12-01', items: [item('a', '2026-12-11'), { ...item('b', '2026-12-11'), project: 'g/q' }] };

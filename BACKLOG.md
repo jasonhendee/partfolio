@@ -2,26 +2,18 @@
 
 Ideas the owner wants to keep in sight, with the decisions made so far. Nothing here is started unless it says so. Use the fictional data in `example/` for any examples here, never the owner's own groups or projects.
 
-## 1. Public demo
-
-Try Partfolio on the live web app with no GitHub setup.
-
-- Seeded from a sample project. The owner picks one with real-world part numbers and prices, and it goes through the same privacy check as the rest of this repo.
-- Each device keeps its own copy in browser storage and can reset it from the app.
-- The demo explains plainly why to connect a private data repo even though the demo works: the demo's data lives only in that browser and can vanish.
-
-## 2. Shop quote and order export
+## 1. Shop quote and order export
 
 - A printable quote of one shop's unordered parts: part numbers, quantities, prices and the expected total. It starts from the shop's menu, like Record an order.
 - The same format for what was ordered from a shop, for records.
 
-## 3. Item types for headings
+## 2. Item types for headings
 
 A heading (a group in the files) can be a type of thing, such as a vehicle, with fields common to that type, such as year, make, model and VIN. VINs and other identifiers are personal data, so they live only in `data/`.
 
-## 4. Move parts to another project
+## 3. Move parts to another project
 
-Select rows, ordered or not, and move them out to a new or existing project. This tidies up a project once the work is done, and it is the groundwork for sharing projects (item 5).
+Select rows, ordered or not, and move them out to a new or existing project. This tidies up a project once the work is done, and it is the groundwork for sharing projects (item 4).
 
 **Done: orders have their own file.** Orders live in `orders.json`, and each item names its project, so one order can cover parts in several projects. A project's Spent counts its own items plus its share of the order's shipping, tax and fees, by item cost, and its Orders list says when an order also covers other projects. Older data is moved over when the app opens. Deleting a project takes its items out of orders, and `validate` warns about an item whose project or part is gone.
 
@@ -30,7 +22,7 @@ Still to work out:
 - The selection UI on desktop and on phones.
 - Whether moving a section moves the whole section, or only its rows.
 
-## 5. Share projects publicly
+## 4. Share projects publicly
 
 Publish a project as a starting point for others, such as a suspension overhaul for a given truck, so another owner can import it and adapt it.
 
@@ -44,11 +36,11 @@ Publish a project as a starting point for others, such as a suspension overhaul 
 
 Journals are not shared. A journal is `journal.md` beside `project.json`: dated notes that an AI agent writes when the owner asks, or when the owner made a decision worth recording. The app doesn't show it today.
 
-## 6. Merge clashes in the local app
+## 5. Merge clashes in the local app
 
 The web app merges a file changed in two places field by field (`lib/merge.mjs`). The local app still takes in GitHub's changes with `git pull --rebase`, so a clash there needs an agent to merge. It could use the same merge.
 
-## 7. Chrome on iPad keeps a stale layout after rotating
+## 6. Chrome on iPad keeps a stale layout after rotating
 
 On an iPad Mini (about 744 wide in portrait, 1133 in landscape), Chrome keeps the width the page loaded at: loaded in portrait, landscape shows the phone layout in the left two thirds of the screen; loaded in landscape, portrait stays on the desktop layout. Reloading doesn't always help. Safari switches layouts correctly, and Chrome's zoom and desktop-site settings make no difference, so the app's breakpoint (767) is behaving.
 

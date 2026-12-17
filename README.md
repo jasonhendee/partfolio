@@ -8,6 +8,8 @@ Partfolio is a parts list that works like a spreadsheet. Each project has parts 
 
 Go to **https://jasonhendee.github.io/partfolio/** on any computer, phone or tablet. There is nothing to install, and you always get the latest version.
 
+To look around first, click **Try the demo**. It needs no account and opens two sample lists, a car's repairs and a Christmas list. The demo keeps its changes only in that browser, where they can vanish, so connect your own repo for lists you want to keep.
+
 Your lists live in a private repo in your own free GitHub account, and only you can see them. The page walks you through the setup:
 
 1. Make a free GitHub account, if you don't have one.
