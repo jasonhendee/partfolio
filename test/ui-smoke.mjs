@@ -208,6 +208,7 @@ try {
   await until(() => js(`document.querySelectorAll('tr.part').length === 12`), 'the grid lists every part');
   await footerMatchesPlan('example as loaded');
   assert.equal(await js(`document.querySelector('table.grid').offsetWidth <= document.querySelector('.table-wrap').clientWidth`), true, 'the whole grid fits a desktop window');
+  assert.equal(await js(`(() => { const w = document.querySelector('.table-wrap'); return w.scrollHeight <= Math.max(w.clientHeight, w.querySelector('table').offsetHeight); })()`), true, 'nothing hangs past the grid to make it scroll when its rows fit');
   await shot('grid.png');
   {
     // A narrow desktop window gets the phone list, and the wheel over it scrolls the page.

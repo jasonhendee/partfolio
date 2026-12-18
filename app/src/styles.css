@@ -127,6 +127,8 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']), a[href] { cu
    which would fade out at each cell's top and bottom. */
 .grid .col-name { position: sticky; left: 0; z-index: 1; min-width: var(--name-w); }
 .grid thead .col-name::before, .grid tbody .col-name::after, .grid tr.totals > .col-name::after { content: ''; position: absolute; top: 0; bottom: -1px; left: 100%; width: 12px; pointer-events: none; opacity: 0; transition: opacity 150ms; background: linear-gradient(to right, rgb(0 0 0 / 0.022), rgb(0 0 0 / 0.007) 45%, rgb(0 0 0 / 0)); }
+/* The last row's shade stops at the grid's bottom edge, so it can't make the grid scroll by a pixel. */
+.grid tr.totals > .col-name::after { bottom: 0; }
 .table-wrap[data-left] .grid thead .col-name::before, .table-wrap[data-left] .grid tbody .col-name::after, .table-wrap[data-left] .grid tr.totals > .col-name::after { opacity: 1; }
 /* The totals row's name cell keeps its right line while scrolled, so its edge lines up with the rows above. */
 .table-wrap[data-left] .grid tr.totals > .col-name { border-right: 1px solid var(--line); }
