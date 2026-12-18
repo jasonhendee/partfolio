@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { allParts, arrivals, arrivesBy, checkIn, onTheWay, check, columnOrder, defaultKind, delivery, isWebUrl, kindsOf, moveDates, orderDelivery, orderEstimate, plan, projectOrders, receivedOn, staleDays, webUrl } from '../lib/partfolio.mjs';
 import { trackingLinks } from '../lib/tracking.mjs';
-import { dayRange } from '../app/src/format.js';
+import { Day, day, dayRange, onDay, plural, termOf } from '../app/src/format.js';
 import { Conflict, Invalid, createStore } from '../lib/store.mjs';
 import { startServer } from '../lib/server.mjs';
 
@@ -41,6 +41,19 @@ test('sales tax counts toward the landed cost, and ties go to the first shop in 
   assert.deepEqual(picks(plan(settings, shops, project(['b', 'a'], parts))), ['x b 11.5', 'y b 11']);
 });
 
+test('a row pinned to a shop with its price is bought there, even when another is cheaper', () => {
+  const shops = { a: { name: 'A', tax: 0 }, b: { name: 'B', tax: 0 } };
+  const pinned = (pin, prices) => ({ ...part('x', prices), pin });
+  const result = plan(settings, shops, project(['a', 'b'], [pinned('b', { a: { price: 10 }, b: { price: 12 } })]));
+  assert.deepEqual(result.best.x, { shop: 'b', unit: 12, amount: 12, pinned: true, cheapest: { shop: 'a', amount: 10 } }, 'bought at the pinned shop, with what the cheapest would cost');
+  assert.equal(result.shops.b.total, 12, "and counted in that shop's total");
+  assert.deepEqual(plan(settings, shops, project(['a', 'b'], [pinned('a', { a: { price: 10 }, b: { price: 12 } })])).best.x, { shop: 'a', unit: 10, amount: 10, pinned: true }, 'a pin on the cheapest shop costs nothing more');
+  assert.equal(plan(settings, shops, project(['a', 'b'], [pinned('b', { a: { price: 10 } })])).best.x.shop, 'a', 'a pin with no price there goes to the cheapest');
+  const file = project(['a', 'b'], [pinned('b', { a: { price: 10 } }), { ...pinned('c', { a: { price: 1 } }), id: 'y' }, { ...pinned(3, {}), id: 'z' }]);
+  const issues = check('project', file, { shops: { ...shops, c: { name: 'C', tax: 0 } }, settings }).map((i) => `${i.level} ${i.field}`);
+  assert.deepEqual(issues.filter((i) => i.includes('.pin')), ['warning sections[0].parts[0].pin', 'warning sections[0].parts[1].pin', 'error sections[0].parts[2].pin'], 'validate flags a pin it cannot use');
+});
+
 test('qty 0 and ordered rows get no best, and orders count as spent', () => {
   const shops = { a: { name: 'A', tax: 0 } };
   const parts = [part('x', { a: { price: 10 } }), part('kit', { a: { price: 99 } }, { qty: 0 }), part('done', { a: { price: 7 } })];
@@ -56,6 +69,7 @@ test('rows with no price, and shops with no tax rate, are reported', () => {
   assert.deepEqual(totals(result), ['a 50+5+0+0=55']);
   assert.deepEqual(result.unpriced, ['none']);
   assert.deepEqual(result.warnings, ['No price yet for Part none. Not counted in the total.', 'A: tax rate unknown, estimated at the home rate.']);
+  assert.deepEqual(result.missing, { shops: [], prices: ['none'], taxRates: ['a'] });
 });
 
 test('the CLI plan of the example data', () => {
@@ -201,8 +215,8 @@ test('custom columns sit at their zero-based place, and their values must fit th
     { id: 'done', name: 'Installed', type: 'check', at: 5 },
     { id: 'kg', name: 'Weight', type: 'number', at: 99 },
   ];
-  assert.deepEqual(columnOrder({ columns }), ['name', 'col:code', 'partNumber', 'qty', 'shops', 'col:done', 'best', 'spent', 'expected', 'col:kg']);
-  assert.deepEqual(columnOrder({}), ['name', 'partNumber', 'qty', 'shops', 'best', 'spent', 'expected']);
+  assert.deepEqual(columnOrder({ columns }), ['name', 'col:code', 'partNumber', 'qty', 'shops', 'col:done', 'spent', 'best', 'expected', 'col:kg']);
+  assert.deepEqual(columnOrder({}), ['name', 'partNumber', 'qty', 'shops', 'spent', 'best', 'expected']);
   const shops = { a: { name: 'A', tax: 0 } };
   const errors = (parts, extra) => check('project', project(['a'], parts, { columns, ...extra }), { shops }).filter((i) => i.level !== 'warning').map((i) => `${i.field}: ${i.message}`);
   assert.deepEqual(errors([part('x', {}, { fields: { code: '43512', done: true, kg: 1.5 } })]), []);
@@ -388,6 +402,21 @@ test('a listing arrives the days its shop says after the order', () => {
   assert.equal(arrivesBy({ price: 1, days: 3 }, '2026-12-30'), '2027-01-02');
   assert.equal(arrivesBy({ price: 1, days: 0 }, '2026-12-30'), '2026-12-30');
   assert.equal(arrivesBy({ price: 1 }, '2026-12-30'), undefined);
+});
+
+test("a project's word for its rows takes its English plural, irregular ones included", () => {
+  const person = termOf({ term: 'Person' });
+  assert.deepEqual([person.many, person.words, person.count(1), person.count(3), person.a], ['People', 'people', '1 person', '3 people', 'a person']);
+  assert.deepEqual(['Battery', 'Shelf', 'Box', 'Gift idea'].map((w) => termOf({ term: w }).many), ['Batteries', 'Shelves', 'Boxes', 'Gift ideas']);
+  assert.deepEqual([plural(1, 'tax rate'), plural(2, 'tax rate')], ['1 tax rate', '2 tax rates']);
+});
+
+test('a day next to today reads as yesterday, today or tomorrow', () => {
+  const now = '2026-12-17';
+  assert.deepEqual(['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19'].map((d) => day(d, now)), ['Dec 15, 2026', 'yesterday', 'today', 'tomorrow', 'Dec 19, 2026']);
+  assert.deepEqual([Day('2026-12-17', now), Day('2026-12-01', now)], ['Today', 'Dec 1, 2026']);
+  assert.deepEqual([onDay('2026-12-16', now), onDay('2026-12-01', now)], ['yesterday', 'on Dec 1, 2026']);
+  assert.equal(day('', now), '');
 });
 
 test('a span of days shares what its ends share', () => {

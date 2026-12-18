@@ -126,9 +126,10 @@ const openPrice = async (key) => {
 // What each shop column shows: what is left to buy there plus what its orders cost, for shops with something left.
 const shopColumns = (plan) => Object.fromEntries(Object.entries(plan.shops).map(([id, t]) => [id, num(t.total + (plan.ordered[id]?.total ?? 0))]));
 
-// What pointing at a total lists, by piece. With `full`, also its heading, its ordered and to-buy split, and its total.
+// What pointing at a total's cell lists, by piece. With `full`, also its heading, its ordered and to-buy split, and its total.
+// It points near the cell's bottom left corner, away from the amount, since the whole cell shows it.
 async function breakdown(selector, full) {
-  const at = await js(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const at = await js(`(() => { const r = document.querySelector('${selector}').closest('td').getBoundingClientRect(); return { x: r.x + 4, y: r.bottom - 4 }; })()`);
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
   await until(() => js(`!!document.querySelector('[data-breakdown]')`), `the breakdown of ${selector}`);
   const pick = (attr) => js(`Object.fromEntries([...document.querySelectorAll('[data-breakdown] [${attr}]')].map((l) => [l.getAttribute('${attr}'), l.querySelector('[data-amount]').textContent]))`);
@@ -149,15 +150,25 @@ async function footerMatchesPlan(what) {
     Object.entries(plan.best).map(([p, b]) => `${p}:v:${b.shop}`).sort(),
     `${what}: the highlighted cell of each row is its best price`,
   );
-  assert.equal(await js(`document.querySelector('[data-remaining]').textContent`), num(plan.remaining), `${what}: remaining`);
-  assert.equal(await js(`document.querySelector('[data-spent]').textContent`), num(plan.spent), `${what}: spent`);
-  const money = (n) => (n ? num(n) : '');
-  const sections = await js(`[...document.querySelectorAll('tbody[data-section]')].map((s) => [Number(s.dataset.section), s.querySelector('[data-section-best]')?.textContent ?? '', s.querySelector('[data-section-remaining]')?.textContent ?? ''])`);
-  const rest = ({ amount, remaining }) => (amount ? ` (${num(remaining)} remaining)` : '');
+  const cents = (n) => num(Math.round(n * 100) / 100);
+  // A bar leaves out a half with nothing in it.
+  const bar = (spent, remaining, show) => [spent, remaining].filter((n) => Math.round(n * 100)).map(show);
+  assert.deepEqual(await js(`[...document.querySelectorAll('[data-spend-stat] [data-amount]')].map((a) => a.textContent)`), bar(plan.spent, plan.remaining, num), `${what}: the Total card's bar shows spent, then remaining, leaving out $0`);
+  assert.equal(await js(`document.querySelector('[data-spend-stat] [data-total]').textContent`), cents(plan.spent + plan.remaining), `${what}: the Total card`);
+  const whole = (n) => `$${Math.round(n)}`;
+  assert.deepEqual(
+    await js(`Object.fromEntries([...document.querySelectorAll('[data-shop-bar]')].map((el) => [el.dataset.shopBar, [...el.querySelectorAll('[data-amount]')].map((a) => a.textContent)]))`),
+    Object.fromEntries(project().shops.filter((id) => plan.shops[id] || plan.ordered[id]).map((id) => [id, bar(plan.ordered[id]?.total ?? 0, plan.shops[id]?.total ?? 0, whole)])),
+    `${what}: each shop's bar shows what its orders cost, then what is left to buy there`,
+  );
+  const sections = await js(`[...document.querySelectorAll('tbody[data-section]')].map((s) => [Number(s.dataset.section), s.querySelector('[data-section-best]')?.textContent ?? '', [...s.querySelectorAll('[data-section-sub]')].map((a) => a.textContent)])`);
   assert.deepEqual(
     sections,
-    sections.map(([i]) => [i, money(plan.sections[i].amount), rest(plan.sections[i])]),
-    `${what}: each section's total`,
+    sections.map(([i]) => {
+      const { amount, remaining } = plan.sections[i];
+      return [i, amount ? num(amount) : '', amount ? bar(amount - remaining, remaining, cents) : []];
+    }),
+    `${what}: each section's total beside its part count, and its spent and remaining in those columns`,
   );
   return plan;
 }
@@ -237,12 +248,14 @@ try {
     const best = Object.keys(plan.best).length + plan.unpriced.length;
     await click('[data-action=legend]');
     await until(() => js(`!!document.querySelector('[data-phone-legend] [data-legend=best]')`), 'the filter button opens the chips');
+    assert.equal(await js(`!!document.querySelector('[data-phone-legend] [data-legend-clear]')`), false, 'with nothing picked there is nothing to clear');
     await click('[data-phone-legend] [data-legend=best]');
     await until(async () => (await partLines()) === best, 'a phone narrows its list to the picked rows');
     assert.match(await js(`document.querySelector('[data-action=legend]').getAttribute('aria-label')`), /^Showing Needed only$/, 'and the button says what it shows');
+    assert.equal(await textOf('[data-phone-legend] [data-legend-clear]'), 'Clear filter', 'the legend has a clear action');
     await click('[data-phone-legend] [data-legend-clear]');
-    await until(async () => (await partLines()) === 12, 'Show all shows every row again');
-    await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await until(async () => (await partLines()) === 12, 'Clear filter shows every row again');
+    await until(() => js(`!document.querySelector('[data-phone-legend]')`), 'and closes the menu');
     {
       // A tap away from an open menu only closes it; the part under the finger doesn't open.
       if (!(await js(`!!document.querySelector('[data-phone-legend]')`))) await click('[data-action=legend]');
@@ -425,6 +438,7 @@ try {
   assert.deepEqual(await visibleParts(), ['k3f9', 'p7a2', 'b2k6'], 'search finds part numbers');
   assert.equal(await js(`document.querySelectorAll('tbody[data-section]').length`), 1, 'sections without a match are hidden');
   assert.equal(await js(`document.querySelectorAll('tr.add-row').length`), 0, 'no add rows while searching');
+  assert.match(await textOf('tr.section .section-head .nowrap'), /^3 of (\d+) parts · \$[\d,.]+ for all \1$/, "a narrowed section's amount says it is for all its parts");
   await type('[data-search]', 'front disc');
   await until(async () => (await visibleParts()).length === 2, 'every word must match');
   assert.deepEqual(await visibleParts(), ['k3f9', 'p7a2']);
@@ -433,6 +447,29 @@ try {
   await until(() => js(`!!document.querySelector('[data-clear-search]')`), 'a clear button shows while searching');
   await click('[data-clear-search]');
   await until(() => js(`document.querySelectorAll('tr.part').length === 12 && document.querySelector('[data-search]').value === ''`), 'the clear button empties the search');
+
+  // The warnings open from anywhere on their line, and a part named in them is a link to its row,
+  // which opens its folded section and scrolls it into view.
+  await js(`document.querySelector('[data-warnings-toggle] svg').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+  await until(() => js(`!!document.querySelector('[data-reveal=g7w1]')?.checkVisibility()`), 'clicking the warning icon opens the list');
+  assert.equal(await textOf('[data-reveal=g7w1]'), 'Gasket, water outlet', 'the part with no price is named as a link');
+  await click('[data-section-row="2"] [data-collapse]');
+  await until(() => js(`!document.querySelector('tr[data-part=g7w1]')`), 'its section folds');
+  await click('[data-reveal=g7w1]');
+  await until(() => js(`(() => { const r = document.querySelector('tr[data-part=g7w1]')?.getBoundingClientRect(); const box = document.querySelector('.table-wrap').getBoundingClientRect(); return r && r.top >= box.top && r.bottom <= box.bottom; })()`), 'the link opens its section and brings the row into view');
+  {
+    // A section's heading sticks under the column headings while its rows scroll beneath it, once
+    // the link's smooth scroll has settled.
+    await until(async () => { const top = await js(`document.querySelector('.table-wrap').scrollTop`); await sleep(100); return top === (await js(`document.querySelector('.table-wrap').scrollTop`)); }, 'the scroll settles');
+    await js(`document.querySelector('.table-wrap').scrollTo({ top: 0, behavior: 'instant' })`);
+    const row = `document.querySelector('[data-section-row="0"]')`;
+    const below = await js(`${row}.getBoundingClientRect().top`);
+    await js(`document.querySelector('.table-wrap').scrollTo({ top: 60, behavior: 'instant' })`);
+    await until(() => js(`${row}.hasAttribute('data-stuck')`), 'a section heading with rows under it is marked stuck');
+    assert.ok(Math.abs((await js(`${row}.getBoundingClientRect().top`)) - below) < 1, 'and stays where it was, under the column headings');
+    await js(`document.querySelector('.table-wrap').scrollTo({ top: 0, behavior: 'instant' })`);
+    await until(() => js(`!${row}.hasAttribute('data-stuck')`), 'and is not stuck at the top of the grid');
+  }
   {
     const at = await js(`(() => { const r = document.querySelector('[data-key="k3f9:partNumber"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
@@ -512,7 +549,7 @@ try {
   await footerMatchesPlan('after a set price');
 
   await openPrice('l8m4:v:overseas-parts');
-  assert.deepEqual(await js(`[...document.querySelectorAll('.mantine-Popover-dropdown label')].map((l) => l.textContent)`), ['Unit price', 'Sold as a set of', 'Duties for all 2', 'Taxes for all 2', 'Link', 'Arrives in'], 'international price form asks for duties and taxes for the row');
+  assert.deepEqual(await js(`[...document.querySelectorAll('.mantine-Popover-dropdown label')].map((l) => l.textContent)`), ['Unit price', 'Sold as a set of', 'Duties for all 2', 'Taxes for all 2', 'Link', 'Arrives in', 'Pin: buy it here even when another shop is cheaper'], 'international price form asks for duties and taxes for the row');
   await fill({ price: '20', duties: '2.2', taxes: '2' });
   await submit();
   await until(() => part('l8m4').prices['overseas-parts']?.price === 20, 'international price saved');
@@ -522,7 +559,7 @@ try {
   await footerMatchesPlan('after an international price');
 
   assert.equal(await js(`!!document.querySelector('[data-restart]')`), false, 'no restart notice while the server runs the current code');
-  assert.match(await textOf('[data-subtitle]'), /^Added Nov 28, 2026 · Modified [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/, 'the project page shows when it was added and last changed');
+  assert.match(await textOf('[data-subtitle]'), /^Added Nov 28, 2026 · Modified today at \d{1,2}:\d{2} [AP]M$/, 'the project page shows when it was added, and that it changed today');
   assert.equal(await js(`!!document.querySelector('tfoot tr.totals [data-foot=overseas-parts]')`), true, "each shop's total sits in the totals row");
   assert.equal(await js(`(() => { const w = document.querySelector('.table-wrap').getBoundingClientRect(), f = document.querySelector('tr.totals > .col-name').getBoundingClientRect(); return f.bottom <= w.bottom + 1 && f.bottom > w.bottom - 40; })()`), true, 'the totals row stays at the bottom of the grid');
   {
@@ -780,13 +817,13 @@ try {
     await until(() => js(`document.querySelector('[data-column-row="1"] [aria-label="Field type"]').value === 'Yes/No'`), 'the type is picked');
     assert.deepEqual(
       await js(`[...document.querySelector('[data-column-row="1"] [aria-label="Show after"]').options].map((o) => o.textContent)`),
-      ['Name', 'Part Name Code', 'Part Number', 'Qty', 'Shop prices', 'Best Remaining', 'Spent', 'Expected By'],
+      ['Name', 'Part Name Code', 'Part Number', 'Qty', 'Shop prices', 'Spent', 'Remaining', 'Expected By'],
       'a new field can follow any other',
     );
     await js(`(() => { const el = document.querySelector('[data-column-row="1"] [aria-label="Show after"]'); el.value = 'qty'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     const preview = () => js(`[...document.querySelectorAll('[data-column-preview] li')].map((li) => li.textContent).join(' · ')`);
     await until(async () => (await preview()).includes('Qty · Installed · Shop prices'), 'the preview places the field');
-    assert.equal(await preview(), 'Name · Part Name Code · Part Number · Qty · Installed · Shop prices · Best Remaining · Spent · Expected By', 'the preview lists the grid in order');
+    assert.equal(await preview(), 'Name · Part Name Code · Part Number · Qty · Installed · Shop prices · Spent · Remaining · Expected By', 'the preview lists the grid in order');
     await click('[data-columns-form] [data-submit]');
     await until(() => project().columns?.length === 2, 'a new column is saved');
     assert.deepEqual(project().columns[1], { id: 'installed', name: 'Installed', type: 'check', at: 4 });
@@ -894,21 +931,37 @@ try {
   assert.equal(await js(`[...document.querySelectorAll('tr.heads th')].every((th) => th.getBoundingClientRect().height < 64)`), true, 'column headers keep their names on one line');
 
   {
-    // A price can say how many days it takes to arrive; the Best Remaining cell tells when pointed at.
+    // A price can say how many days it takes to arrive; the Remaining cell tells when pointed at.
     const best = planJson().best.k3f9.shop;
     await openPrice(`k3f9:v:${best}`);
     await type('.mantine-Popover-dropdown [data-days]', '7');
     await click('.mantine-Popover-dropdown [data-submit]');
     await until(() => part('k3f9').prices[best].days === 7, 'Arrives in saves as whole days');
     await idle();
-    assert.match(await js(`document.querySelector('tr[data-part=k3f9] [data-arrives]').title`), /: arrives in 7 days$/, 'Best Remaining says how soon it arrives');
-    // A row can be ordered from any shop's price, even one that isn't its cheapest.
+    assert.match(await js(`document.querySelector('tr[data-part=k3f9] [data-arrives]').title`), /: arrives in 7 days$/, 'Remaining says how soon it arrives');
+    // A part still to buy can be pinned to a pricier shop, and the plan buys it there.
     const other = project().shops.find((v) => v !== best && part('k3f9').prices[v]);
+    await openPrice(`k3f9:v:${other}`);
+    await click('.mantine-Popover-dropdown input[data-pin]');
+    await click('.mantine-Popover-dropdown [data-submit]');
+    await until(() => part('k3f9').pin === other, 'Pin saves the shop on the part');
+    await until(() => planJson().best.k3f9.shop === other, 'and the plan buys it there');
+    await idle();
+    assert.ok(await js(`!!document.querySelector('[data-key="k3f9:v:${other}"] [data-pinned]')`), 'the pinned price shows a pin');
+    assert.ok(await js(`document.querySelector('tr[data-part=k3f9] [data-best-pinned]')?.title.startsWith('Pinned to ')`), 'Remaining says it is pinned, and what the cheapest would be');
+    await footerMatchesPlan('a pin moves the part into its shop total');
+    await openPrice(`k3f9:v:${other}`);
+    assert.equal(await js(`document.querySelector('.mantine-Popover-dropdown input[data-pin]').checked`), true, 'the price box shows the pin');
+    await click('.mantine-Popover-dropdown input[data-pin]');
+    await click('.mantine-Popover-dropdown [data-submit]');
+    await until(() => part('k3f9').pin === undefined && planJson().best.k3f9.shop === best, 'unpinning goes back to the cheapest shop');
+    await idle();
+    // A row can be ordered from any shop's price, even one that isn't its cheapest.
     await openPrice(`k3f9:v:${other}`);
     await click('.mantine-Popover-dropdown [data-record-order]');
     await until(() => js(`!!document.querySelector('[data-order-form] input[value=k3f9]')`), 'Record order in a price opens an order at that shop');
     const ticked = await js(`[...document.querySelectorAll('[data-order-form] input[name=part]')].filter((c) => c.checked).map((c) => c.value).sort()`);
-    assert.deepEqual(ticked, [...(planJson().shops[other]?.parts ?? []), 'k3f9'].sort(), "with that row ticked, and the rows cheapest there");
+    assert.deepEqual(ticked, ['k3f9'], 'with only that row ticked');
     await js(`[...document.querySelectorAll('[data-order-form] button')].find((b) => b.textContent === 'Cancel').click()`);
     await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
     await click('[data-row-menu=k3f9]');
@@ -916,6 +969,7 @@ try {
     assert.equal(await textOf('[data-row-order=k3f9]'), `Record order at ${planJson().shops[best] ? JSON.parse(readFileSync(join(copy, 'shops.json'), 'utf8'))[best].name : best}`, 'at its cheapest shop');
     await click('[data-row-order=k3f9]');
     await until(() => js(`document.querySelector('[data-order-form] input[value=k3f9]')?.checked === true`), 'which opens with the row ticked');
+    assert.equal(await js(`document.querySelectorAll('[data-order-form] input[name=part]:checked').length`), 1, 'and no other row');
     await js(`[...document.querySelectorAll('[data-order-form] button')].find((b) => b.textContent === 'Cancel').click()`);
     await until(() => js(`!document.querySelector('[data-order-form]')`), 'the order closes');
   }
@@ -1170,7 +1224,7 @@ try {
     await idle();
     assert.equal(await js(`[...document.querySelectorAll('[data-order="${second}"] [data-line-date]')].map((el) => el.dataset.lineDate).join()`), orderList()[2].items.map(() => 'received').join(), 'each part on the card shows the day it came');
     assert.equal(await js(`document.querySelector('[data-open-order=f9d1]')?.dataset.delivery`), 'received', "the row's tag says received");
-    assert.match(await textOf('[data-key="f9d1:expected"]'), /^✓ [A-Z][a-z]{2} \d+, \d{4}$/, 'and Expected By says when');
+    assert.equal(await textOf('[data-key="f9d1:expected"]'), '✓ Today', 'and Expected By says when, as Today for today');
     assert.equal(await js(`document.querySelector('[data-order="${second}"] [data-order-status]').dataset.orderStatus`), 'received', 'the card says received');
     assert.equal(await js(`[...document.querySelectorAll('[data-orders] [data-order]')].at(-1).dataset.order`), second, 'and a received order moves below those on their way');
     assert.equal(await js(`!!document.querySelector('[data-orders-received] [data-order="${second}"]')`), true, 'into the Received section');
@@ -1243,6 +1297,18 @@ try {
   await until(() => shopsFile()['valley-toyota'].tax === 0.085, 'shop tax rate edited');
   await idle();
   assert.equal(await textOf('tr[data-shop=rockauto] [data-used]'), '1', 'a shop in an order counts as used');
+  {
+    // What is left to buy at a shop, across every project, matches each project's plan.
+    const refs = cli('list').match(/^\s+\S+\/\S+/gm).map((r) => r.trim());
+    const plans = refs.map((ref) => [ref, JSON.parse(cli('plan', ref, '--json'))]);
+    const shop = 'valley-toyota';
+    const left = plans.filter(([, pl]) => pl.shops[shop]);
+    assert.ok(left.length, 'some project has parts left to buy at the shop');
+    assert.equal(await textOf(`tr[data-shop=${shop}] [data-to-buy] button`), num(left.reduce((t, [, pl]) => t + pl.shops[shop].total, 0)), 'the Shops page totals what is left to buy at a shop across projects');
+    await click(`tr[data-shop=${shop}] [data-to-buy] button`);
+    await until(() => js(`document.querySelectorAll('[data-to-buy-list] a').length === ${left.length}`), 'and lists each project with parts left there');
+    await press('Escape');
+  }
   const pickWhere = (shop, where) => js(`(() => { const el = document.querySelector('[data-key="shop:${shop}:where"]'); el.value = '${where}'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await pickWhere('maker-supply', 'international');
   await until(() => shopsFile()['maker-supply'].international === true, 'shop switched to international');
@@ -1296,7 +1362,9 @@ try {
   await send('Page.navigate', { url: `http://localhost:${PORT}/#/` });
   await until(() => js(`document.querySelectorAll('tr[data-project]').length === 2`), 'projects page lists every project');
   const remainingAll = ['tacoma/front-end-refresh', 'printer/hotend-rebuild'].reduce((s, ref) => s + JSON.parse(cli('plan', ref, '--json')).remaining, 0);
-  assert.equal(await js(`document.querySelector('[data-remaining]').textContent`), num(remainingAll), 'projects page totals what is left to buy');
+  assert.equal(await js(`document.querySelector('[data-spend-stat] [data-half=remaining] [data-amount]').textContent`), num(remainingAll), 'projects page totals what is left to buy');
+  const tacoma = JSON.parse(cli('plan', 'tacoma/front-end-refresh', '--json'));
+  assert.deepEqual(await js(`[...document.querySelectorAll('[data-project-bar="tacoma/front-end-refresh"] [data-amount]')].map((a) => a.textContent)`), [tacoma.spent, tacoma.remaining].filter((n) => Math.round(n * 100)).map(num), "a project's row shows its bar of spent, then remaining, leaving out $0");
   assert.deepEqual(await js(`[...document.querySelectorAll('tr[data-group] [data-group-name]')].map((el) => el.textContent)`), ['2004 Toyota Tacoma', 'Workshop 3D printer'], 'projects are grouped under their names');
   await shot('projects.png');
   await click('[data-action=add-project]');
@@ -1308,7 +1376,7 @@ try {
 
   await send('Page.navigate', { url: `http://localhost:${PORT}/#/` });
   await until(() => js(`document.querySelectorAll('tr[data-project]').length === 3`), 'projects page lists the new project');
-  assert.match(await textOf('tr[data-project="tacoma/front-end-refresh"] td:nth-child(6)'), /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/, 'projects show when they last changed');
+  assert.match(await textOf('tr[data-project="tacoma/front-end-refresh"] td:nth-child(5)'), /^Today at \d{1,2}:\d{2} [AP]M$/, 'projects show when they last changed, as Today for today');
   await menuItem('[data-project-menu="tacoma/front-end-refresh"]', 'Rename');
   await fill({ name: 'Front end, round 2' });
   await submit();

@@ -2,7 +2,7 @@ import '@mantine/core/styles.layer.css';
 import '@mantine/notifications/styles.layer.css';
 import '@mantine/dates/styles.layer.css';
 import './styles.css';
-import { ActionIcon, Alert, Anchor, AppShell, Button, Center, Container, Group, List, Loader, MantineProvider, Menu, Stack, Text, createTheme } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, AppShell, Button, Center, Container, Group, List, Loader, MantineProvider, Menu, Stack, Text, createTheme, DEFAULT_THEME } from '@mantine/core';
 import { DatesProvider } from '@mantine/dates';
 import { useHash, useWindowEvent } from '@mantine/hooks';
 import { ModalsProvider, useModals } from '@mantine/modals';
@@ -26,6 +26,9 @@ import { Refresh, askConfirm, notify } from './ui.jsx';
 
 const theme = createTheme({
   primaryColor: 'blue',
+  // Warnings (late parts, missing prices, old prices, a failed back up) use one color, apart from
+  // the legend's: change it here to change every warning.
+  colors: { warn: DEFAULT_THEME.colors.red },
   defaultRadius: 'md',
   cursorType: 'pointer',
   // Mantine's own scroll areas match the page's scroll bars: thin, and only while scrolling.
@@ -221,7 +224,7 @@ function RestartNotice() {
       </Button>
     );
   return (
-    <Text size="xs" c="orange.8" fw={600} data-restart>
+    <Text size="xs" c="warn.8" fw={600} data-restart>
       Partfolio was updated. Close its window and start it again.
     </Text>
   );
@@ -232,8 +235,8 @@ const HOUR = 3600_000;
 function urgency(since) {
   const age = since ? Date.now() - new Date(since).getTime() : 0;
   if (age >= 24 * HOUR) return { color: 'red', variant: 'filled', label: `Back up (${Math.floor(age / (24 * HOUR))}d)` };
-  if (age >= HOUR) return { color: 'orange', variant: 'filled', label: 'Back up' };
-  return { color: 'orange', variant: 'light', label: 'Back up' };
+  if (age >= HOUR) return { color: 'warn', variant: 'filled', label: 'Back up' };
+  return { color: 'warn', variant: 'light', label: 'Back up' };
 }
 
 // Every change is saved at once: to the data folder in the local app, to this browser in the web
@@ -292,7 +295,7 @@ function Backup() {
   }, [auto]);
   if (!state?.repo) return null;
   const choice = (
-    <Dialog icon={IconGitMerge} color="orange" opened={Boolean(clash)} onClose={() => setClash(null)} title="Changed in two places" data-clash>
+    <Dialog icon={IconGitMerge} color="warn" opened={Boolean(clash)} onClose={() => setClash(null)} title="Changed in two places" data-clash>
       <Stack>
         <Text size="sm">These files changed on GitHub, maybe on another device, and here too since the last back up:</Text>
         <List size="sm">

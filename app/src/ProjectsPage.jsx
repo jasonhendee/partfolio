@@ -1,19 +1,19 @@
 // Every project, under what it is for: a table on a wide screen, one line per project on a phone.
 // A row opens its project; renaming and deleting sit in its menu.
-import { ActionIcon, Button, Group, Menu, Progress, Table, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Button, Group, Menu, Table, Text, UnstyledButton } from '@mantine/core';
 import { IconDotsVertical, IconPencil, IconPlus, IconTrash, IconFolder, IconFolders } from '@tabler/icons-react';
 import { Fragment } from 'react';
 import { allParts, plan, projectOrders, round, slug } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
-import { byName, day, money, plural, today, when } from './format.js';
+import { byName, day, money, plural, today, When } from './format.js';
 import { loadAll } from './records.js';
-import { Page, Problem, Stat, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
+import { SpendBar, SpendStat, shortMoney } from './SpendBar.jsx';
+import { Page, Problem, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
 
 const COLUMNS = [
   ['name', 'Project', 'col-name'],
-  ['progress', 'Bought', 'col-progress'],
-  ['remaining', 'Remaining', 'num'],
-  ['spent', 'Spent', 'num'],
+  ['total', 'Total', 'num'],
+  ['spend', 'Spent and remaining', 'col-spend'],
   ['toBuy', 'To buy', 'num'],
   ['modified', 'Modified', 'col-when'],
 ];
@@ -81,16 +81,13 @@ export function ProjectsPage() {
     const v = await askForm({ icon: IconFolders, title: 'Rename', fields: [{ name: 'name', label: 'What these projects are for', value: group.name, required: true }] });
     if (v?.name.trim()) act(() => api.edit(`groups/${group.id}`, (g) => void (g.name = v.name.trim())));
   };
-  const p = { $, phone, rename, remove, renameGroup, newProject };
+  const p = { $, short: (n) => shortMoney(n, settings.currency), phone, rename, remove, renameGroup, newProject };
   const sorted = [...groups].sort(byName).map((group) => ({ group, mine: rows.filter((r) => r.group.id === group.id).sort(byName) }));
 
   return (
     <Page
       title="Projects"
-      stats={[
-        <Stat key="r" label="Remaining" value={$(total('remaining'))} main data-remaining />,
-        <Stat key="s" label="Spent" value={$(total('spent'))} />,
-      ]}
+      stats={<SpendStat $={$} spent={total('spent')} remaining={total('remaining')} />}
       tools={[
         <Button key="add" leftSection={<IconPlus size={16} />} onClick={() => newProject()} data-action="add-project">
           Project
@@ -114,13 +111,9 @@ export function ProjectsPage() {
                     </div>
                     <div className="phone-best">
                       <Text size="sm" fw={650} className="tabular">
-                        {$(r.remaining)}
+                        {$(round(r.spent + r.remaining))}
                       </Text>
-                      {r.spent ? (
-                        <Text size="xs" c="dimmed" className="tabular">
-                          {$(r.spent)} spent
-                        </Text>
-                      ) : null}
+                      <SpendBar $={$} show={p.short} spent={r.spent} remaining={r.remaining} w={104} data-project-bar={`${group.id}/${r.id}`} />
                     </div>
                   </UnstyledButton>
                   <ProjectMenu p={p} r={r} />
@@ -206,8 +199,6 @@ function GroupMenu({ p, group }) {
 // One project. Clicking anywhere but its menu opens it.
 function ProjectRow({ p, r }) {
   const href = `#/p/${r.group.id}/${r.id}`;
-  const cost = r.spent + r.remaining;
-  const share = cost ? Math.round((r.spent / cost) * 100) : 0;
   return (
     <Table.Tr className="row clickable" data-project={`${r.group.id}/${r.id}`} onClick={() => (location.hash = href)}>
       <Table.Td className="col-name pad">
@@ -215,16 +206,15 @@ function ProjectRow({ p, r }) {
           {r.name}
         </a>
       </Table.Td>
-      <Table.Td className="pad col-progress" title={cost ? `${share}% of ${p.$(cost)} bought` : 'No prices yet'}>
-        {cost ? <Progress value={share} size="sm" radius="xl" aria-label={`${share}% bought`} /> : null}
-      </Table.Td>
       <Table.Td className="num pad" fw={600}>
-        {p.$(r.remaining)}
+        {p.$(round(r.spent + r.remaining))}
       </Table.Td>
-      <Table.Td className="num pad">{p.$(r.spent)}</Table.Td>
+      <Table.Td className="pad col-spend">
+        <SpendBar $={p.$} spent={r.spent} remaining={r.remaining} data-project-bar={`${r.group.id}/${r.id}`} />
+      </Table.Td>
       <Table.Td className="num pad">{r.toBuy}</Table.Td>
       <Table.Td className="pad nowrap" title={r.modified}>
-        {when(r.modified)}
+        {When(r.modified)}
       </Table.Td>
       <Table.Td className="col-menu" onClick={(e) => e.stopPropagation()}>
         <ProjectMenu p={p} r={r} />

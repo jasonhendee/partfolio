@@ -1,11 +1,12 @@
 // What a price cell opens: price and link for one part at one shop, whether the shop sells it singly
 // or as a set, how many days it takes to arrive, plus duties and taxes at an international one. Left
 // blank, those are estimated from the shop's rates; typed from the cart, they are checked against the rates.
-import { Alert, Anchor, Button, Group, Stack, Text, TextInput } from '@mantine/core';
-import { IconClock, IconReceipt } from '@tabler/icons-react';
+// A part still to buy can be pinned to the shop, so the plan buys it there even when another is cheaper.
+import { Alert, Anchor, Button, Checkbox, Group, Stack, Text, TextInput } from '@mantine/core';
+import { IconClock, IconPin, IconReceipt } from '@tabler/icons-react';
 import { useState } from 'react';
 import { allParts, isTaxed, kindOf, listings, plan, round, staleDays, taxRate, webUrl } from '../../lib/partfolio.mjs';
-import { ago, day, isStale, parseMoney, pct, today } from './format.js';
+import { ago, fullDay, isStale, parseMoney, pct, today } from './format.js';
 import { openOrderForm } from './Orders.jsx';
 import { notify } from './ui.jsx';
 
@@ -32,7 +33,7 @@ export function PriceForm({ g, part, shop, close = () => g.setEditing(null) }) {
   // listing so they still hold when the quantity changes.
   const lineCount = (pack) => listings(rowQty, { pack });
   const asLine = (each) => (each == null ? '' : round(each * lineCount(current.pack)));
-  const [v, setV] = useState({ price: current.price ?? '', pack: current.pack ?? '', days: current.days ?? '', url: current.url ?? '', duties: asLine(current.duties), taxes: asLine(current.taxes) });
+  const [v, setV] = useState({ price: current.price ?? '', pack: current.pack ?? '', days: current.days ?? '', url: current.url ?? '', duties: asLine(current.duties), taxes: asLine(current.taxes), pin: part.pin === shop });
   const field = (name, props) => <TextInput name={name} value={v[name]} onChange={(e) => setV({ ...v, [name]: e.currentTarget.value })} size="sm" {...props} />;
   const pack = (() => {
     try {
@@ -84,7 +85,10 @@ export function PriceForm({ g, part, shop, close = () => g.setEditing(null) }) {
   };
   const old = isStale(current.seen, staleDays(g.settings, shopInfo));
   const confirm = () => editPrice((prices) => (prices[shop].seen = today()));
-  const remove = () => editPrice((prices) => delete prices[shop]);
+  const remove = () => {
+    g.setEditing(null);
+    g.edit((p) => apply(p, undefined));
+  };
   // The price as typed, ready to store, or undefined when it is blank. Throws on a bad entry.
   const typed = () => {
     const price = parseMoney(v.price);
@@ -103,11 +107,14 @@ export function PriceForm({ g, part, shop, close = () => g.setEditing(null) }) {
       }
     return next;
   };
+  // A pin needs a price at its shop, so a price taken away takes this shop's pin with it.
   const apply = (p, next) => {
     const target = allParts(p).find((x) => x.id === part.id);
     target.prices ??= {};
     if (next) target.prices[shop] = next;
     else delete target.prices[shop];
+    if (next && v.pin) target.pin = shop;
+    else if (target.pin === shop) delete target.pin;
   };
   const save = () => {
     g.setEditing(null);
@@ -141,11 +148,11 @@ export function PriceForm({ g, part, shop, close = () => g.setEditing(null) }) {
     >
       <Stack gap="xs" mt="xs" className="price-form">
         {old ? (
-          <Alert color="orange" variant="light" p="xs" icon={<IconClock size={16} />} data-seen-alert>
-            <Text size="xs" title={day(current.seen)}>
+          <Alert color="warn" variant="light" p="xs" icon={<IconClock size={16} />} data-seen-alert>
+            <Text size="xs" title={fullDay(current.seen)}>
               Seen {ago(current.seen)}. Still {g.$(current.price)}?
             </Text>
-            <Button size="compact-xs" variant="white" color="orange" mt={6} onClick={confirm} data-confirm-seen>
+            <Button size="compact-xs" variant="white" color="warn" mt={6} onClick={confirm} data-confirm-seen>
               Yes, still current
             </Button>
           </Alert>
@@ -175,7 +182,7 @@ export function PriceForm({ g, part, shop, close = () => g.setEditing(null) }) {
               const rate = implied(key);
               if (rate == null) return null;
               return (
-                <Text key={key} size="xs" c="orange.8" data-rate-check={key}>
+                <Text key={key} size="xs" c="warn.8" data-rate-check={key}>
                   Your cart's {words[key][0]} is {pct(rate)} of the price; {shopInfo.name}'s {words[key][1]} is {pct(rates[key])}.{' '}
                   <Anchor component="button" type="button" size="xs" onClick={() => useRate(key, rate)} data-use-rate={key}>
                     Use {pct(rate)}
@@ -193,8 +200,23 @@ export function PriceForm({ g, part, shop, close = () => g.setEditing(null) }) {
             </Button>
           ) : null}
         </Group>
+        {orderable ? (
+          <Checkbox
+            size="xs"
+            checked={v.pin}
+            onChange={(e) => setV({ ...v, pin: e.currentTarget.checked })}
+            disabled={!String(v.price).trim()}
+            label={
+              <Group gap={4} wrap="nowrap" component="span">
+                <IconPin size={12} />
+                Pin: buy it here even when another shop is cheaper
+              </Group>
+            }
+            data-pin
+          />
+        ) : null}
         <Group gap="xs" mt={4} justify="space-between" wrap="nowrap">
-          <Text size="xs" c="dimmed" title={current.seen ? day(current.seen) : undefined} data-seen>
+          <Text size="xs" c="dimmed" title={current.seen ? fullDay(current.seen) : undefined} data-seen>
             {current.seen && !old ? `Seen ${ago(current.seen)}` : ''}
           </Text>
           <Group gap={4} wrap="nowrap">

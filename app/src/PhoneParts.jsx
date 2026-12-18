@@ -2,16 +2,16 @@
 // its price at every shop. The grid needs a wide screen; this shows the same plan.
 import { Draggable, Droppable } from '@hello-pangea/dnd';
 import { Box, ActionIcon, Anchor, Badge, Button, Checkbox, Group, Menu, NativeSelect, ScrollArea, Stack, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
-import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconDotsVertical, IconPencil, IconPlus, IconReceipt, IconTrash, IconGripVertical, IconTag } from '@tabler/icons-react';
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown, IconChevronRight, IconDotsVertical, IconPencil, IconPlus, IconReceipt, IconTrash, IconGripVertical, IconTag, IconPin } from '@tabler/icons-react';
 import { useState } from 'react';
 import { PART, allParts, delivery, expectedBy, isWebUrl, kindOf, webUrl } from '../../lib/partfolio.mjs';
 import { DateField } from './Columns.jsx';
 import { openOrderForm } from './Orders.jsx';
 import { PriceForm } from './PriceForm.jsx';
-import { DELIVERY, KindTag, SectionTotal, ShopMenu, StaleMark, addPart, deliveryTitle, priceCharges, setExpected, shopTotal, useShopDrag } from './ProjectPage.jsx';
+import { DELIVERY, KindTag, pinCost, pinnedHere, SectionBar, SectionTotal, ShopBar, ShopMenu, StaleMark, addPart, deliveryTitle, priceCharges, setExpected, shopTotal, useShopDrag } from './ProjectPage.jsx';
 import { day, taxLabel, today } from './format.js';
 import { Dialog } from './Dialog.jsx';
-import { askConfirm, askForm } from './ui.jsx';
+import { askConfirm, askForm, useStuckOnPage } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
 
@@ -36,29 +36,22 @@ export function ShopTotals({ g }) {
   );
 }
 
-// What a shop comes to: its orders plus what is still to buy there.
+// What a shop comes to, then the bar of what its orders cost and what is left to buy there.
 function ShopAmount({ g, shop }) {
   const t = shopTotal(g, shop);
-  if (t.toBuy)
-    return (
-      <Group gap={4} wrap="nowrap">
-        <Text size="sm" fw={650} className="tabular" data-foot={shop}>
-          {g.$(t.total)}
-        </Text>
-      </Group>
-    );
-  if (!t.ordered)
+  if (!t.toBuy && !t.ordered)
     return (
       <Text size="sm" c="dimmed">
         nothing yet
       </Text>
     );
   return (
-    <Group gap={4} wrap="nowrap" title="All ordered" data-foot-ordered={shop}>
-      <Text size="sm" fw={650} className="tabular">
+    <>
+      <Text size="sm" fw={650} className="tabular" data-foot={t.toBuy ? shop : undefined} data-foot-ordered={t.toBuy ? undefined : shop}>
         {g.$(t.total)}
       </Text>
-    </Group>
+      <ShopBar g={g} t={t} shop={shop} />
+    </>
   );
 }
 
@@ -80,8 +73,9 @@ export function PhoneParts({ g, shownParts, matching, searching, collapsed, togg
     const id = await addPart(g, si, values);
     if (id) g.setEditing({ part: id });
   };
+  const stuck = useStuckOnPage();
   return (
-    <div className="phone-parts">
+    <div className="phone-parts" ref={stuck}>
       {project.sections.map((section, si) => {
         const parts = shownParts(section);
         const all = matching(section);
@@ -89,7 +83,7 @@ export function PhoneParts({ g, shownParts, matching, searching, collapsed, togg
         const shut = collapsed.includes(section.name);
         return (
           <section key={si} data-section={si}>
-            <Group className="phone-section" gap={4} wrap="nowrap">
+            <Group className="phone-section" gap={4} wrap="nowrap" data-sticky>
               <UnstyledButton onClick={() => toggle(section.name)} aria-expanded={!shut} data-collapse={si} className="phone-section-name">
                 {shut ? <IconChevronRight size={16} /> : <IconChevronDown size={16} />}
                 <Text fw={700} size="sm" truncate>
@@ -97,9 +91,10 @@ export function PhoneParts({ g, shownParts, matching, searching, collapsed, togg
                 </Text>
                 <Text size="xs" c="dimmed" className="nowrap">
                   {searching ? `${all.length} of ${g.term.count(section.parts.length)}` : g.term.count(section.parts.length)}
-                  <SectionTotal g={g} total={g.result.sections[si]} />
+                  <SectionTotal g={g} total={g.result.sections[si]} of={all.length < section.parts.length ? section.parts.length : 0} />
                 </Text>
               </UnstyledButton>
+              <SectionBar g={g} total={g.result.sections[si]} />
               <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
                   <ActionIcon variant="subtle" color="gray" aria-label={`${section.name} options`}>
@@ -177,22 +172,28 @@ function Outcome({ g, part, long }) {
   if (part.qty === 0) return <Text size="sm" c="dimmed">not buying</Text>;
   if (g.result.unpriced.includes(part.id))
     return (
-      <Badge size="sm" variant="light" color="orange" tt="none">
+      <Badge size="sm" variant="light" color="warn" tt="none">
         no price
       </Badge>
     );
   if (!best) return null;
   return long ? (
     <Text size="sm">
-      Best at {g.shops[best.shop].name}, <b className="tabular">{g.$(best.amount)}</b>
+      {best.pinned ? 'Pinned to' : 'Best at'} {g.shops[best.shop].name}, <b className="tabular">{g.$(best.amount)}</b>
       {part.qty > 1 ? ` for ${part.qty}` : ''}
+      {best.cheapest ? (
+        <Text span size="xs" c="dimmed" display="block" data-pin-cost>
+          {pinCost(g, best)}
+        </Text>
+      ) : null}
     </Text>
   ) : (
     <div className="phone-best">
-      <Text size="sm" className="tabular">
+      <Text size="sm" c="var(--best-text)" className="tabular">
         {g.$(best.amount)}
       </Text>
       <Text size="xs" c="dimmed" truncate>
+        {best.pinned ? <IconPin size={11} style={{ verticalAlign: -1, marginRight: 2 }} /> : null}
         {g.shops[best.shop].name}
       </Text>
     </div>
@@ -369,6 +370,7 @@ function ShopPrice({ g, part, shop, movable }) {
           </small>
         ) : null}
         {price?.pack ? <small className="extra"> /{price.pack}</small> : null}
+        {pinnedHere(g, part, shop) ? <IconPin size={12} className="pin" data-pinned /> : null}
         <StaleMark g={g} shop={shop} seen={price?.seen} locked={Boolean(order)} />
       </UnstyledButton>
     </Group>

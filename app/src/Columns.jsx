@@ -6,7 +6,7 @@ import { modals } from '@mantine/modals';
 import { IconExternalLink, IconPlus, IconTrash, IconForms } from '@tabler/icons-react';
 import { useState } from 'react';
 import { BUILT_IN_COLUMNS, COLUMN_TYPES, allParts, columnOrder, fieldFits, isWebUrl, newId, slug, webUrl } from '../../lib/partfolio.mjs';
-import { sectionTermOf, termOf } from './format.js';
+import { Day, sectionTermOf, termOf } from './format.js';
 import { openDialog } from './Dialog.jsx';
 import { EditCell, notify, usePhone } from './ui.jsx';
 
@@ -22,6 +22,9 @@ const setField = (g, part, id, value) =>
     if (!Object.keys(target.fields).length) delete target.fields;
   });
 
+// What a date picker shows: "Today", "Yesterday", "Tomorrow" or "Dec 16, 2026".
+const showDay = ({ date }) => (date ? Day(String(date).slice(0, 10)) : '');
+
 // A date cell with a calendar, used by Expected By and by date columns.
 export function DateCell({ value, label, onChange, ...props }) {
   return (
@@ -29,7 +32,7 @@ export function DateCell({ value, label, onChange, ...props }) {
       variant="unstyled"
       classNames={{ input: 'cell date' }}
       value={value ?? null}
-      valueFormat="MMM D, YYYY"
+      valueFormatter={showDay}
       clearable
       clearButtonProps={{ 'aria-label': `Clear ${label}` }}
       placeholder=""
@@ -43,7 +46,7 @@ export function DateCell({ value, label, onChange, ...props }) {
 
 // A date in a form, with the same calendar as the grid's date cells. Values are YYYY-MM-DD, or '' when empty.
 export function DateField({ value, onChange, ...props }) {
-  return <DatePickerInput value={value || null} valueFormat="MMM D, YYYY" clearable popoverProps={{ withinPortal: true }} onChange={(date) => onChange(date || '')} {...props} />;
+  return <DatePickerInput value={value || null} valueFormatter={showDay} clearable popoverProps={{ withinPortal: true }} onChange={(date) => onChange(date || '')} {...props} />;
 }
 
 // One part's value in a custom column, edited the way its type suggests.
@@ -243,7 +246,7 @@ function ColumnsForm({ g, close }) {
           </List>
         </div>
         {lost.map((line) => (
-          <Text key={line} size="sm" c="orange.8" data-column-loss>
+          <Text key={line} size="sm" c="warn.8" data-column-loss>
             {line}
           </Text>
         ))}

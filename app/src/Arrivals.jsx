@@ -10,7 +10,7 @@ import { arrivals, checkIn, onTheWay } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { DateField } from './Columns.jsx';
 import { Dialog } from './Dialog.jsx';
-import { day, partMatcher, today } from './format.js';
+import { day, onDay, partMatcher, today } from './format.js';
 import { TrackingLinks } from './Orders.jsx';
 import { notify, usePhone } from './ui.jsx';
 
@@ -28,6 +28,10 @@ async function load() {
   return { due, coming, shops, projects: Object.fromEntries(refs.map((ref, n) => [ref, projects[n]])) };
 }
 
+// The dialog's footer sticks to its bottom edge and holds the bottom padding itself, the phone's home
+// bar included, so no strip of padding shows under it once the list is scrolled to its end.
+const FOOTED = { body: { paddingBottom: 0 }, content: { paddingBottom: 0 } };
+
 export function Arrivals({ rev, onSaved }) {
   const [data, setData] = useState({ due: [], coming: [] });
   const [opened, setOpened] = useState(false);
@@ -42,7 +46,7 @@ export function Arrivals({ rev, onSaved }) {
   return (
     <>
       {due.length ? (
-        <Button size="compact-sm" variant="light" color={late ? 'orange' : 'blue'} radius="xl" leftSection={<IconTruckDelivery size={16} />} onClick={open} title="Parts arriving today or late" data-arrivals>
+        <Button size="compact-sm" variant="light" color={late ? 'warn' : 'blue'} radius="xl" leftSection={<IconTruckDelivery size={16} />} onClick={open} title="Parts arriving today or late" data-arrivals>
           {phone ? due.length : `${due.length} due`}
         </Button>
       ) : (
@@ -50,7 +54,7 @@ export function Arrivals({ rev, onSaved }) {
           <IconTruckDelivery size={18} />
         </ActionIcon>
       )}
-      <Dialog opened={opened} onClose={() => setOpened(false)} icon={IconTruckDelivery} color={late ? 'orange' : undefined} title="Arriving" data-arrivals-dialog>
+      <Dialog opened={opened} onClose={() => setOpened(false)} icon={IconTruckDelivery} color={late ? 'warn' : undefined} title="Arriving" styles={FOOTED} data-arrivals-dialog>
         {opened ? <CheckIn data={data} onSaved={onSaved} onDone={() => setOpened(false)} /> : null}
       </Dialog>
     </>
@@ -96,7 +100,7 @@ function CheckIn({ data, onSaved, onDone }) {
         for (const id of new Set(live.map((d) => d.id)))
           if (all[id]) all[id] = checkIn(all[id], live.filter((d) => d.id === id).map((d) => d.item), date);
       });
-      notify(`Checked in ${live.length} on ${day(date)}.`, 'info');
+      notify(`Checked in ${live.length} ${onDay(date)}.`, 'info');
       setPicked(new Set());
       setDate(today());
       onSaved();
@@ -128,8 +132,8 @@ function CheckIn({ data, onSaved, onDone }) {
               onClick={() => toggle(d)}
               p="xs"
               radius="md"
-              bg={d.late ? 'orange.0' : undefined}
-              bd={d.late ? '1px solid var(--mantine-color-orange-2)' : undefined}
+              bg={d.late ? 'warn.0' : undefined}
+              bd={d.late ? '1px solid var(--mantine-color-warn-2)' : undefined}
               data-arrival={d.item.part}
             >
               <Group wrap="nowrap" align="flex-start" gap="sm">
@@ -138,7 +142,7 @@ function CheckIn({ data, onSaved, onDone }) {
                   <Text size="sm">{found(d).part.name}</Text>
                   <Text size="xs" c="dimmed">
                     {projects?.[d.item.project]?.name ?? d.item.project} ·{' '}
-                    <Text span size="xs" c={d.late ? 'orange.8' : 'blue.7'}>
+                    <Text span size="xs" c={d.late ? 'warn.8' : 'blue.7'}>
                       {d.late ? `late, due ${day(d.item.expected)}` : d.item.expected && d.item.expected <= today() ? 'today' : d.item.expected ? `expected ${day(d.item.expected)}` : 'no date yet'}
                     </Text>
                   </Text>
@@ -155,7 +159,7 @@ function CheckIn({ data, onSaved, onDone }) {
     <form onSubmit={save}>
       <Stack gap="md">
         <TextInput
-          placeholder="Search by part, project, shop or tracking"
+          placeholder="Search"
           aria-label="Search the parts on their way by name, part number, project, shop, order number or tracking"
           leftSection={<IconSearch size={16} />}
           rightSection={query ? <CloseButton size="sm" aria-label="Clear search" onClick={() => setQuery('')} /> : null}
@@ -189,7 +193,7 @@ function CheckIn({ data, onSaved, onDone }) {
             </Collapse>
           </div>
         ) : null}
-        <Group justify="flex-end" gap="sm" wrap="nowrap" pos="sticky" bottom={0} py="sm" bg="var(--mantine-color-body)" style={{ zIndex: 1, borderTop: '1px solid var(--mantine-color-gray-3)' }} data-arrivals-footer>
+        <Group justify="flex-end" gap="sm" wrap="nowrap" pos="sticky" bottom={0} pt="sm" bg="var(--mantine-color-body)" style={{ zIndex: 1, borderTop: '1px solid var(--mantine-color-gray-3)', paddingBottom: 'calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom))' }} data-arrivals-footer>
           <Text size="sm" c="dimmed">
             Received on
           </Text>

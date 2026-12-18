@@ -2,20 +2,21 @@
 import { ActionIcon, Alert, Anchor, Badge, Button, CloseButton, Collapse, Divider, Group, Indicator, List, Menu, Popover, Stack, Table, Text, TextInput, Textarea, Title, Tooltip, UnstyledButton } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
-import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCheck, IconClock, IconClockCheck, IconFilter, IconBuildingStore, IconLayoutRows, IconTag } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowDown, IconArrowUp, IconForms, IconNotes, IconReceipt, IconTruckDelivery, IconFold, IconArrowsMoveVertical, IconChevronDown, IconChevronRight, IconDotsVertical, IconGripVertical, IconLock, IconPackage, IconExternalLink, IconPlus, IconSearch, IconTrash, IconCheck, IconClock, IconClockCheck, IconFilter, IconFilterOff, IconBuildingStore, IconLayoutRows, IconTag, IconPin } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { Fragment, useEffect, useReducer, useRef, useState } from 'react';
 import { PART, allParts, columnOrder, defaultKind, importCharges, delivery, expectedBy, kindOf, kindsOf, newId, offers, orderedParts, plan, projectOrders, round, staleDays } from '../../lib/partfolio.mjs';
 import * as api from './api.js';
 import { CustomCell, DateCell, openColumnsForm } from './Columns.jsx';
 import { OrdersDrawer, openOrderForm, orderableParts } from './Orders.jsx';
+import { SpendBar, SpendStat, shortMoney } from './SpendBar.jsx';
 import { PartSheet, PhoneParts, ShopTotals } from './PhoneParts.jsx';
 import { PriceForm } from './PriceForm.jsx';
 import { ProjectSwitcher } from './ProjectSwitcher.jsx';
-import { ago, day, isStale, money, parseMoney, partMatcher, plural, sectionTermOf, taxLabel, termOf, today, when } from './format.js';
+import { ago, Day, day, isStale, money, parseMoney, partMatcher, plural, sectionTermOf, taxLabel, termOf, today, when } from './format.js';
 import { byShopName, createShop, shopFields } from './records.js';
 import { FORM_WIDTH, PopupTitle, openDialog } from './Dialog.jsx';
-import { CellInput, EditCell, Page, Problem, Stat, askConfirm, askForm, notify, usePage, usePhone } from './ui.jsx';
+import { CellInput, EditCell, Page, Problem, askConfirm, askForm, notify, usePage, usePhone } from './ui.jsx';
 
 const findPart = (project, id) => allParts(project).find((x) => x.id === id);
 
@@ -52,6 +53,17 @@ export function ProjectPage({ groupId, projectId }) {
   // The legend entries picked to narrow the grid to ('best', 'ordered', 'received'); none shows every
   // row. Remembered in this browser for every project.
   const [picked, setPicked] = useLocalStorage({ key: 'partfolio-legend', defaultValue: [] });
+  // The part or shop a link in the warnings asked to see: scrolled into view and flashed once it shows.
+  const [revealing, setRevealing] = useState(null);
+  useEffect(() => {
+    if (!revealing) return;
+    const el = document.querySelector(revealing.part ? `[data-part="${revealing.part}"]` : `th[data-shop="${revealing.shop}"], [data-shop-total="${revealing.shop}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    // A row flashes whole: every cell in the grid, the grip and all on a phone.
+    const row = el.closest('.phone-line') ?? el;
+    for (const target of row.tagName === 'TR' ? row.children : [row]) target.animate([{ backgroundColor: 'var(--mantine-color-warn-1)' }], { duration: 1800, easing: 'ease-in' });
+  }, [revealing]);
   if (!data) return <Problem error={error} />;
 
   const { settings, shops, project, group, modified, list } = data;
@@ -223,6 +235,19 @@ export function ProjectPage({ groupId, projectId }) {
   // search typed into the box opens every section with a match, but the legend keeps the folding.
   const matching = (section) => (matches ? section.parts.filter((part) => matches(part, section.name)) : section.parts);
   const shownParts = (section) => (!typed && collapsed.includes(section.name) ? [] : matching(section));
+  // Brings a part's row or a shop's column into view, opening its section and dropping a search or
+  // legend filter that hides it.
+  const reveal = (target) => {
+    const section = target.part && project.sections.find((s) => s.parts.some((part) => part.id === target.part));
+    if (section) {
+      if (matches && !matches(findPart(project, target.part), section.name)) {
+        setQuery('');
+        setOnly([]);
+      }
+      if (collapsed.includes(section.name)) setCollapsed(collapsed.filter((n) => n !== section.name));
+    }
+    setRevealing({ ...target });
+  };
   const $ = (n) => money(n, settings.currency);
   return (
     <Page
@@ -233,7 +258,7 @@ export function ProjectPage({ groupId, projectId }) {
       }
       title={<ProjectTitle g={g} groupId={groupId} projectId={projectId} list={list} />}
       subtitle={[project.added && `Added ${day(project.added)}`, modified && `Modified ${when(modified)}`].filter(Boolean).join(' · ')}
-      stats={[<Stat key="r" label="Remaining" value={$(result.remaining)} main data-remaining />, <Stat key="s" label="Spent" value={$(result.spent)} data-spent />]}
+      stats={<SpendStat $={$} spent={result.spent} remaining={result.remaining} />}
       tools={[
         // The search comes first; on a phone the fold button goes before it and the menu after.
         ...(phone ? [collapseAll('input-sm')] : []),
@@ -277,7 +302,7 @@ export function ProjectPage({ groupId, projectId }) {
       ]}
       after={
         <>
-          <Warnings warnings={result.warnings} />
+          <Warnings g={g} reveal={reveal} />
           {columns.length ? null : <Text c="dimmed">Add a shop to start entering prices.</Text>}
           {searching && !project.sections.some((s) => s.parts.some((part) => matches(part, s.name))) ? (
             <Text c="dimmed" data-no-match>
@@ -349,8 +374,8 @@ export function ProjectPage({ groupId, projectId }) {
                   {(drop) => (
                     <Table.Tbody ref={drop.innerRef} {...drop.droppableProps} data-section={si}>
                       {/* A click anywhere on the row but its name and buttons folds or unfolds it. */}
-                      <Table.Tr className="section" onClick={(e) => !e.target.closest('input, button, a') && toggleSection(section.name)} data-section-row={si}>
-                        <Table.Th colSpan={g.order.length + columns.length}>
+                      <Table.Tr className="section" onClick={(e) => !e.target.closest('input, button, a') && toggleSection(section.name)} data-section-row={si} data-sticky>
+                        <Table.Th colSpan={headSpan(g)}>
                           <Group gap="sm" wrap="nowrap" className="section-head">
                             <ActionIcon
                               variant="subtle"
@@ -366,7 +391,7 @@ export function ProjectPage({ groupId, projectId }) {
                             <EditCell value={section.name} inputClass="section-name" style={{ '--chars': section.name.length }} aria-label="Section name" onCommit={(text) => renameSection(si, text)} />
                             <Text size="xs" c="dimmed" className="nowrap">
                               {searching ? `${matching(section).length} of ${g.term.count(section.parts.length)}` : g.term.count(section.parts.length)}
-                              <SectionTotal g={g} total={result.sections[si]} />
+                              <SectionTotal g={g} total={result.sections[si]} of={matching(section).length < section.parts.length ? section.parts.length : 0} />
                             </Text>
                             <Group gap={0} wrap="nowrap" className="section-tools">
                               {si > 0 && (
@@ -387,6 +412,7 @@ export function ProjectPage({ groupId, projectId }) {
                             )}
                           </Group>
                         </Table.Th>
+                        <SectionSubtotals g={g} total={result.sections[si]} />
                       </Table.Tr>
                       {shownParts(section).map((part, pi) => (
                         <PartRow key={part.id} g={g} part={part} index={pi} locked={searching} />
@@ -406,15 +432,9 @@ export function ProjectPage({ groupId, projectId }) {
                   {key === 'name' ? (
                     <Table.Th className="col-name" />
                   ) : key === 'shops' ? (
-                    columns.map((v) => (
-                      <Table.Td key={v} className={g.result.shops[v] || g.result.ordered[v] ? 'num pad filled' : 'num pad'}>
-                        <ColumnTotal g={g} shop={v} />
-                      </Table.Td>
-                    ))
+                    columns.map((v) => <ColumnTotal key={v} g={g} shop={v} />)
                   ) : key === 'best' || key === 'spent' ? (
-                    <Table.Td className="num pad filled">
-                      <Total g={g} heading={key === 'best' ? 'Best Remaining' : 'Spent'} value={key === 'best' ? result.remaining : result.spent} pieces={(piece) => sumPiece(Object.values(key === 'best' ? result.shops : result.ordered), piece)} data-foot={key} />
-                    </Table.Td>
+                    <Total g={g} heading={key === 'best' ? 'Remaining' : 'Spent'} value={key === 'best' ? result.remaining : result.spent} pieces={(piece) => sumPiece(Object.values(key === 'best' ? result.shops : result.ordered), piece)} data-foot={key} />
                   ) : (
                     <Table.Td />
                   )}
@@ -453,7 +473,7 @@ function onGridKey(e) {
 }
 
 const HEAD_CLASS = { partNumber: 'col-pn', qty: 'col-qty num', best: 'col-best num', spent: 'col-spent num', expected: 'col-date' };
-const HEAD_TEXT = { partNumber: 'Part Number', qty: 'Qty', best: 'Best Remaining', spent: 'Spent', expected: 'Expected By' };
+const HEAD_TEXT = { partNumber: 'Part Number', qty: 'Qty', spent: 'Spent', best: 'Remaining', expected: 'Expected By' };
 
 // A row's cells in column order, plus the trailing menu column. render(key) gives the cell for one
 // column, or null for nothing there; neighbouring empty columns merge into one blank cell.
@@ -492,8 +512,10 @@ export function markSeen(g, shop) {
   notify(`${plural(marks.length, 'price')} marked as seen today. Press Cmd+Z to undo.`, 'info');
 }
 
-// What a section comes to, and what is left to buy.
-export function SectionTotal({ g, total }) {
+// What a section comes to, beside its part count.
+// What a section's parts come to, beside its part count. While a search or the legend narrows the
+// rows and hides some of its parts, `of` is how many it has, so "3 of 5 parts · $135.09 for all 5" says whose amount it is.
+export function SectionTotal({ g, total, of }) {
   if (!total.amount) return null;
   return (
     <>
@@ -501,15 +523,50 @@ export function SectionTotal({ g, total }) {
       <span className="section-total" data-section-best>
         {g.$(total.amount)}
       </span>
-      <span data-section-remaining>{` (${g.$(total.remaining)} remaining)`}</span>
+      {of > 1 ? (of === 2 ? ' for both' : ` for all ${of}`) : null}
     </>
   );
 }
 
-// Which legend entry a row falls under, as the stages a row goes through: still needed (its best
-// price marked in yellow), ordered (late too), then received.
-const LEGEND = { best: 'Needed', ordered: 'Ordered', received: 'Received' };
-const LEGEND_ROWS = { best: 'still to buy', ordered: 'on order', received: 'received' };
+// What a section has spent and has left, as the bar at the right of its heading, in whole dollars
+// rounded up. A phone shortens thousands too.
+// On a wide screen a section's heading row carries its subtotals in the Spent and Remaining
+// columns, as the footer does for the project, each in its legend color and left out at $0. The
+// heading spans every column before the first of them.
+const SUBTOTAL_KEYS = ['spent', 'best'];
+const keyWidth = (g, key) => (key === 'shops' ? g.columns.length : 1);
+function headSpan(g) {
+  const at = g.order.findIndex((key) => SUBTOTAL_KEYS.includes(key));
+  return g.order.slice(0, at).reduce((n, key) => n + keyWidth(g, key), 0);
+}
+function SectionSubtotals({ g, total }) {
+  const amounts = { spent: round(total.amount - total.remaining), best: total.remaining };
+  const color = { spent: 'var(--ordered-text)', best: 'var(--best-text)' };
+  const rest = g.order.slice(g.order.findIndex((key) => SUBTOTAL_KEYS.includes(key)));
+  return rowCells({ ...g, order: rest }, (key) =>
+    SUBTOTAL_KEYS.includes(key) ? (
+      <Table.Td className="num pad">
+        {Math.round(amounts[key] * 100) ? (
+          <Text component="span" size="sm" fw={500} c={color[key]} className="tabular" data-section-sub={key}>
+            {g.$(amounts[key])}
+          </Text>
+        ) : null}
+      </Table.Td>
+    ) : null,
+  );
+}
+
+// On a phone, where the heading is narrow, a section shows its spent and remaining as a bar beside its name.
+export function SectionBar({ g, total }) {
+  if (!total.amount) return null;
+  const show = (n) => shortMoney(Math.ceil(round(n)), g.settings.currency);
+  return <SpendBar $={g.$} show={show} spent={round(total.amount - total.remaining)} remaining={total.remaining} w={92} style={{ flex: 'none' }} data-section-bar />;
+}
+
+// Which legend entry a row falls under: ordered (late too), received, or still needed (its best
+// price marked in yellow). The legend lists them in that order, with spent first as the bars do.
+const LEGEND = { ordered: 'Ordered', received: 'Received', best: 'Needed' };
+const LEGEND_ROWS = { ordered: 'on order', received: 'received', best: 'still to buy' };
 function legendKind(part, g) {
   const d = delivery(part, g.ordered, today());
   if (d) return d.state === 'received' ? 'received' : 'ordered';
@@ -540,12 +597,13 @@ const LegendChips = ({ g, kinds, only, setOnly }) =>
 
 // On a phone the legend's chips sit behind a filter button beside the search, which shows how many are picked.
 function PhoneLegend({ g, kinds, only, setOnly }) {
+  const [opened, setOpened] = useState(false);
   const label = only.length ? `Showing ${only.map((k) => LEGEND[k]).join(' and ')} only` : `Show only some ${g.term.words}`;
   return (
-    <Popover position="bottom-end" shadow="md" withinPortal>
+    <Popover position="bottom-end" shadow="md" withinPortal opened={opened} onChange={setOpened}>
       <Popover.Target>
         <Indicator label={only.length} size={16} offset={4} disabled={!only.length}>
-          <ActionIcon variant={only.length ? 'light' : 'default'} size="input-sm" aria-label={label} title={label} data-action="legend">
+          <ActionIcon variant={only.length ? 'light' : 'default'} size="input-sm" aria-label={label} title={label} onClick={() => setOpened(!opened)} data-action="legend">
             <IconFilter size={18} />
           </ActionIcon>
         </Indicator>
@@ -557,9 +615,25 @@ function PhoneLegend({ g, kinds, only, setOnly }) {
           </Text>
           <LegendChips g={g} kinds={kinds} only={only} setOnly={setOnly} />
           {only.length ? (
-            <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setOnly([])} data-legend-clear>
-              Show all {g.term.words}
-            </Button>
+            <>
+              <Divider w="100%" />
+              {/* Clearing is done with the menu, so it closes with it. */}
+              <Button
+                size="compact-sm"
+                variant="subtle"
+                color="gray"
+                fullWidth
+                justify="flex-start"
+                leftSection={<IconFilterOff size={16} />}
+                onClick={() => {
+                  setOnly([]);
+                  setOpened(false);
+                }}
+                data-legend-clear
+              >
+                Clear filter
+              </Button>
+            </>
           ) : null}
         </Stack>
       </Popover.Dropdown>
@@ -595,18 +669,40 @@ function Legend({ g, kinds, only, setOnly }) {
   );
 }
 
-function Warnings({ warnings }) {
+// The warnings, summed up as what is missing, such as "Missing 1 price and 2 tax rates". Clicking
+// anywhere on that line lists each one, and each part or shop in the list is a link that brings its
+// row or column into view. The list says what the plan's warnings say, from the ids it gives.
+function Warnings({ g, reveal }) {
   const [open, setOpen] = useState(false);
+  const { warnings, missing } = g.result;
   if (!warnings.length) return null;
+  const counts = [plural(missing.prices.length, 'price'), plural(missing.taxRates.length, 'tax rate'), plural(missing.shops.length, 'shop')].filter((t) => !t.startsWith('0 '));
+  const link = (label, target, key) => (
+    <Anchor key={key} component="button" type="button" fz="sm" c="warn.9" underline="always" onClick={() => reveal(target)} data-reveal={key}>
+      {label}
+    </Anchor>
+  );
+  const names = missing.prices.map((id) => link(findPart(g.project, id)?.name || `Unnamed ${g.term.word}`, { part: id }, id));
+  const items = [
+    ...missing.shops.map((id) => [`shop-${id}`, `Shop "${id}" is not in shops.json.`]),
+    ...(names.length ? [['prices', <>No price yet for {names.flatMap((n, i) => (i ? [', ', n] : [n]))}. Not counted in the total.</>]] : []),
+    ...missing.taxRates.map((id) => [`tax-${id}`, <>{link(g.shops[id].name, { shop: id }, id)}: tax rate unknown, estimated at the home rate.</>]),
+  ];
   return (
-    <Alert color="orange" variant="light" p="xs" icon={<IconAlertTriangle size={18} />} className="warnings">
-      <UnstyledButton onClick={() => setOpen(!open)} aria-expanded={open} fw={600} c="orange.9" fz="sm">
-        {plural(warnings.length, 'warning')}
+    <Alert color="warn" variant="light" p="xs" className="warnings">
+      <UnstyledButton onClick={() => setOpen(!open)} aria-expanded={open} display="flex" w="100%" c="warn.9" data-warnings-toggle>
+        <Group gap="sm" wrap="nowrap" w="100%">
+          <IconAlertTriangle size={18} />
+          <Text fw={600} fz="sm" inherit>
+            {counts.length ? `Missing ${new Intl.ListFormat('en').format(counts)}` : plural(warnings.length, 'warning')}
+          </Text>
+          <IconChevronDown size={16} style={{ marginLeft: 'auto', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 150ms' }} />
+        </Group>
       </UnstyledButton>
       <Collapse expanded={open}>
-        <List size="sm" mt={4} c="orange.9">
-          {warnings.map((w) => (
-            <List.Item key={w}>{w}</List.Item>
+        <List size="sm" mt={4} ml={30} c="warn.9">
+          {items.map(([key, text]) => (
+            <List.Item key={key}>{text}</List.Item>
           ))}
         </List>
       </Collapse>
@@ -690,7 +786,10 @@ export function ShopMenu({ g, shop, children }) {
     if (!(await askConfirm('Remove shop', `Remove ${v.name} from this project${priced ? ` and its ${priced} price(s)` : ''}?`, 'Remove'))) return;
     g.edit((p) => {
       p.shops = p.shops.filter((x) => x !== shop);
-      for (const part of allParts(p)) if (part.prices) delete part.prices[shop];
+      for (const part of allParts(p)) {
+        if (part.prices) delete part.prices[shop];
+        if (part.pin === shop) delete part.pin;
+      }
       if (p.shipping) delete p.shipping[shop];
     });
   };
@@ -759,19 +858,29 @@ export function shopTotal(g, shop) {
   };
 }
 
-// A shop column's total: its orders and what is left to buy there. Pointing at it shows the split.
+// A shop column's total, then the bar of what its orders cost and what is left to buy there. Pointing at
+// the cell shows what the total is made of.
 function ColumnTotal({ g, shop }) {
   const t = shopTotal(g, shop);
-  if (!t.ordered && !t.toBuy) return null;
-  return <Total g={g} heading={g.shops[shop]?.name ?? shop} value={t.total} pieces={t.piece} split={t.split} data-foot={t.toBuy ? shop : undefined} data-foot-ordered={t.toBuy ? undefined : shop} />;
+  if (!t.ordered && !t.toBuy) return <Table.Td className="num pad" />;
+  return (
+    <Total g={g} heading={g.shops[shop]?.name ?? shop} value={t.total} pieces={t.piece} split={t.split} data-foot={t.toBuy ? shop : undefined} data-foot-ordered={t.toBuy ? undefined : shop}>
+      <ShopBar g={g} t={t} shop={shop} />
+    </Total>
+  );
 }
+
+export const ShopBar = ({ g, t, shop }) => (
+  <SpendBar $={g.$} show={(n) => shortMoney(n, g.settings.currency)} spent={t.ordered?.total ?? 0} remaining={t.toBuy?.total ?? 0} data-shop-bar={shop} />
+);
 
 const sumPiece = (totals, piece) => round(totals.reduce((s, t) => s + t[piece], 0));
 
-// A column's total, in the row pinned to the bottom of the grid. Pointing at it names the column,
+// A column's total, in its cell of the row pinned to the bottom of the grid, with anything to show
+// beneath it. Pointing anywhere in the cell names the column,
 // then lists what the total is made of: ordered and still to buy when there are orders, then parts,
 // tax, duties and shipping, then the total itself.
-function Total({ g, heading, value, pieces, split, ...attrs }) {
+function Total({ g, heading, value, pieces, split, children, ...attrs }) {
   const lines = PIECES.filter(([key]) => pieces(key));
   const line = (name, amount, { key, ...props } = {}) => (
     <Group key={key} justify="space-between" gap="xl" wrap="nowrap" {...props}>
@@ -800,9 +909,15 @@ function Total({ g, heading, value, pieces, split, ...attrs }) {
   );
   return (
     <Tooltip label={label} disabled={!lines.length} position="top-end" openDelay={150} withinPortal>
-      <span className="tabular foot-total" {...attrs}>
-        {g.$(value)}
-      </span>
+      <Table.Td className="num pad filled foot-total">
+        {/* Room under the shop bars, clear of the sideways scroll bar along the grid's bottom edge. */}
+        <Stack gap={4} align="stretch" pt={6} pb={10}>
+          <span className="tabular" {...attrs}>
+            {g.$(value)}
+          </span>
+          {children}
+        </Stack>
+      </Table.Td>
     </Tooltip>
   );
 }
@@ -940,7 +1055,7 @@ function PartRow({ g, part, index, locked }) {
               if (d.state === 'received')
                 return (
                   <Table.Td className="pad received-on" data-key={`${part.id}:expected`} title={`Received ${day(d.date)}. Change it in the order.`}>
-                    ✓ {day(d.date)}
+                    ✓ {Day(d.date)}
                   </Table.Td>
                 );
               return (
@@ -1117,6 +1232,7 @@ function PriceCell({ g, part, shop }) {
                 /{price.pack}
               </small>
             ) : null}
+            {pinnedHere(g, part, shop) ? <IconPin size={12} className="pin" title="Pinned: bought here even when another shop is cheaper" data-pinned /> : null}
             <StaleMark g={g} shop={shop} seen={price?.seen} locked={Boolean(order)} />
           </UnstyledButton>
         </Popover.Target>
@@ -1134,8 +1250,13 @@ function PriceCell({ g, part, shop }) {
   );
 }
 
-// An ordered part's tag: ordered (violet), late (orange) or received (green), as in styles.css. It opens the order.
-export const DELIVERY = { ordered: 'violet', late: 'orange', received: 'green' };
+// Whether a part still to buy is pinned to this shop, and what pinning it costs, to say where it shows.
+export const pinnedHere = (g, part, shop) => part.pin === shop && Boolean(g.result.best[part.id]?.pinned);
+export const pinCost = (g, best) => (best.cheapest ? `${g.shops[best.cheapest.shop].name} would be ${g.$(best.cheapest.amount)}, ${g.$(best.amount - best.cheapest.amount)} less.` : '');
+export const pinTitle = (g, best) => `Pinned to ${g.shops[best.shop].name}. ${pinCost(g, best)}`.trim();
+
+// An ordered part's tag: ordered (violet), late (the warning color) or received (green), as in styles.css. It opens the order.
+export const DELIVERY = { ordered: 'violet', late: 'warn', received: 'green' };
 export function deliveryTitle(part, g) {
   const order = g.ordered.get(part.id);
   const d = delivery(part, g.ordered, today());
@@ -1165,13 +1286,14 @@ function BestCell({ g, part }) {
         <DeliveryTag g={g} part={part} order={order} />
       </Group>
     );
-  else if (g.result.unpriced.includes(part.id)) content = <Tag color="orange">no price</Tag>;
+  else if (g.result.unpriced.includes(part.id)) content = <Tag color="warn">no price</Tag>;
   else if (best) {
     // How soon it would come, when the shop says, so a slower cheap shop can lose to a quicker one.
     const days = part.prices?.[best.shop]?.days;
     content = (
-      <Group justify="space-between" gap="sm" wrap="nowrap" preventGrowOverflow={false} title={days != null ? `${g.shops[best.shop].name}: arrives in ${plural(days, 'day')}` : undefined} data-arrives={days}>
+      <Group justify="space-between" gap="sm" wrap="nowrap" preventGrowOverflow={false} title={[best.pinned && pinTitle(g, best), days != null && `${g.shops[best.shop].name}: arrives in ${plural(days, 'day')}`].filter(Boolean).join(' ') || undefined} data-arrives={days} data-best-pinned={best.pinned || undefined}>
         <Text span size="xs" c="dimmed">
+          {best.pinned ? <IconPin size={11} style={{ verticalAlign: -1, marginRight: 2 }} /> : null}
           {g.shops[best.shop].name}
         </Text>
         <span className="tabular">{g.$(best.amount)}</span>

@@ -1,4 +1,5 @@
 // Number formats and the parsers for what the owner types into tax and money fields.
+import pluralize from 'pluralize';
 import { round } from '../../lib/partfolio.mjs';
 
 export const num = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -6,7 +7,16 @@ export const money = (n, currency = 'USD') => new Intl.NumberFormat('en-US', { s
 // Groups and projects sort by name, with numbers in order (Mower 2 before Mower 10).
 export const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
 export const pct = (r) => `${+(r * 100).toFixed(3)}%`;
-export const day = (date) => (date ? new Date(`${date}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+// A YYYY-MM-DD date as "Dec 16, 2026".
+export const fullDay = (date) => (date ? new Date(`${date}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+const RELATIVE = { '-1': 'yesterday', 0: 'today', 1: 'tomorrow' };
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+// A date for reading in a sentence: "yesterday", "today" or "tomorrow" when it is one of those, else
+// as fullDay. Day is the same for a label that starts with it, and onDay for after a verb ("checked in
+// today", "checked in on Dec 12, 2026").
+export const day = (date, now = today()) => (date && RELATIVE[daysBetween(now, date)]) || fullDay(date);
+export const Day = (date, now) => capital(day(date, now));
+export const onDay = (date, now = today()) => (RELATIVE[daysBetween(now, date)] ?? `on ${fullDay(date)}`);
 // Two days as a span, sharing what they share: "Dec 12 – 13, 2026", "Dec 30, 2026 – Jan 2, 2027". One day when they're the same.
 export function dayRange(from, to) {
   if (!to || from === to) return day(from);
@@ -16,18 +26,22 @@ export function dayRange(from, to) {
   if (fy !== ty) return `${day(from)} – ${day(to)}`;
   return `${md(from)} – ${fm === tm ? Number(to.slice(8)) : md(to)}, ${fy}`;
 }
-export const when = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+// A moment as "Dec 16, 2026, 9:52 AM", or "today at 9:52 AM" (When: "Today at 9:52 AM") near today.
+export function when(iso) {
+  if (!iso) return '';
+  const at = new Date(iso);
+  const rel = RELATIVE[daysBetween(today(), at.toLocaleDateString('en-CA'))];
+  return rel ? `${rel} at ${at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : at.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+export const When = (iso) => capital(when(iso));
 export const today = () => new Date().toLocaleDateString('en-CA');
-export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+export const plural = (n, word) => pluralize(word, n, true);
 
-// A word's plural, by the common English rules: Battery, Batteries; Box, Boxes; Part, Parts.
-const pluralOf = (word) =>
-  /[^aeiou]y$/i.test(word) ? `${word.slice(0, -1)}ies` : /lf$/i.test(word) ? `${word.slice(0, -1)}ves` : /[klw]ife$/i.test(word) ? `${word.slice(0, -2)}ves` : /(s|x|z|ch|sh)$/i.test(word) ? `${word}es` : `${word}s`;
-
-// A word in every form the app needs: as a title (Part, Parts), in a sentence (part, parts, a part,
+// A word in every form the app needs, its plural from pluralize, irregular ones included (Person,
+// People), in the word's own case: as a title (Part, Parts), in a sentence (part, parts, a part,
 // A part), and counted (3 parts).
 function wordForms(one) {
-  const many = pluralOf(one);
+  const many = pluralize(one);
   const word = one.toLowerCase();
   const an = /^[aeiou]/i.test(one) ? 'an' : 'a';
   return { one, many, word, words: many.toLowerCase(), a: `${an} ${word}`, A: `${an === 'an' ? 'An' : 'A'} ${word}`, count: (n) => `${n} ${n === 1 ? word : many.toLowerCase()}` };

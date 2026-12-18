@@ -4,8 +4,8 @@ import { ActionIcon, Anchor, Button, Checkbox, Group, Menu, NativeSelect, Popove
 import { useState } from 'react';
 import { IconArchive, IconArchiveOff, IconChevronDown, IconChevronRight, IconDotsVertical, IconExternalLink, IconLock, IconPencil, IconPlus, IconTrash, IconBuildingStore } from '@tabler/icons-react';
 import * as api from './api.js';
-import { pct, plural, taxLabel } from './format.js';
-import { isWebUrl, kindsOf, staleDays, webUrl } from '../../lib/partfolio.mjs';
+import { money, pct, plural, taxLabel } from './format.js';
+import { isWebUrl, kindsOf, plan, projectOrders, round, staleDays, webUrl } from '../../lib/partfolio.mjs';
 import { WHERE, byShopName, createShop, loadAll, rateOf, setTax, shopFields, taxKind, taxKinds } from './records.js';
 import { Dialog } from './Dialog.jsx';
 import { EditCell, Page, Problem, Stat, askConfirm, askForm, usePage, usePhone } from './ui.jsx';
@@ -16,6 +16,7 @@ const COLUMNS = [
   ['where', 'Ships from', 'col-where'],
   ['tax', 'Tax', 'col-tax'],
   ['used', 'Projects', 'num'],
+  ['toBuy', 'To buy', 'num'],
   ['notes', 'Notes', 'col-notes'],
 ];
 const link = (s) => {
@@ -35,9 +36,17 @@ export function ShopsPage() {
   const ordersAt = (id) => new Set(Object.values(orders).filter((o) => o.shop === id).flatMap((o) => (o.items ?? []).map((i) => i.project)));
   const usedBy = (id) => projects.filter(({ ref, project: p }) => p.shops.includes(id) || ordersAt(id).has(ref));
   const edit = (id, change) => act(() => api.edit('shops', (all) => change(all[id])));
+  // What is left to buy at each shop, project by project, from each project's plan: the parts
+  // cheapest (or pinned) there, with their tax and the shipping the project expects.
+  const toBuy = {};
+  for (const { group, id: pid, ref, project } of projects)
+    for (const [id, t] of Object.entries(plan(settings, shops, project, projectOrders(orders, ref)).shops))
+      (toBuy[id] ??= []).push({ ref, name: `${group.name} / ${project.name}`, href: `#/p/${ref}`, parts: t.parts.length, total: t.total });
   const s = {
     settings,
     usedBy,
+    toBuy: (id) => toBuy[id] ?? [],
+    $: (n) => money(n, settings.currency ?? 'USD'),
     edit,
     open: setOpen,
     // Saves one typed field, removing it when emptied.
@@ -170,6 +179,9 @@ function ShopRow({ s, id, shop }) {
       <Table.Td className="num pad" data-used>
         <UsedBy s={s} id={id} />
       </Table.Td>
+      <Table.Td className="num pad" data-to-buy={id}>
+        <ToBuy s={s} id={id} />
+      </Table.Td>
       <Table.Td>{cell('notes', undefined, { tooltip: shop.notes ?? '' })}</Table.Td>
       <Table.Td className="col-menu">
         <ShopActions s={s} id={id} shop={shop} />
@@ -244,6 +256,50 @@ function UsedBy({ s, id }) {
   );
 }
 
+// What is left to buy at a shop across every project. Clicking it lists each project's share,
+// to see what an order there would cost now rather than waiting to buy everything at once.
+const sumToBuy = (list) => round(list.reduce((t, p) => t + p.total, 0));
+function ToBuy({ s, id }) {
+  const list = s.toBuy(id);
+  if (!list.length) return <Text span size="sm" c="dimmed">–</Text>;
+  return (
+    <Popover position="bottom-end" shadow="md" withinPortal>
+      <Popover.Target>
+        <Anchor component="button" size="sm" className="tabular" aria-label={`Left to buy at this shop: ${s.$(sumToBuy(list))}`}>
+          {s.$(sumToBuy(list))}
+        </Anchor>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <ToBuyList s={s} list={list} />
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+// Each project's share of what is left to buy at a shop, with its parts and tax and its expected shipping.
+function ToBuyList({ s, list }) {
+  return (
+    <Stack gap={4} data-to-buy-list>
+      {list.map((p) => (
+        <Group key={p.ref} justify="space-between" gap="xl" wrap="nowrap">
+          <Anchor href={p.href} size="sm">
+            {p.name}{' '}
+            <Text span size="xs" c="dimmed">
+              {plural(p.parts, 'part')}
+            </Text>
+          </Anchor>
+          <Text size="sm" className="tabular">
+            {s.$(p.total)}
+          </Text>
+        </Group>
+      ))}
+      <Text size="xs" c="dimmed">
+        With tax, and the shipping each project expects there.
+      </Text>
+    </Stack>
+  );
+}
+
 // Archive, restore or delete. A shop a project uses can be archived but not deleted.
 function ShopActions({ s, id, shop }) {
   const used = s.usedBy(id).length > 0;
@@ -287,13 +343,20 @@ function ShopLine({ s, id, shop, onOpen }) {
     <UnstyledButton className={shop.archived ? 'phone-part zero' : 'phone-part'} onClick={onOpen} data-shop={id}>
       <div className="phone-part-name">
         <Text size="sm">{shop.name}</Text>
-        <Text size="xs" c={taxKind(shop) === 'unset' ? 'orange.8' : 'dimmed'}>
+        <Text size="xs" c={taxKind(shop) === 'unset' ? 'warn.8' : 'dimmed'}>
           {taxLabel(shop, s.settings)}
         </Text>
       </div>
-      <Text size="sm" c="dimmed" className="nowrap" data-used>
-        {plural(used, 'project')}
-      </Text>
+      <div style={{ textAlign: 'right' }}>
+        <Text size="sm" c="dimmed" className="nowrap" data-used>
+          {plural(used, 'project')}
+        </Text>
+        {s.toBuy(id).length ? (
+          <Text size="xs" className="nowrap tabular" data-to-buy={id}>
+            {s.$(sumToBuy(s.toBuy(id)))} to buy
+          </Text>
+        ) : null}
+      </div>
     </UnstyledButton>
   );
 }
@@ -301,7 +364,21 @@ function ShopLine({ s, id, shop, onOpen }) {
 // Everything about one shop, saved together, then archive or delete: a sheet on a phone, a dialog on a wide screen.
 function ShopSheet({ s, id, shop, onClose }) {
   const title = shop?.name;
-  const form = shop && <ShopForm key={id} s={s} id={id} shop={shop} onDone={onClose} />;
+  // What is left to buy there sits above the form, which is how a phone sees it.
+  const left = shop ? s.toBuy(id) : [];
+  const form = shop && (
+    <Stack gap="md">
+      {left.length ? (
+        <Stack gap={6}>
+          <Text size="sm" fw={600}>
+            To buy here: {s.$(sumToBuy(left))}
+          </Text>
+          <ToBuyList s={s} list={left} />
+        </Stack>
+      ) : null}
+      <ShopForm key={id} s={s} id={id} shop={shop} onDone={onClose} />
+    </Stack>
+  );
   return (
     <Dialog icon={IconBuildingStore} opened={Boolean(shop)} onClose={onClose} title={title} data-shop-sheet>
       {form}
@@ -387,7 +464,7 @@ function ShopForm({ s, id, shop, onDone }) {
           {v.tax === 'own' ? <TextInput label="Its rate" name="rate" placeholder="8%" inputMode="decimal" value={v.rate} onChange={set('rate')} /> : null}
         </Group>
         {kind === 'unset' ? (
-          <Text size="xs" c="orange.8">
+          <Text size="xs" c="warn.8">
             This shop's tax wasn't set, so it has been counted at the home rate. Saving sets it.
           </Text>
         ) : null}

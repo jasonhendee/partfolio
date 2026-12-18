@@ -55,7 +55,7 @@ export function ConnectPage({ onConnected }) {
           <Stack gap={6} align="center">
             <img src={`${import.meta.env.BASE_URL}partfolio.svg`} alt="" width="48" height="48" />
             <Title order={2}>Partfolio</Title>
-            <Text c="dimmed" ta="center">
+            <Text c="dimmed" ta="center" style={{ textWrap: 'balance' }}>
               Your parts lists, with the cheapest shop for every part.
             </Text>
           </Stack>
@@ -70,9 +70,15 @@ export function ConnectPage({ onConnected }) {
             >
               Try the demo
             </Button>
-            <Text size="sm" c="dimmed" ta="center">
-              No account needed. It opens two sample lists, a car's repairs and a Christmas list, kept only in this browser.
-            </Text>
+            <Stack gap={0} align="center">
+              <Text size="sm" fw={500} c="dimmed">
+                No account needed
+              </Text>
+              {/* Balanced lines, so the sentence never leaves a word or two alone on the last one. */}
+              <Text size="xs" c="dimmed" ta="center" style={{ textWrap: 'balance' }}>
+                Two sample lists, a car's repairs and a Christmas list, kept only in this browser.
+              </Text>
+            </Stack>
           </Stack>
           <Text>
             Partfolio keeps your lists in a private repo, a folder in your own free GitHub account that only you can see. This page needs a key that opens that one repo

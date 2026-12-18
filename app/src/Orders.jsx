@@ -41,7 +41,7 @@ import {
   round,
 } from "../../lib/partfolio.mjs";
 import { trackingLinks } from "../../lib/tracking.mjs";
-import { day, dayRange, parseMoney, partMatcher, today } from "./format.js";
+import { Day, day, dayRange, fullDay, parseMoney, partMatcher, today } from "./format.js";
 import { DateField } from "./Columns.jsx";
 import { SidePanel, openDialog } from "./Dialog.jsx";
 import { askConfirm, notify, usePhone } from "./ui.jsx";
@@ -76,7 +76,7 @@ const LineText = ({ line, g }) => (
 );
 
 let seq = 0;
-// `part`, for a new order, is the row it was recorded from, ticked even when it is cheaper elsewhere.
+// `part`, for a new order, is the row it was recorded from: the only one ticked, even when it is cheaper elsewhere.
 export function openOrderForm(g, shop, order, part) {
   const modalId = `order-${++seq}`;
   openDialog("page", {
@@ -110,11 +110,11 @@ const amounts = (shop) => [
 
 function OrderForm({ g, shop, order, part, close }) {
   const candidates = orderableParts(g, shop, order);
-  // A new order starts with the rows cheapest at this shop, and the row it was recorded from.
+  // A new order recorded from a row starts with just that row; from the shop's menu, with every row cheapest there.
   const [picked, setPicked] = useState(() => {
     if (order) return order.items.map((i) => i.part);
-    const best = g.result.shops[shop]?.parts ?? [];
-    return part && !best.includes(part.id) ? [...best, part.id] : best;
+    if (part) return [part.id];
+    return g.result.shops[shop]?.parts ?? [];
   });
   // A field the owner has not typed in follows the parts picked; null means "work it out".
   const [v, setV] = useState(() =>
@@ -500,7 +500,7 @@ function OrderForm({ g, shop, order, part, close }) {
                         }
                         {...data}
                       >
-                        {date ? day(date) : "–"}
+                        {date ? Day(date) : "–"}
                       </Text>
                     );
                     const dates = dated ? (
@@ -600,7 +600,7 @@ function OrderForm({ g, shop, order, part, close }) {
         </div>
         {dropped.length ? (
           <Alert
-            color="orange"
+            color="warn"
             variant="light"
             p="xs"
             icon={<IconAlertTriangle size={18} />}
@@ -733,7 +733,7 @@ function OrderLines({ g, order, names }) {
   );
 }
 
-// Each part's own date: the day it came, else the day it should, in orange once that has passed.
+// Each part's own date: the day it came, else the day it should, in the warning color once that has passed.
 function LineDate({ line }) {
   if (line.received)
     return (
@@ -747,7 +747,7 @@ function LineDate({ line }) {
     <Text
       span
       size="xs"
-      c={late ? "orange.8" : undefined}
+      c={late ? "warn.8" : undefined}
       data-line-date={late ? "late" : "expected"}
     >
       {`${late ? "late, due" : "expected"} ${day(line.expected)} · `}
@@ -791,7 +791,7 @@ export function orderStatus(o) {
       : got
         ? [got, "rest late"]
         : ["Late", `expected ${day(late.at(-1))}`];
-    return say(parts, { state: "late", color: "orange.7" });
+    return say(parts, { state: "late", color: "warn.7" });
   }
   return say(
     due ? [got, `${got ? "rest expected" : "Expected"} ${due}`] : [got],
@@ -855,7 +855,7 @@ export function OrdersDrawer({ g, opened, onClose, only, setOnly }) {
       className={done(o) ? "order-card received" : "order-card"}
       role="button"
       tabIndex={0}
-      aria-label={`Open the ${g.shops[o.shop]?.name ?? o.shop} order of ${day(o.date)}`}
+      aria-label={`Open the ${g.shops[o.shop]?.name ?? o.shop} order of ${fullDay(o.date)}`}
       onClick={() => openOrderForm(g, o.shop, o)}
       onKeyDown={(e) =>
         (e.key === "Enter" || e.key === " ") &&
@@ -945,7 +945,7 @@ export function OrdersDrawer({ g, opened, onClose, only, setOnly }) {
         ) : null}
         {g.orders.length ? (
           <TextInput
-            placeholder={`Search by ${g.term.word} or ${g.section.word}`}
+            placeholder={`Search ${g.term.words}`}
             aria-label={`Search orders by ${g.term.word} name, part number, ${g.section.word} or your own fields`}
             leftSection={<IconSearch size={16} />}
             rightSection={

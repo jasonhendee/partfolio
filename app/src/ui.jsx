@@ -6,6 +6,36 @@ import { openConfirm, openDialog } from './Dialog.jsx';
 import { notifications } from '@mantine/notifications';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
+// Marks each [data-sticky] element under root with data-stuck while it is held at its sticky top
+// over rows scrolled beneath it, so styles.css can shade the rows at its edge. top is where the
+// scrolling box starts on screen: 0 for the page.
+function markStuck(root, top = 0, which = '[data-sticky]') {
+  for (const el of root.querySelectorAll(which)) {
+    const limit = top + parseFloat(getComputedStyle(el).top);
+    const own = el.getBoundingClientRect();
+    const around = el.parentElement.getBoundingClientRect();
+    el.toggleAttribute('data-stuck', own.top <= limit + 0.5 && own.bottom > limit && around.top < limit - 0.5 && around.bottom > own.bottom + 0.5);
+  }
+}
+
+// markStuck for a list that scrolls with the page, as on a phone. Returns the ref for the list.
+export function useStuckOnPage() {
+  const [root, setRoot] = useState(null);
+  useEffect(() => {
+    if (!root) return;
+    const mark = () => markStuck(root);
+    mark();
+    window.addEventListener('scroll', mark, { passive: true });
+    const sizes = new ResizeObserver(mark);
+    sizes.observe(root);
+    return () => {
+      window.removeEventListener('scroll', mark);
+      sizes.disconnect();
+    };
+  }, [root]);
+  return setRoot;
+}
+
 // Marks a scrolling box with data-above and data-below while rows are hidden past its top or bottom,
 // data-left while columns are hidden under the name column, and gives its visible width as --edge-w, so styles.css can shade the rows at that edge.
 function useScrollEdges() {
@@ -17,6 +47,10 @@ function useScrollEdges() {
       box.toggleAttribute('data-below', box.scrollTop + box.clientHeight < box.scrollHeight - 1);
       box.toggleAttribute('data-left', box.scrollLeft > 0);
       box.style.setProperty('--edge-w', `${box.clientWidth}px`);
+      // How tall a sticky header is, for what sticks just below it.
+      const head = box.querySelector('thead');
+      if (head) box.style.setProperty('--head-h', `${head.offsetHeight}px`);
+      markStuck(box, box.getBoundingClientRect().top + box.clientTop, 'tr[data-sticky]');
     };
     mark();
     box.addEventListener('scroll', mark, { passive: true });
