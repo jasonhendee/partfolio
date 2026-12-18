@@ -44,7 +44,7 @@ import { trackingLinks } from "../../lib/tracking.mjs";
 import { Day, day, dayRange, fullDay, parseMoney, partMatcher, today } from "./format.js";
 import { DateField } from "./Columns.jsx";
 import { SidePanel, openDialog } from "./Dialog.jsx";
-import { askConfirm, notify, usePhone } from "./ui.jsx";
+import { TodayBadge, askConfirm, notify, usePhone } from "./ui.jsx";
 
 // Parts that can go in an order at this shop: priced there and not in another order.
 export function orderableParts(g, shop, order) {
@@ -742,6 +742,13 @@ function LineDate({ line }) {
       </Text>
     );
   if (!line.expected) return null;
+  if (line.expected === today())
+    return (
+      <Text span size="xs" data-line-date="today">
+        <TodayBadge />
+        {" · "}
+      </Text>
+    );
   const late = line.expected < today();
   return (
     <Text
@@ -793,6 +800,9 @@ export function orderStatus(o) {
         : ["Late", `expected ${day(late.at(-1))}`];
     return say(parts, { state: "late", color: "warn.7" });
   }
+  // All that's still to come is due today: the card shows the Today badge in place of the date.
+  if (due && coming[0] === today() && coming.at(-1) === today())
+    return { ...say([got], { color: "var(--ordered-text)", today: true }), text: got ? `${got}, rest expected today` : "Expected today" };
   return say(
     due ? [got, `${got ? "rest expected" : "Expected"} ${due}`] : [got],
     { color: "var(--ordered-text)" },
@@ -894,6 +904,12 @@ export function OrdersDrawer({ g, opened, onClose, only, setOnly }) {
                 <span className="nowrap">{part}</span>
               </span>
             ))}
+            {status(o).today ? (
+              <>
+                {status(o).parts.length ? ", " : null}
+                <TodayBadge />
+              </>
+            ) : null}
           </Text>
         ) : null}
       </Group>

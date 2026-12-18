@@ -1,5 +1,5 @@
 // Spent and remaining as one bar, wherever the app shows them: the page's Total card, each section,
-// and each shop's total. Each half is its amount in the legend's text color over a thin bar drawn
+// and each shop's total. Each amount is in the legend's text color over its part of a thin bar drawn
 // like its legend swatch: the pale fill and the edge. Spent is Ordered and remaining is Needed, read
 // from the same variables, so changing the legend changes every bar.
 import { Box, Group, Paper, Text } from '@mantine/core';
@@ -15,17 +15,17 @@ const HALVES = [
   ['remaining', 'var(--best-bar-text)', 'var(--best-bg)', 'var(--best-swatch-edge)', 'right'],
 ];
 
-// Each half grows with its amount but never gets narrower than its number. A half with nothing in it
-// is left out, so a bar with nothing spent is all remaining, and one with nothing at all isn't drawn.
-// `show` formats the amounts in the bar; pointing at it gives the exact ones.
+// The bar is split in exact proportion to the amounts, with each amount above its own end, so a
+// small half keeps its true share however wide its number is. A half with nothing in it is left out,
+// so a bar with nothing spent is all remaining, and one with nothing at all isn't drawn. `show`
+// formats the amounts in the bar; pointing at it gives the exact ones.
 export function SpendBar({ $, show = $, spent, remaining, words, size = 'xs', style, ...attrs }) {
   const amounts = { spent, remaining };
   const halves = HALVES.filter(([key]) => Math.round(amounts[key] * 100));
   if (!halves.length) return null;
   return (
     <Box
-      display="flex"
-      style={{ gap: 2, ...style }}
+      style={style}
       fz={size}
       fw={500}
       lh={size === 'xs' ? '14px' : '18px'}
@@ -34,15 +34,19 @@ export function SpendBar({ $, show = $, spent, remaining, words, size = 'xs', st
       data-spend-bar
       {...attrs}
     >
-      {halves.map(([key, c, bg, edge, ta]) => (
-        <Box key={key} component="span" c={c} ta={ta} style={{ flex: `${amounts[key]} 1 0`, minWidth: 'max-content' }} data-half={key}>
-          <Box component="span" display="block" px={4} mb={1}>
+      <Box display="flex" mb={1} style={{ justifyContent: halves.length > 1 ? 'space-between' : halves[0][4] === 'left' ? 'flex-start' : 'flex-end' }}>
+        {halves.map(([key, c]) => (
+          <Box key={key} component="span" c={c} px={4} data-half={key}>
             <span data-amount>{show(amounts[key])}</span>
             {words ? ` ${key}` : null}
           </Box>
-          <Box component="span" display="block" h={5} bg={bg} style={{ border: `1px solid ${edge}`, borderRadius: 2 }} />
-        </Box>
-      ))}
+        ))}
+      </Box>
+      <Box display="flex" style={{ gap: 2 }}>
+        {halves.map(([key, , bg, edge]) => (
+          <Box key={key} component="span" display="block" h={5} miw={3} bg={bg} style={{ flex: `${amounts[key]} 1 0`, border: `1px solid ${edge}`, borderRadius: 2 }} />
+        ))}
+      </Box>
     </Box>
   );
 }

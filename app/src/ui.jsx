@@ -1,5 +1,5 @@
 // Pieces every page shares: page loading, notifications, dialogs, the page layout and table cells.
-import { Button, Group, Input, NativeSelect, Paper, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core';
+import { Badge, Button, Group, Input, NativeSelect, Paper, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
 import { openConfirm, openDialog } from './Dialog.jsx';
@@ -88,6 +88,13 @@ window.addEventListener(
     box.dispatchEvent(new Event('input', { bubbles: true }));
   },
   { capture: true },
+);
+
+// A part due today, marked in Arriving, on the orders list and on its order's line.
+export const TodayBadge = (props) => (
+  <Badge component="span" size="xs" variant="light" color="blue" style={{ verticalAlign: 1 }} data-today {...props}>
+    Today
+  </Badge>
 );
 
 export const PHONE = '(max-width: 767px), (pointer: coarse) and (max-height: 500px)';

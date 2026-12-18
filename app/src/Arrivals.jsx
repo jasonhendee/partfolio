@@ -12,7 +12,7 @@ import { DateField } from './Columns.jsx';
 import { Dialog } from './Dialog.jsx';
 import { day, onDay, partMatcher, today } from './format.js';
 import { TrackingLinks } from './Orders.jsx';
-import { notify, usePhone } from './ui.jsx';
+import { TodayBadge, notify, usePhone } from './ui.jsx';
 
 const keyOf = ({ id, item }) => `${id} ${item.project} ${item.part}`;
 
@@ -142,9 +142,13 @@ function CheckIn({ data, onSaved, onDone }) {
                   <Text size="sm">{found(d).part.name}</Text>
                   <Text size="xs" c="dimmed">
                     {projects?.[d.item.project]?.name ?? d.item.project} ·{' '}
-                    <Text span size="xs" c={d.late ? 'warn.8' : 'blue.7'}>
-                      {d.late ? `late, due ${day(d.item.expected)}` : d.item.expected && d.item.expected <= today() ? 'today' : d.item.expected ? `expected ${day(d.item.expected)}` : 'no date yet'}
-                    </Text>
+                    {!d.late && d.item.expected && d.item.expected <= today() ? (
+                      <TodayBadge />
+                    ) : (
+                      <Text span size="xs" c={d.late ? 'warn.8' : 'blue.7'}>
+                        {d.late ? `late, due ${day(d.item.expected)}` : d.item.expected ? `expected ${day(d.item.expected)}` : 'no date yet'}
+                      </Text>
+                    )}
                   </Text>
                 </div>
               </Group>
