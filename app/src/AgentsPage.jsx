@@ -43,7 +43,8 @@ export function AgentsPage() {
         <List.Item>Ask the agent to pull before it starts, and to commit and push when it's done.</List.Item>
         <List.Item>Partfolio brings in the agent's changes when you open it or switch back to it.</List.Item>
         <List.Item>
-          If you and the agent change the same project at once, Back up asks whose version to keep. Waiting for the agent to push first avoids that.
+          If you and the agent change the same file at once, Back up merges the two. Where you both changed the same thing, the newer change wins, and only a change it
+          can't merge, such as a project one of you deleted, asks whose version to keep. Waiting for the agent to push first avoids both.
         </List.Item>
       </List>
       <Title order={4}>Want the full toolkit?</Title>

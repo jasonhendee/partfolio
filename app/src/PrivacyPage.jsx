@@ -19,7 +19,7 @@ export function PrivacyPage({ heading }) {
 
       <Title order={4}>In your GitHub repo</Title>
       <Text>
-        Your repo holds your lists as plain files: <Code>settings.json</Code>, <Code>shops.json</Code>, and a folder for each group and project. The repo is private, so
+        Your repo holds your lists as plain files: <Code>settings.json</Code>, <Code>shops.json</Code>, <Code>orders.json</Code>, and a folder for each group and project. The repo is private, so
         only you, and anyone you invite to it, can see it. GitHub keeps it under{' '}
         <Anchor href={GITHUB_PRIVACY} target="_blank">
           GitHub's privacy statement
@@ -37,7 +37,10 @@ export function PrivacyPage({ heading }) {
           <Code>partfolio:copy</Code>: a copy of your repo's files, plus your changes that aren't backed up yet.
         </List.Item>
         <List.Item>
-          <Code>partfolio-collapsed:…</Code> and <Code>partfolio-totals-open</Code>: which sections you collapsed, and whether the totals breakdown is open.
+          <Code>partfolio-collapsed:…</Code> and <Code>partfolio-legend</Code>: which sections you collapsed, and which rows the legend shows.
+        </List.Item>
+        <List.Item>
+          <Code>partfolio:demo</Code>: the demo's sample lists and your changes to them, only if you tried the demo. The demo talks to nothing, not even GitHub.
         </List.Item>
       </List>
 
@@ -78,7 +81,7 @@ export function PrivacyPage({ heading }) {
       <Title order={4}>Removing your data</Title>
       <List spacing={4}>
         <List.Item>
-          <b>Disconnect</b>, in the <b>...</b> menu, removes the key and the copy from this browser. Changes that aren't backed up are lost.
+          <b>Disconnect</b>, in the <b>⋮</b> menu, removes the key and the copy from this browser. Changes that aren't backed up are lost.
         </List.Item>
         <List.Item>Deleting the key on GitHub cuts that device off, even if you no longer have it.</List.Item>
         <List.Item>Deleting your repo on GitHub removes your lists entirely.</List.Item>

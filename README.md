@@ -17,7 +17,7 @@ Your lists live in a private repo in your own free GitHub account, and only you 
 3. Make a key for each device you use. The key opens that one repo and nothing else, and it stays on that device. Never send it to anyone.
 4. Paste your repo name and the key into the page.
 
-Changes save in your browser right away. Click **Back up** to send them to GitHub, so your other devices get them. The button turns orange after an hour and red after a day, so you don't forget. Partfolio has no server of its own, and your lists only ever go between your browser and GitHub. On an iPhone or iPad, add Partfolio to your Home Screen: Safari may clear a website's saved data after a week without a visit.
+Changes save in your browser right away, and Partfolio backs them up to GitHub on its own once you stop editing for a couple of minutes, so your other devices get them. **Back up now** sends them sooner, and the button turns red if a back up fails. Partfolio has no server of its own, and your lists only ever go between your browser and GitHub. On an iPhone or iPad, add Partfolio to your Home Screen: Safari may clear a website's saved data after a week without a visit.
 
 ## Run it on your computer
 
